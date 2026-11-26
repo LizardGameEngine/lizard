@@ -34,6 +34,7 @@
 
 import Base
 import ./node.bend as N
+import ./ir.bend as IR
 
 # One line of the graph: a node whose inputs are names of earlier lines
 # (their place in the list), and its type.
@@ -269,3 +270,94 @@ def uniforms(at: At) -> List<&2, String>:
   At{Lines{xs, _}, _} = at
   decls_go(xs)
 
+
+# The kernel IR (ir.bend)
+# =======================
+#
+# The same lines as IR statements, one Let per line, named as in the text
+# above (n0, n1…), so a graph becomes GLSL or WGSL through the emitters.
+
+def ir_ty(t: N.Ty) -> IR.Ty:
+  match t:
+    case N.Float{}:
+      IR.F{}
+    case N.Vec3{}:
+      IR.V3{}
+    case N.Bad{}:
+      IR.Bad{}
+
+def pick_ty(c: Bool, a: N.Ty, b: N.Ty) -> N.Ty:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+# The type of line i (Bad when there is no such line).
+def ty_at(xs: List<&2, Line>, +i: U32) -> N.Ty:
+  match xs:
+    case Nil{}:
+      N.Bad{}
+    case h <> t:
+      Line{_, ty} = h
+      pick_ty(U32.is_eq(i, 0), ty, ty_at(t, (i - 1 : U32)))
+
+def ref(+xs: List<&2, Line>, +i: U32) -> IR.Expr:
+  IR.Var{name(i), ir_ty(ty_at(xs, i))}
+
+def op_expr(+xs: List<&2, Line>, op: Op) -> IR.Expr:
+  match op:
+    case ONum{v}:
+      IR.Lit{v}
+    case ORgb{r, g, b}:
+      IR.vec3(IR.Lit{r}, IR.Lit{g}, IR.Lit{b})
+    case OTime{}:
+      IR.Var{"u_time", IR.F{}}
+    case OParam{nm, k}:
+      IR.Var{uniform(nm), ir_ty(k)}
+    case OAdd{a, b}:
+      IR.add(ref(xs, a), ref(xs, b))
+    case OMul{a, b}:
+      IR.mul(ref(xs, a), ref(xs, b))
+    case OSin{a}:
+      IR.call1(IR.Sin{}, ref(xs, a))
+    case OMix{a, b, t}:
+      IR.call3(IR.Mix{}, ref(xs, a), ref(xs, b), ref(xs, t))
+
+def lets_go(ys: List<&2, Line>, +all: List<&2, Line>, +i: U32, rest: IR.Body) -> IR.Body:
+  match ys:
+    case Nil{}:
+      rest
+    case h <> t:
+      Line{op, ty} = h
+      IR.Let{name(i), ir_ty(ty), op_expr(all, op), lets_go(t, all, (i + 1 : U32), rest)}
+
+# The graph's lines as Lets, followed by `rest`.
+def lets(at: At, rest: IR.Body) -> IR.Body:
+  At{Lines{+xs, _}, _} = at
+  lets_go(xs, xs, 0, rest)
+
+# The graph's output, as an IR value.
+def result(at: At) -> IR.Expr:
+  At{Lines{+xs, _}, +o} = at
+  ref(xs, o)
+
+# The uniform each parameter needs, in order.
+def slot(l: Line) -> List<&2, IR.Slot>:
+  Line{op, _} = l
+  match op:
+    case OParam{nm, k}:
+      [IR.Slot{uniform(nm), ir_ty(k)}]
+    case _:
+      Nil{}
+
+def slots_go(xs: List<&2, Line>) -> List<&2, IR.Slot>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case h <> t:
+      List.append(&2, IR.Slot, slot(h), slots_go(t))
+
+def slots(at: At) -> List<&2, IR.Slot>:
+  At{Lines{xs, _}, _} = at
+  slots_go(xs)

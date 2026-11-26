@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/433e5477ee6f3ba66b2095ee90be54cdfcdbfe15"
+  },
+  "devDependencies": {
+    "playwright-core": "1.61.1"
   }
 }

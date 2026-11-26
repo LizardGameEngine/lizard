@@ -6,6 +6,8 @@ import ./primitives.bend as Prim
 import ./shader/node.bend as N
 import ./shader/compile.bend as G
 import ./material.bend as Mat
+import ./shader/ir.bend as IR
+import ./shader/builtin.bend as Builtin
 import ../../projects/water/water.bend as Water
 
 # ---------- Meshes ----------
@@ -95,3 +97,50 @@ law shared_node_is_written_once:
 # LAW: the output is the last line: every node it uses is written before it.
 law output_is_the_last_line:
   {G.output(G.graph(N.Sin{N.Add{N.Time{}, N.Sin{N.Time{}}}})) == "n3" : String}
+
+# ---------- The kernel IR (shader/ir.bend, docs/render-plan.md R1) ----------
+
+# LAW: every built-in program is well typed: each Let holds a value of its
+# type, each Set a value of a good type, each condition a bool.
+law line_vert_is_ok:
+  {IR.ok(Builtin.line_vert()) == True{} : Bool}
+
+law line_frag_is_ok:
+  {IR.ok(Builtin.line_frag()) == True{} : Bool}
+
+law mesh_vert_is_ok:
+  {IR.ok(Builtin.mesh_vert()) == True{} : Bool}
+
+law skinned_vert_is_ok:
+  {IR.ok(Builtin.skinned_vert()) == True{} : Bool}
+
+law skinned_frag_is_ok:
+  {IR.ok(Builtin.skinned_frag()) == True{} : Bool}
+
+# LAW: the water's material, lowered to the IR, is a well-typed program.
+law water_program_is_ok:
+  {IR.ok(Builtin.mesh_frag(Mat.graph(Water.material()))) == True{} : Bool}
+
+# LAW: a material graph keeps its type when it is lowered: a color
+# parameter scaled by a wave of the time is a well-typed program. (A graph
+# with numbers in it cannot be lowered inside a proof: the lowering compares
+# numbers to share lines, and the checker does not work out F32
+# comparisons; compile.bend's Limits.)
+law lowered_color_is_ok:
+  {IR.ok(Builtin.mesh_frag(N.Mul{N.Param{"tone", N.Vec3{}}, N.Sin{N.Time{}}})) == True{} : Bool}
+
+# LAW: a vector plus a vector of another size is Bad, not a shader error.
+law vec3_plus_vec2_is_bad:
+  {IR.ty(IR.add(IR.Var{"a", IR.V3{}}, IR.Var{"b", IR.V2{}})) == IR.Bad{} : IR.Ty}
+
+# LAW: a swizzle cannot reach past the vector: .w of a vec3 is Bad.
+law swizzle_stays_inside:
+  {IR.ty(IR.Part{IR.Var{"a", IR.V3{}}, "w"}) == IR.Bad{} : IR.Ty}
+
+# LAW: vec4(vec3, float) fills four components, so it is a vec4.
+law vec4_of_vec3_and_float:
+  {IR.ty(IR.vec4_of(IR.Var{"a", IR.V3{}}, IR.Lit{1.0})) == IR.V4{} : IR.Ty}
+
+# LAW: a matrix times its column vector is that vector.
+law matrix_times_column:
+  {IR.ty(IR.mul(IR.Var{"m", IR.M4{}}, IR.Var{"v", IR.V4{}})) == IR.V4{} : IR.Ty}

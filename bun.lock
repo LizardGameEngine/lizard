@@ -7,9 +7,14 @@
       "dependencies": {
         "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/433e5477ee6f3ba66b2095ee90be54cdfcdbfe15",
       },
+      "devDependencies": {
+        "playwright-core": "1.61.1",
+      },
     },
   },
   "packages": {
-    "bend-ui": ["bend-ui@https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/433e5477ee6f3ba66b2095ee90be54cdfcdbfe15", {}, "sha512-fw3ypykEbMGWEbPsZ7sPi1FPgxdCpyse77pnXbS5zKiw5UAn0Wh7IxNStR/CQJmBZC5EW3hkB8DshYoHnsYJ3A=="],
+    "bend-ui": ["bend-ui@https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/433e5477ee6f3ba66b2095ee90be54cdfcdbfe15", {}],
+
+    "playwright-core": ["playwright-core@1.61.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-h7Qlt6m4REp25qvIdvbDtVmD4LqVXfpRxhORv9L0jzETM05p4fuPJ3dKyuSXQxDSbXnmS79HAgi9589lGSpLkg=="],
   }
 }

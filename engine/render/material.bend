@@ -2,6 +2,18 @@
 # Bend graphs carry their node tree. Imported shaders use a stable ID from
 # the project's shader catalog, which also defines their parameter defaults.
 # The renderer shares the linked program between instances of the same shader.
+#
+# Limits now:
+# - A graph material is unlit: its fragment is the graph's color
+#   (shader/glsl.bend's mesh_frag). No surface (base, normal, roughness,
+#   metal) and no scene light yet (docs/render-plan.md, R4).
+# - Values are numbers only (floats and RGB colors); no textures.
+# - An imported material that names an id missing from the catalog draws
+#   as missing() only in the page; complete() checks only that the id is
+#   not empty.
+# - The values of an imported material are checked again in JavaScript
+#   (platform/web/materials.js) instead of through shader/asset.bend's
+#   value(); that file goes away in docs/render-plan.md's R2.
 
 import Base
 import ./shader/node.bend as N

@@ -57,3 +57,36 @@ def Laws.instance_keeps_the_graph(x):
 
 def Laws.parameter_used_twice_is_one_uniform():
   {==}
+
+def Laws.line_vert_is_ok():
+  {==}
+
+def Laws.line_frag_is_ok():
+  {==}
+
+def Laws.mesh_vert_is_ok():
+  {==}
+
+def Laws.skinned_vert_is_ok():
+  {==}
+
+def Laws.skinned_frag_is_ok():
+  {==}
+
+def Laws.water_program_is_ok():
+  {==}
+
+def Laws.vec3_plus_vec2_is_bad():
+  {==}
+
+def Laws.swizzle_stays_inside():
+  {==}
+
+def Laws.vec4_of_vec3_and_float():
+  {==}
+
+def Laws.matrix_times_column():
+  {==}
+
+def Laws.lowered_color_is_ok():
+  {==}

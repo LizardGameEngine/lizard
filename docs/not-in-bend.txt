@@ -1,10 +1,15 @@
 What this engine runs that released Bend does not have
 ======================================================
 
-The engine pins Bend 2.0.40. The clone of Bend beside this folder (../bend, the one bunfig.toml
-and tools/test.ts load, and the one export builds with) is NOT the released 2.0.40: it is 2.0.40
-plus the changes below. Everything here is proposed upstream; when Bend releases it and the
-engine moves to that release, the entry is deleted.
+The engine follows the latest Bend:
+  - ../bend (the clone beside this folder, the one bunfig.toml, tools/test.ts and export load)
+    tracks bendlang/bend main. Update it with:
+        git -C ../bend pull --ff-only
+  - the installed `bend` (~/.bend, used by `bun run check` and `bun run build`) is the latest
+    release. Update it with `bend update`.
+
+Each entry below is something the engine needs from ../bend that the latest release does not
+have yet. When a release carries it, the entry is deleted.
 
 
 1. Module-mode tree shaking (the .bend loader exports only a file's own defs)
@@ -13,9 +18,10 @@ engine moves to that release, the entry is deleted.
              defs of the files it imports stay internal. One line:
                  return done_live(t) && !t.b && t.x === 0 && io_base(FL.book, t.T) === null
                    && !k.includes(":");
-   Where:    https://github.com/caiodomingues/bend, branch ogw/v2.0.40-treeshake
-             (commit d2862e06 = tag v2.0.40 + that line).
-   Upstream: https://github.com/bendlang/bend/pull/2224 (open).
+   Upstream: https://github.com/bendlang/bend/pull/2224, merged into main on 2026-11-23, after
+             v2.0.40. Not in a release yet, so ../bend must be main, not the v2.0.40 tag.
+             (Before the merge the engine used caiodomingues/bend, branch
+             ogw/v2.0.40-treeshake; that fork is no longer needed.)
    Evidence: https://github.com/caiodomingues/poc-bend-treeshake (Bend's own test corpus with
              0 differences, other bundlers, this engine's tests, browser timings).
 
@@ -35,15 +41,12 @@ engine moves to that release, the entry is deleted.
    Who uses it:
      - bun run dev (bunfig.toml loads ../bend/bend2/main.ts) and tools/test.ts: yes.
      - bun run export: yes, and it refuses to build without it (see export/).
-     - bun run check: no. It calls the installed `bend` (~/.bend), which only checks; checking
-       does not depend on this change.
-     - bun run build (`bend index.html -o dist`): no. It also runs the installed `bend`, so the
-       editor demo build is made with released Bend.
+     - bun run check: no. It calls the installed `bend`, which only checks.
+     - bun run build (`bend index.html -o dist`): no. It runs the installed `bend`, so the
+       editor demo build is made with released Bend until a release carries #2224.
 
-   Set up ../bend (once, on every machine that builds the engine):
-       git clone https://github.com/caiodomingues/bend.git ../bend
-       git -C ../bend switch ogw/v2.0.40-treeshake
    Check it:
        grep -n 'k.includes(":")' ../bend/bend2/comp.ts      # one line in js_lib
-   Never run `bend update` and never change ~/.bend: the installed `bend` stays 2.0.40 as
-   released.
+
+   Last checked: 2026-11-25, ../bend at 6180be5b (v2.0.40-67), installed bend 2.0.40;
+   `bun run check` passes (219 tests).

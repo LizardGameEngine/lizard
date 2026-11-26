@@ -40,7 +40,7 @@ type Layer is Data:
   Layer.Editor{}            # editor/ (its page: editor/index.html)
   Layer.Export{}            # export/                  the build tool
   Layer.Rules{}             # LAYERS.bend              this file
-  Layer.Tools{}             # tools/
+  Layer.Tools{}             # tools/, and the dev tools they drive (node_modules/playwright-core/)
   Layer.Tests{}             # tests/, and every LAWS.bend and PROOF.bend
   Layer.Docs{}              # docs/, docs/ARCHITECTURE.html, docs/EXPORT.html
   Layer.Refs{}              # refs/                    third-party study material, never shipped
@@ -69,6 +69,7 @@ def places() -> List<&2, Place>:
    Place{"export/", Layer.Export{}, True{}},
    Place{"LAYERS.bend", Layer.Rules{}, True{}},
    Place{"tools/", Layer.Tools{}, False{}},
+   Place{"node_modules/playwright-core/", Layer.Tools{}, False{}},   # tools/shot.ts's browser; a dev dependency, never ships
    Place{"tests/", Layer.Tests{}, True{}},
    Place{"docs/", Layer.Docs{}, False{}},
    Place{"docs/ARCHITECTURE.html", Layer.Docs{}, False{}},

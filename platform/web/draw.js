@@ -169,7 +169,7 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
     textured: gl.getUniformLocation(skinProg, "u_textured"),
     tint: gl.getUniformLocation(skinProg, "u_tint"),
     sun: gl.getUniformLocation(skinProg, "u_sun"),
-    eyeDir: gl.getUniformLocation(skinProg, "u_eye_dir"),
+    eye: gl.getUniformLocation(skinProg, "u_eye"),
   };
   const loaded = new Map();   // skin name → GPU objects, once its files arrive
 
@@ -230,8 +230,8 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
       gl.uniform1i(su.bones, 1);
       gl.uniformMatrix4fv(su.vp, false, frame.slice(0, 16));
       gl.uniform3fv(su.sun, flat(Glsl.sun()));
-      gl.uniform3fv(su.eyeDir, frame.slice(16, 19).map((x) => -x));
-      gl.uniform3fv(su.tint, [0.8, 0.78, 0.74]);
+      gl.uniform3fv(su.eye, frame.slice(16, 19));
+      gl.uniform3fv(su.tint, tint);
       gl.bindVertexArray(g.vao);
       g.info.parts.forEach((part, k) => {
         gl.activeTexture(gl.TEXTURE0);
@@ -247,6 +247,7 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
     if (Scene.is_rigged(t)) loadSkin(Figure.skin(Scene.figure(Scene.look(t))));
   }
 
+  const tint = flat(Glsl.tint());
   const [skyR, skyG, skyB] = flat(World.sky());
   const [offsetFactor, offsetUnits] = flat(Mesh.depth_offset());
 
