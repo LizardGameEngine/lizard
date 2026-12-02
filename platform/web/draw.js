@@ -18,11 +18,13 @@
 
 import World from "../../engine/scene/world.bend";
 import Scene from "../../engine/scene/scene.bend";
+import Hierarchy from "../../engine/scene/hierarchy.bend";
+import Spatial from "../../engine/scene/spatial.bend";
 import Camera from "../../engine/scene/camera.bend";
 import Glsl from "../../engine/render/shader/glsl.bend";
 import Mesh from "../../engine/render/mesh.bend";
 import Material from "../../engine/render/material.bend";
-import Transform from "../../engine/core/transform.bend";
+import Vec from "../../engine/core/vec.bend";
 import Figure from "../../engine/anim/figure.bend";
 import { flat, program as link } from "./gpu.js";
 import { createMaterials } from "./materials.js";
@@ -87,7 +89,6 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
       vao, count: idx.length, shader,
       values: materials.values(shader, material),
       original: material.$ === "Material" ? material : null,
-      matrix: flat(Transform.flat(Scene.place(thing))),
     };
   }
 
@@ -112,7 +113,6 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
     const g = shown.get(i);
     if (!g) return;
     const thing = Scene.at(scene, i);
-    g.matrix = flat(Transform.flat(Scene.place(thing)));
     const material = Scene.material(Scene.look(thing));
     g.values = materials.values(g.shader, material);
     if (material.$ === "Material") g.original = material;
@@ -146,12 +146,12 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
   gl.enableVertexAttribArray(col);
   gl.vertexAttribPointer(col, 3, gl.FLOAT, false, 24, 12);
 
-  function boneLines(scene) {
+  function boneLines(things) {
     const out = [];
-    for (const t of flat(Scene.things(scene))) {
-      if (!Scene.is_rigged(t)) continue;
+    for (const { thing: t, matrix } of things) {
+      if (!matrix || !Scene.is_rigged(t)) continue;
       const fig = Scene.figure(Scene.look(t));
-      if (Figure.shows_bones(fig)) out.push(...flat(Figure.lines(fig, Scene.place(t))));
+      if (Figure.shows_bones(fig)) out.push(...flat(Figure.lines_matrix(fig, matrix)));
     }
     return new Float32Array(out);
   }
@@ -216,13 +216,13 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
     redraw();
   }
 
-  function drawSkins(scene, frame) {
-    for (const t of flat(Scene.things(scene))) {
-      if (!Scene.is_rigged(t)) continue;
+  function drawSkins(things, frame) {
+    for (const { thing: t, matrix } of things) {
+      if (!matrix || !Scene.is_rigged(t)) continue;
       const fig = Scene.figure(Scene.look(t));
       const g = loaded.get(Figure.skin(fig));
       if (!g) continue;
-      const palette = new Float32Array(flat(Figure.palette(fig, Scene.place(t))));
+      const palette = new Float32Array(flat(Figure.palette_matrix(fig, matrix)));
       gl.useProgram(skinProg);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, g.boneTex);
@@ -250,10 +250,26 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
   const [skyR, skyG, skyB] = flat(World.sky());
   const [offsetFactor, offsetUnits] = flat(Mesh.depth_offset());
 
+  let projection;
+  function projected(scene, origin) {
+    if (projection?.scene === scene && projection.x === origin.cx && projection.z === origin.cz) return projection.things;
+    const things = flat(Scene.things(scene)).map((thing) => ({
+      thing,
+      matrix: Hierarchy.enabled(scene, thing) && (Scene.is_shown(thing) || Scene.is_rigged(thing))
+        ? Spatial.matrix(Hierarchy.world(scene, thing), origin)
+        : null,
+    }));
+    projection = { scene, x: origin.cx, z: origin.cz, things };
+    return things;
+  }
+
   // One picture of `scene`, seen from `cam`.
   function draw(scene, cam) {
     const w = canvas.width, h = canvas.height;
-    const frame = flat(Camera.frame(cam, w / Math.max(h, 1)));
+    const aspect = w / Math.max(h, 1);
+    const origin = Camera.render_origin(cam);
+    const things = projected(scene, origin);
+    const frame = flat(Camera.frame(Camera.relative(cam, origin), aspect));
     const viewProjection = frame.slice(0, 16);
     gl.viewport(0, 0, w, h);
     gl.clearColor(skyR, skyG, skyB, 1);
@@ -266,14 +282,16 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
     // character's feet on the same plane show over it. Then the grid,
     // tested against all of them.
     gl.enable(gl.DEPTH_TEST);
-    drawSkins(scene, frame);
+    drawSkins(things, frame);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(offsetFactor, offsetUnits);
-    for (const t of shown.values()) {
+    for (const [index, t] of shown) {
+      const matrix = things[index]?.matrix;
+      if (!matrix) continue;
       const { program, vp, model } = t.shader.mesh;
       gl.useProgram(program);
       gl.uniformMatrix4fv(vp, false, viewProjection);
-      gl.uniformMatrix4fv(model, false, t.matrix);
+      gl.uniformMatrix4fv(model, false, flat(Vec.flat(matrix)));
       for (const apply of t.values.apply) apply();
       gl.bindVertexArray(t.vao);
       gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_INT, 0);
@@ -283,15 +301,16 @@ export function createRenderer(canvas, opening, { skins = {}, redraw = () => {},
     // writes none of its own.
     gl.depthMask(false);
     gl.useProgram(prog);
-    gl.uniformMatrix4fv(u.vp, false, viewProjection);
-    gl.uniform3fv(u.eye, frame.slice(16, 19));
+    const gridFrame = flat(Camera.frame(cam, aspect));
+    gl.uniformMatrix4fv(u.vp, false, gridFrame.slice(0, 16));
+    gl.uniform3fv(u.eye, gridFrame.slice(16, 19));
     gl.uniform2fv(u.fade, flat(World.fade(cam)));
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.LINES, 0, lines.length / 6);
     gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);
     // Bones last, over everything, so they show through a skin (x-ray).
-    const bones = boneLines(scene);
+    const bones = boneLines(things);
     if (bones.length) {
       gl.bindVertexArray(boneVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, boneBuf);

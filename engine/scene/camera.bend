@@ -18,6 +18,7 @@
 import Base
 import ../core/vec.bend as V
 import ../core/ray.bend as R
+import ./place.bend as Pl
 
 type Cam is Data:
   Cam{target: V.V3, yaw: F32, pitch: F32, dist: F32}
@@ -47,6 +48,34 @@ def close_up() -> Cam:
 def target(cam: Cam) -> V.V3:
   Cam{t, _, _, _} = cam
   t
+
+def Cam.anchor(near: Bool, +s: Pl.Place) -> Pl.Place:
+  match near:
+    case True{}:
+      Pl.origin()
+    case False{}:
+      Pl.cell_origin(s)
+
+# Retain the editor's origin around its first cells. Outside them the renderer
+# and pixel picking use the same nearby cell to keep their F32 offsets small.
+def render_origin(+cam: Cam) -> Pl.Place:
+  +p = target(cam)
+  +near = (F32.is_lt(F32.abs(V.x(p)), Pl.size()) && F32.is_lt(F32.abs(V.z(p)), Pl.size()))
+  Cam.anchor(near, Pl.at(p))
+
+def Cam.relative_to(cam: Cam, +origin: Pl.Place) -> Cam:
+  Cam{p, yaw, pitch, dist} = cam
+  Cam{Pl.delta(origin, Pl.at(p)), yaw, pitch, dist}
+
+def Cam.rebased(same: Bool, cam: Cam, +origin: Pl.Place) -> Cam:
+  match same:
+    case True{}:
+      cam
+    case False{}:
+      Cam.relative_to(cam, origin)
+
+def relative(+cam: Cam, +origin: Pl.Place) -> Cam:
+  Cam.rebased((U32.is_eq(Pl.cell_x(origin), Pl.center()) && U32.is_eq(Pl.cell_z(origin), Pl.center())), cam, origin)
 
 # The height of a person's hips above their feet (close_up's target).
 def hips() -> F32:

@@ -23,63 +23,71 @@ type Proj is Data:
   Proj{broken: List<&2, Pb.Problem>, offers: List<&2, At.Offer>}
 
 type Code is Data:
-  Code{open: Bool, path: String, text: String, saved: String, loaded: Bool, asking: Bool, checked: String, found: Bool, problem: Pb.Problem, closing: Bool, project: Proj}
+  Code{open: Bool, path: String, text: String, saved: String, loaded: Bool, asking: Bool, checked: String, found: Bool, problem: Pb.Problem, closing: Bool, project: Proj, near: String}
 
 def no_problem() -> Pb.Problem:
   Pb.Problem{"", Pb.Fault.Type{}, 0, 0, 0, "", ""}
 
+def prefix(+c: Code) -> String:
+  Code{_, _, _, _, _, _, _, _, _, _, _, p} = c
+  p
+
+def with_prefix(+c: Code, +p: String) -> Code:
+  Code{a, b, t, s, l, k, x, f, err, closing, proj, _} = c
+  Code{a, b, t, s, l, k, x, f, err, closing, proj, p}
+
 def project(+c: Code) -> Proj:
-  Code{_, _, _, _, _, _, _, _, _, _, p} = c
+  Code{_, _, _, _, _, _, _, _, _, _, p, _} = c
   p
 
 # No script open; the project's problems and its scripts as the page opened.
 def start(+broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>) -> Code:
-  Code{False{}, "", "", "", False{}, False{}, "", False{}, no_problem(), False{}, Proj{broken, offers}}
+  Code{False{}, "", "", "", False{}, False{}, "", False{}, no_problem(), False{}, Proj{broken, offers}, ""}
 
 def is_open(+c: Code) -> Bool:
-  Code{o, _, _, _, _, _, _, _, _, _, _} = c
+  Code{o, _, _, _, _, _, _, _, _, _, _, _} = c
   o
 
 # The script's path in its project ("scripts/Mover.bend").
 def path(+c: Code) -> String:
-  Code{_, p, _, _, _, _, _, _, _, _, _} = c
+  Code{_, p, _, _, _, _, _, _, _, _, _, _} = c
   p
 
 def text(+c: Code) -> String:
-  Code{_, _, t, _, _, _, _, _, _, _, _} = c
+  Code{_, _, t, _, _, _, _, _, _, _, _, _} = c
   t
 
 def saved(+c: Code) -> String:
-  Code{_, _, _, s, _, _, _, _, _, _, _} = c
+  Code{_, _, _, s, _, _, _, _, _, _, _, _} = c
   s
 
 # Has its text come from the dev server?
 def loaded(+c: Code) -> Bool:
-  Code{_, _, _, _, l, _, _, _, _, _, _} = c
+  Code{_, _, _, _, l, _, _, _, _, _, _, _} = c
   l
 
 # Is a check on its way?
 def asking(+c: Code) -> Bool:
-  Code{_, _, _, _, _, a, _, _, _, _, _} = c
+  Code{_, _, _, _, _, a, _, _, _, _, _, _} = c
   a
 
 # The text the last answer was for.
 def checked(+c: Code) -> String:
-  Code{_, _, _, _, _, _, k, _, _, _, _} = c
+  Code{_, _, _, _, _, _, k, _, _, _, _, _} = c
   k
 
 # Did the last check find a problem? Then problem is it.
 def found(+c: Code) -> Bool:
-  Code{_, _, _, _, _, _, _, f, _, _, _} = c
+  Code{_, _, _, _, _, _, _, f, _, _, _, _} = c
   f
 
 def problem(+c: Code) -> Pb.Problem:
-  Code{_, _, _, _, _, _, _, _, p, _, _} = c
+  Code{_, _, _, _, _, _, _, _, p, _, _, _} = c
   p
 
 # Was Close pressed with changes not saved (Save or Discard waits)?
 def closing(+c: Code) -> Bool:
-  Code{_, _, _, _, _, _, _, _, _, x, _} = c
+  Code{_, _, _, _, _, _, _, _, _, x, _, _} = c
   x
 
 def Cd.broken_of(+p: Proj) -> List<&2, Pb.Problem>:
@@ -117,24 +125,24 @@ def failing(+c: Code) -> Bool:
 
 # A script opened: its text is asked for.
 def opening(+c: Code, +p: String) -> Code:
-  Code{True{}, p, "", "", False{}, False{}, "", False{}, no_problem(), False{}, project(c)}
+  Code{True{}, p, "", "", False{}, False{}, "", False{}, no_problem(), False{}, project(c), ""}
 
 # Its text came: it is the text saved too, and it is checked.
 def arrived(+c: Code, +t: String) -> Code:
-  Code{True{}, path(c), t, t, True{}, True{}, "", False{}, no_problem(), False{}, project(c)}
+  Code{True{}, path(c), t, t, True{}, True{}, "", False{}, no_problem(), False{}, project(c), ""}
 
 # A keystroke: the text is what the box holds now; a check is asked, or is already on its way.
 def typed(+c: Code, +t: String) -> Code:
-  Code{True{}, path(c), t, saved(c), True{}, True{}, checked(c), found(c), problem(c), False{}, project(c)}
+  Code{True{}, path(c), t, saved(c), True{}, True{}, checked(c), found(c), problem(c), False{}, project(c), prefix(c)}
 
 # A check answered for text t: what it found. When the text changed since, it is checked again.
 def answered(+c: Code, +t: String, +f: Bool, +p: Pb.Problem) -> Code:
-  Code{is_open(c), path(c), text(c), saved(c), loaded(c), Bool.not(String.eq(text(c), t)), t, f, p, closing(c), project(c)}
+  Code{is_open(c), path(c), text(c), saved(c), loaded(c), Bool.not(String.eq(text(c), t)), t, f, p, closing(c), project(c), prefix(c)}
 
 # Close pressed with changes not saved: Save or Discard waits.
 def asks_close(+c: Code) -> Code:
-  Code{is_open(c), path(c), text(c), saved(c), loaded(c), asking(c), checked(c), found(c), problem(c), True{}, project(c)}
+  Code{is_open(c), path(c), text(c), saved(c), loaded(c), asking(c), checked(c), found(c), problem(c), True{}, project(c), prefix(c)}
 
 # Closed: no script open.
 def shut(+c: Code) -> Code:
-  Code{False{}, "", "", "", False{}, False{}, "", False{}, no_problem(), False{}, project(c)}
+  Code{False{}, "", "", "", False{}, False{}, "", False{}, no_problem(), False{}, project(c), ""}

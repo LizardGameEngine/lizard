@@ -35,7 +35,7 @@
 # - The only behaviors are a character's: advance() moves every figure's
 #   animation time, and engine/anim/locomotion.bend's drive() walks them. Other
 #   things never move by themselves.
-# - No parent and child: every place is measured from the World's origin.
+# - A thing's local transform and root position are resolved through its ancestors by hierarchy.bend.
 # - Two things may share a name. The editor tells them apart by their place in the list, and a
 #   saved scene by their name (engine/scene/save.bend): the first of two with one name.
 # - "Thing" is a working name. It shows in the editor, so it can still
@@ -45,10 +45,12 @@ import Base
 import ../render/mesh.bend as M
 import ../render/material.bend as Mat
 import ../core/transform.bend as Tr
+import ../core/vec.bend as V
 import ../render/shader/node.bend as N
 import ../anim/figure.bend as Fig
 import ../anim/skeleton.bend as Sk
 import ./id.bend as Id
+import ./place.bend as Pl
 import ../script/attach.bend as At
 import ../script/message.bend as Msg
 
@@ -57,8 +59,11 @@ type Look is Data:
   Shown{shape: M.Mesh, material: Mat.Material}
   Rigged{figure: Fig.Figure}
 
+type Spatial is Data:
+  Spatial{parent: Id.Id, point: Pl.Place, enabled: Bool}
+
 type Thing is Data:
-  Thing{id: Id.Id, name: String, place: Tr.Transform, look: Look, tags: List<&2, String>, scripts: List<&2, At.Attached>, inbox: List<&2, Msg.Mail>}
+  Thing{id: Id.Id, name: String, place: Tr.Transform, look: Look, tags: List<&2, String>, scripts: List<&2, At.Attached>, inbox: List<&2, Msg.Mail>, spatial: Spatial}
 
 type Scene is Data:
   Scene{things: List<&2, Thing>, ids: Id.Ids}
@@ -80,65 +85,100 @@ def with_things(+s: Scene, xs: List<&2, Thing>) -> Scene:
 # A thing as a project writes it: no id yet (scene() and add() give it one), no tags, no scripts,
 # nothing received.
 def thing(+n: String, +p: Tr.Transform, +l: Look) -> Thing:
-  Thing{Id.none(), n, p, l, [], [], []}
+  Thing{Id.none(), n, p, l, [], [], [], Spatial{Id.none(), Pl.at(Tr.position(p)), True{}}}
 
 def id(+t: Thing) -> Id.Id:
-  Thing{i, _, _, _, _, _, _} = t
+  Thing{i, _, _, _, _, _, _, sp} = t
   i
 
 def name(+t: Thing) -> String:
-  Thing{_, n, _, _, _, _, _} = t
+  Thing{_, n, _, _, _, _, _, sp} = t
   n
 
 def place(+t: Thing) -> Tr.Transform:
-  Thing{_, _, p, _, _, _, _} = t
+  Thing{_, _, p, _, _, _, _, sp} = t
   p
 
 def look(+t: Thing) -> Look:
-  Thing{_, _, _, l, _, _, _} = t
+  Thing{_, _, _, l, _, _, _, sp} = t
   l
 
 def tags(+t: Thing) -> List<&2, String>:
-  Thing{_, _, _, _, g, _, _} = t
+  Thing{_, _, _, _, g, _, _, sp} = t
   g
 
 def with_id(+t: Thing, +i: Id.Id) -> Thing:
-  Thing{_, n, p, l, g, a, b} = t
-  Thing{i, n, p, l, g, a, b}
+  Thing{_, n, p, l, g, a, b, sp} = t
+  Thing{i, n, p, l, g, a, b, sp}
 
 def with_name(+t: Thing, +n: String) -> Thing:
-  Thing{i, _, p, l, g, a, b} = t
-  Thing{i, n, p, l, g, a, b}
+  Thing{i, _, p, l, g, a, b, sp} = t
+  Thing{i, n, p, l, g, a, b, sp}
+
+def spatial(+t: Thing) -> Spatial:
+  Thing{_, _, _, _, _, _, _, sp} = t
+  sp
+
+def S.parent(sp: Spatial) -> Id.Id:
+  Spatial{i, _, _} = sp
+  i
+
+def parent(+t: Thing) -> Id.Id:
+  S.parent(spatial(t))
+
+def S.point(sp: Spatial) -> Pl.Place:
+  Spatial{_, p, _} = sp
+  p
+
+def root_position(+t: Thing) -> Pl.Place:
+  S.point(spatial(t))
+
+def S.enabled(sp: Spatial) -> Bool:
+  Spatial{_, _, e} = sp
+  e
+
+def enabled(+t: Thing) -> Bool:
+  S.enabled(spatial(t))
+
+def with_spatial(+t: Thing, +p: Tr.Transform, +sp: Spatial) -> Thing:
+  Thing{i, n, _, l, g, a, b, _} = t
+  Thing{i, n, p, l, g, a, b, sp}
+
+def with_enabled(+t: Thing, +e: Bool) -> Thing:
+  with_spatial(t, place(t), Spatial{parent(t), root_position(t), e})
+
+def with_root_position(+t: Thing, +p: Pl.Place) -> Thing:
+  with_spatial(t, Tr.with_position(place(t), Pl.delta(Pl.origin(), p)), Spatial{Id.none(), p, enabled(t)})
 
 def with_place(+t: Thing, +p: Tr.Transform) -> Thing:
-  Thing{i, n, _, l, g, a, b} = t
-  Thing{i, n, p, l, g, a, b}
+  +offset = V.sub(Tr.position(p), Tr.position(place(t)))
+  with_spatial(t, p, Spatial{parent(t), Pl.move(root_position(t), offset), enabled(t)})
 
 def with_look(+t: Thing, +l: Look) -> Thing:
-  Thing{i, n, p, _, g, a, b} = t
-  Thing{i, n, p, l, g, a, b}
+  Thing{i, n, p, _, g, a, b, sp} = t
+  Thing{i, n, p, l, g, a, b, sp}
 
 def with_tags(+t: Thing, +g: List<&2, String>) -> Thing:
-  Thing{i, n, p, l, _, a, b} = t
-  Thing{i, n, p, l, g, a, b}
+  Thing{i, n, p, l, _, a, b, sp} = t
+  Thing{i, n, p, l, g, a, b, sp}
 
 # The scripts attached to the thing (engine/script/attach.bend), each with its own fields.
 def scripts(+t: Thing) -> List<&2, At.Attached>:
-  Thing{_, _, _, _, _, a, _} = t
+  Thing{_, _, _, _, _, a, _, sp} = t
   a
 
 def with_scripts(+t: Thing, +a: List<&2, At.Attached>) -> Thing:
-  Thing{i, n, p, l, g, _, b} = t
-  Thing{i, n, p, l, g, a, b}
+  Thing{i, n, p, l, g, _, b, sp} = t
+  Thing{i, n, p, l, g, a, b, sp}
 
 # The messages the thing received for its scripts' next update (engine/script/message.bend).
 def inbox(+t: Thing) -> List<&2, Msg.Mail>:
-  Thing{_, _, _, _, _, _, b} = t
+  Thing{_, _, _, _, _, _, b, sp} = t
   b
 
 def with_inbox(+t: Thing, +b: List<&2, Msg.Mail>) -> Thing:
-  Thing{i, n, p, l, g, a, _} = t
-  Thing{i, n, p, l, g, a, b}
+  Thing{i, n, p, l, g, a, _, sp} = t
+  Thing{i, n, p, l, g, a, b, sp}
 
 def S.has_tag_in(gs: List<&2, String>, +tag: String) -> Bool:
   match gs:
@@ -189,7 +229,7 @@ def S.without_id(xs: List<&2, Thing>, +i: Id.Id) -> List<&2, Thing>:
       S.keep_unless(Id.same(id(h), i), h, S.without_id(t, i))
 
 # The thing with id i removed; its id is given back to the book (a new generation).
-def remove(+s: Scene, +i: Id.Id) -> Scene:
+def S.remove_one(+s: Scene, +i: Id.Id) -> Scene:
   Scene{xs, k} = s
   Scene{S.without_id(xs, i), Id.taken(k, i)}
 
@@ -208,8 +248,46 @@ def S.find_in(xs: List<&2, Thing>, +i: Id.Id) -> Maybe<&2, Thing>:
       S.pick_found(Id.same(id(h), i), Some{h}, S.find_in(t, i))
 
 # The thing with id i, or None when there is none (it was removed, or the id is not this scene's).
+def S.find_live(live: Bool, +s: Scene, +i: Id.Id) -> Maybe<&2, Thing>:
+  match live:
+    case False{}:
+      None{}
+    case True{}:
+      S.find_in(things(s), i)
+
 def find(+s: Scene, +i: Id.Id) -> Maybe<&2, Thing>:
-  S.find_in(things(s), i)
+  S.find_live(Bool.not(Id.is_none(i)), s, i)
+
+def S.ancestor_of(+s: Scene, +ancestor: Id.Id, fuel: Nat, from: Maybe<&2, Thing>) -> Bool:
+  match fuel:
+    case 0n:
+      False{}
+    case 1n+p:
+      match from:
+        case None{}:
+          False{}
+        case Some{+t}:
+          (Id.same(id(t), ancestor) || S.ancestor_of(s, ancestor, p, find(s, parent(t))))
+
+def includes_ancestor(+s: Scene, +ancestor: Id.Id, +from: Id.Id) -> Bool:
+  S.ancestor_of(s, ancestor, List.length(&2, Thing, things(s)), find(s, from))
+
+def S.remove_if(gone: Bool, +s: Scene, +i: Id.Id) -> Scene:
+  match gone:
+    case True{}:
+      S.remove_one(s, i)
+    case False{}:
+      s
+
+def S.remove_descendants(xs: List<&2, Thing>, +source: Scene, +result: Scene, +i: Id.Id) -> Scene:
+  match xs:
+    case Nil{}:
+      result
+    case Con{+h, t}:
+      S.remove_descendants(t, source, S.remove_if(includes_ancestor(source, i, id(h)), result, id(h)), i)
+
+def remove(+s: Scene, +i: Id.Id) -> Scene:
+  S.remove_descendants(things(s), s, s, i)
 
 def S.pick_u(c: Bool, +a: U32, +b: U32) -> U32:
   match c:

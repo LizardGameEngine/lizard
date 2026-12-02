@@ -16,14 +16,15 @@
 # or Backspace on the list deletes the thing selected. Neither works in Play.
 #
 # Limits now:
-# - The scene has no parent and child (engine/scene/scene.bend): every thing is one level under
-#   the scene, so nothing folds.
+# - Parent assignment is in the Inspector. The rows follow scene order for keyboard navigation.
+# - Rows are expanded.
 # - No renaming or reordering things from here.
 
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/hierarchy.bend as SceneTree
 import ../workspace/state.bend as W
 import ../workspace/pieces.bend as P
 import ../project/files.bend as F
@@ -35,20 +36,21 @@ import ./make.bend as Mk
 def row_id(+i: U32) -> String:
   "editor-hierarchy-" ++ U32.show(i)
 
-def row(+t: S.Thing, +i: U32, +n: U32, +sel: U32) -> Web.HTML<W.Ev>:
+def row(+t: S.Thing, +i: U32, +n: U32, +sel: U32, +depth: U32) -> Web.HTML<W.Ev>:
   Web.node{"div", [Web.attr{"class", "tree__row"}, Web.attr{"role", "treeitem"}, Web.attr{"id", row_id(i)},
-    Web.attr{"aria-level", "2"}, Web.attr{"aria-posinset", U32.show((i + 1 : U32))}, Web.attr{"aria-setsize", U32.show(n)},
+    Web.attr{"aria-level", U32.show((2 + depth : U32))}, Web.attr{"aria-posinset", U32.show((i + 1 : U32))}, Web.attr{"aria-setsize", U32.show(n)},
+    Web.attr{"style", "margin-inline-start: calc(var(--space-3) * " ++ U32.show(depth) ++ ")"},
     Web.attr{"aria-selected", Ui.bool_text(U32.is_eq(i, sel))}, Web.attr{"aria-current", Ui.bool_text(U32.is_eq(i, sel))},
     Web.on{Web.click{W.a_thing{i}}}], [
     Ic.glyph(I.thing_glyph(t), I.thing_color(t)),
     Ui.says(W.Ev, "span", "tree__name", S.name(t))]}
 
-def rows(xs: List<&2, S.Thing>, +i: U32, +n: U32, +sel: U32) -> List<&2, Web.HTML<W.Ev>>:
+def rows(xs: List<&2, S.Thing>, +s: S.Scene, +i: U32, +n: U32, +sel: U32) -> List<&2, Web.HTML<W.Ev>>:
   match xs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      row(h, i, n, sel) <> rows(t, (i + 1 : U32), n, sel)
+      row(h, i, n, sel, SceneTree.depth(s, h)) <> rows(t, s, (i + 1 : U32), n, sel)
 
 def star(dirty: Bool) -> String:
   P.pick_text(dirty, "*", "")
@@ -63,7 +65,7 @@ def tree(+st: W.St) -> Web.HTML<W.Ev>:
       Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "chevron-down"),
       Ic.glyph(I.scene_glyph(), I.color(F.Sort.Scene{})),
       Ui.says(W.Ev, "span", "tree__name", W.scene_name(W.cut(st)) ++ star(W.dirty(st)))]},
-    Web.node{"div", [Web.attr{"class", "tree__kids"}, Web.attr{"role", "group"}], rows(S.things(W.scene(st)), 0, n, W.selected(st))}]}
+    Web.node{"div", [Web.attr{"class", "tree__kids"}, Web.attr{"role", "group"}], rows(S.things(W.scene(st)), W.scene(st), 0, n, W.selected(st))}]}
 
 def body(empty: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   match empty:

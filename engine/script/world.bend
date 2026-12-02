@@ -32,6 +32,8 @@ import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
 import ../scene/id.bend as Id
 import ../scene/place.bend as Pl
+import ../scene/hierarchy.bend as H
+import ../scene/spatial.bend as Sp
 import ./attach.bend as At
 
 # A thing in a cell: its id and its position.
@@ -84,25 +86,26 @@ def Wd.pushed_spot(r: Map<&2, List<&2, Spot>> & List<&2, Spot>, +key: String, +s
 def Wd.push_spot(m: Map<&2, List<&2, Spot>>, +key: String, +s: Spot) -> Map<&2, List<&2, Spot>>:
   Wd.pushed_spot(Map.get(List<&2, Spot>, [], m, key), key, s)
 
-def Wd.with(+x: Index, +t: S.Thing) -> Index:
+def Wd.with(+x: Index, +s: S.Scene, +t: S.Thing) -> Index:
   Index{th, ns, gs, ss, cs} = x
   +i = S.id(t)
-  +at = Tr.position(S.place(t))
-  Index{Map.set(&2, S.Thing, th, Wd.key(i), t), Wd.push_id(ns, S.name(t), i), Wd.push_all(S.tags(t), gs, i), Wd.push_all(Wd.script_names(S.scripts(t)), ss, i), Wd.push_spot(cs, Wd.cell_of(at), Spot{i, at})}
+  +point = Sp.position(H.world(s, t))
+  +at = Pl.delta(Pl.origin(), point)
+  Index{Map.set(&2, S.Thing, th, Wd.key(i), t), Wd.push_id(ns, S.name(t), i), Wd.push_all(S.tags(t), gs, i), Wd.push_all(Wd.script_names(S.scripts(t)), ss, i), Wd.push_spot(cs, Wd.cell_key(Pl.cell_x(point), Pl.cell_z(point)), Spot{i, at})}
 
-def Wd.indexed(xs: List<&2, S.Thing>, +x: Index) -> Index:
+def Wd.indexed(xs: List<&2, S.Thing>, +s: S.Scene, +x: Index) -> Index:
   match xs:
     case Nil{}:
       x
     case Con{+h, t}:
-      Wd.indexed(t, Wd.with(x, h))
+      Wd.indexed(t, s, Wd.with(x, s, h))
 
 def Wd.empty() -> Index:
   Index{Map.new(&2, S.Thing), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Spot>)}
 
 # The World of a scene: the scene, indexed.
 def of(+s: S.Scene) -> World:
-  World{s, Wd.indexed(S.things(s), Wd.empty())}
+  World{s, Wd.indexed(S.things(s), s, Wd.empty())}
 
 def scene(+w: World) -> S.Scene:
   World{s, _} = w
@@ -160,27 +163,27 @@ def Wd.found(m: Maybe<&2, S.Thing>) -> Bool:
 def exists(+w: World, +i: Id.Id) -> Bool:
   Wd.found(Wd.find(w, i))
 
-def Wd.place_in(m: Maybe<&2, S.Thing>, +fallback: Tr.Transform) -> Tr.Transform:
+def Wd.place_in(m: Maybe<&2, S.Thing>, +s: S.Scene, +fallback: Tr.Transform) -> Tr.Transform:
   match m:
     case Some{t}:
-      S.place(t)
+      Sp.approximate(H.world(s, t))
     case None{}:
       fallback
 
 # Where the thing with this id is (its Transform), or the fallback when it is not there.
 def place_of(+w: World, +i: Id.Id, +fallback: Tr.Transform) -> Tr.Transform:
-  Wd.place_in(Wd.find(w, i), fallback)
+  Wd.place_in(Wd.find(w, i), scene(w), fallback)
 
-def Wd.position_in(m: Maybe<&2, S.Thing>, +fallback: V.V3) -> V.V3:
+def Wd.position_in(m: Maybe<&2, S.Thing>, +s: S.Scene, +fallback: V.V3) -> V.V3:
   match m:
     case Some{t}:
-      Tr.position(S.place(t))
+      Pl.delta(Pl.origin(), Sp.position(H.world(s, t)))
     case None{}:
       fallback
 
 # Where the thing with this id is (its position), or the fallback when it is not there.
 def position_of(+w: World, +i: Id.Id, +fallback: V.V3) -> V.V3:
-  Wd.position_in(Wd.find(w, i), fallback)
+  Wd.position_in(Wd.find(w, i), scene(w), fallback)
 
 def Wd.name_in(m: Maybe<&2, S.Thing>) -> String:
   match m:

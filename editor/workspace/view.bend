@@ -59,6 +59,7 @@ import ../../projects/prefabs.bend as Pre
 import ../../engine/script/problem.bend as Pb
 import ../code/view.bend as Ce
 import ../code/code.bend as Cd
+import ../code/completion.bend as Cp
 import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
@@ -186,6 +187,9 @@ def code_text(+st: W.St) -> String:
 # module `inside` or "" for the script itself).
 def code_event(+path: String) -> W.Ev:
   W.k_open{path}
+
+def code_completion(+before: String) -> W.Ev:
+  W.k_complete{Cp.token(before)}
 
 def checked_event(+text: String, +found: Bool, +kind: String, +line: U32, +col: U32, +len: U32, +said: String, +inside: String, +st: W.St) -> W.Ev:
   W.k_checked{text, found, Pb.Problem{Cd.name(W.code(st)), Pb.kind_of(kind), line, col, len, said, inside}}
@@ -424,6 +428,10 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Sc.tagged(st, text)
     case W.d_typed{e, text}:
       Sc.typed(st, e, text)
+    case W.d_parent{i}:
+      Sc.parented(st, i)
+    case W.d_visible{}:
+      Sc.visibility(st)
     case W.h_key{name}:
       H.key(st, name)
     case W.r_add{}:
@@ -476,6 +484,8 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Ce.opened(st, path)
     case W.k_typed{text}:
       Ce.typed(st, text)
+    case W.k_complete{before}:
+      W.with_code(st, Cd.with_prefix(W.code(st), before))
     case W.k_checked{text, found, p}:
       Ce.checked(st, text, found, p)
     case W.k_save{}:

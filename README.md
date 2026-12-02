@@ -24,6 +24,14 @@ Open [the editor](http://localhost:3100/) in your Windows browser. On Windows dr
 
 Open `http://localhost:3100/?project=water` and select **Water** in the Hierarchy. In the Inspector's Material, pick **Ripples (GLSL)** in the Shader menu, or pick a shader in the Project window (`Assets/shaders`) and press Apply. Add fragment shaders and their JSON descriptors to `projects/<project>/shaders/`, or use the Project window's Create > Shader. The dev server rebuilds the catalog when those files change. HLSL import uses DXC and SPIRV-Cross. See the [shader module guide](docs/shaders.md) for the asset format, supported controls, tools, and architectural decisions.
 
+## Transform component
+
+Open [the Transform example](http://localhost:3100/?project=arena&scene=Transform) and select **Arm**. The Transform section shows the parent and the position in meters. Changing the parent preserves the world pose. Enter Play and click **Control** to turn **Pivot** and move the Arm with it. The `scripts/TurnPivot.bend` file demonstrates a write to a referenced object.
+
+Import `engine/script/transform.bend` as `transform` in a Bend script. Typing `transform.` in the script editor lists its functions. `position(me)` returns a world `Place`, `localPosition(me)` returns the offset in meters, and `rotation(me)` returns a quaternion. Use `rotationDegrees(me)` for Euler degrees. Write scale with `setLocalScale`. Writes to a referenced object take effect after the scripts in the tick have run.
+
+Export the same scene with `bun run export web arena --scene Transform` and run it with `bun run export serve arena`.
+
 ## Files
 
 | File | What it is |

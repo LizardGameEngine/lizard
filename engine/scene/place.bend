@@ -54,6 +54,9 @@ def local(+p: Place) -> V.V3:
     case Place{_, _, l}:
       l
 
+def cell_origin(+p: Place) -> Place:
+  Place{cell_x(p), cell_z(p), V.V3{0.0, 0.0, 0.0}}
+
 def Place.word(c: Bool, a: U32, b: U32) -> U32:
   match c:
     case True{}:

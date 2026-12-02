@@ -1,0 +1,139 @@
+# Resolve and edit local transforms through scene entity references.
+#
+# Limits now:
+# - The scene stores a flat list. Lookups along a parent chain use entity IDs.
+# - An unrepresentable local pose leaves the thing at the root, with a TRS approximation.
+
+import Base
+import ../core/vec.bend as V
+import ../core/quat.bend as Q
+import ../core/transform.bend as Tr
+import ./id.bend as Id
+import ./scene.bend as S
+import ./place.bend as Pl
+import ./spatial.bend as Sp
+
+def root(+t: S.Thing) -> Sp.Pose:
+  Sp.root(S.root_position(t), S.place(t))
+
+def Hierarchy.up(n: Nat, +s: S.Scene, +t: S.Thing, parent: Maybe<&2, S.Thing>) -> Sp.Pose:
+  match n:
+    case 0n:
+      root(t)
+    case 1n+p:
+      match parent:
+        case None{}:
+          root(t)
+        case Some{+a}:
+          Sp.child(Hierarchy.up(p, s, a, S.find(s, S.parent(a))), S.place(t))
+
+def Hierarchy.world_child(child: Bool, +s: S.Scene, +t: S.Thing) -> Sp.Pose:
+  match child:
+    case True{}:
+      Hierarchy.up(S.count(s), s, t, S.find(s, S.parent(t)))
+    case False{}:
+      root(t)
+
+def world(+s: S.Scene, +t: S.Thing) -> Sp.Pose:
+  Hierarchy.world_child(Bool.not(Id.is_none(S.parent(t))), s, t)
+
+def Hierarchy.enabled_above(n: Nat, +s: S.Scene, +t: S.Thing, parent: Maybe<&2, S.Thing>) -> Bool:
+  match n:
+    case 0n:
+      False{}
+    case 1n+p:
+      match parent:
+        case None{}:
+          S.enabled(t)
+        case Some{+a}:
+          (S.enabled(t) && Hierarchy.enabled_above(p, s, a, S.find(s, S.parent(a))))
+
+def Hierarchy.enabled_child(child: Bool, +s: S.Scene, +t: S.Thing) -> Bool:
+  match child:
+    case True{}:
+      Hierarchy.enabled_above(S.count(s), s, t, S.find(s, S.parent(t)))
+    case False{}:
+      S.enabled(t)
+
+def enabled(+s: S.Scene, +t: S.Thing) -> Bool:
+  Hierarchy.enabled_child(Bool.not(Id.is_none(S.parent(t))), s, t)
+
+def Hierarchy.depth(n: Nat, +s: S.Scene, p: Maybe<&2, S.Thing>) -> U32:
+  match n:
+    case 0n:
+      0
+    case 1n+rest:
+      match p:
+        case None{}:
+          0
+        case Some{a}:
+          (1 + Hierarchy.depth(rest, s, S.find(s, S.parent(a))) : U32)
+
+def depth(+s: S.Scene, +t: S.Thing) -> U32:
+  Hierarchy.depth(S.count(s), s, S.find(s, S.parent(t)))
+
+def Hierarchy.replace(+s: S.Scene, +t: S.Thing) -> S.Scene:
+  S.put(s, S.index_of(s, S.id(t)), t)
+
+def Hierarchy.at_root(+t: S.Thing, +p: Sp.Pose) -> S.Thing:
+  S.with_spatial(t, Sp.approximate(p), S.Spatial{Id.none(), Sp.position(p), S.enabled(t)})
+
+def Hierarchy.at_parent(+t: S.Thing, +i: Id.Id, +p: Sp.Pose, candidate: Maybe<&2, Tr.Transform>) -> S.Thing:
+  match candidate:
+    case None{}:
+      Hierarchy.at_root(t, p)
+    case Some{local}:
+      S.with_spatial(t, local, S.Spatial{i, Sp.position(p), S.enabled(t)})
+
+def Hierarchy.reparent_to(+s: S.Scene, +t: S.Thing, +p: Sp.Pose, parent: Maybe<&2, S.Thing>) -> S.Scene:
+  match parent:
+    case None{}:
+      Hierarchy.replace(s, Hierarchy.at_root(t, p))
+    case Some{+a}:
+      Hierarchy.replace(s, Hierarchy.at_parent(t, S.id(a), p, Sp.relative(p, world(s, a))))
+
+def Hierarchy.reparent_valid(ok: Bool, +s: S.Scene, +t: S.Thing, +i: Id.Id) -> S.Scene:
+  match ok:
+    case False{}:
+      s
+    case True{}:
+      Hierarchy.reparent_to(s, t, world(s, t), S.find(s, i))
+
+def Hierarchy.reparent_found(+s: S.Scene, +target: Id.Id, +parent: Id.Id, found: Maybe<&2, S.Thing>) -> S.Scene:
+  match found:
+    case None{}:
+      s
+    case Some{+t}:
+      Hierarchy.reparent_valid((Bool.not(Id.same(S.parent(t), parent)) && (Id.is_none(parent) || Id.alive(S.ids(s), parent)) && Bool.not(S.includes_ancestor(s, target, parent))), s, t, parent)
+
+def reparent(+s: S.Scene, +target: Id.Id, +parent: Id.Id) -> S.Scene:
+  Hierarchy.reparent_found(s, target, parent, S.find(s, target))
+
+def Hierarchy.place_child(ok: Bool, +t: S.Thing, +origin: Pl.Place, +p: Pl.Place, +i: Sp.Inverse) -> S.Thing:
+  match ok:
+    case False{}:
+      t
+    case True{}:
+      S.with_place(t, Tr.with_position(S.place(t), Sp.unvector(i, Pl.delta(origin, p))))
+
+def Hierarchy.position_in(+s: S.Scene, +t: S.Thing, +p: Pl.Place, parent: Maybe<&2, S.Thing>) -> S.Thing:
+  match parent:
+    case None{}:
+      S.with_root_position(t, p)
+    case Some{a}:
+      +parent = world(s, a)
+      +i = Sp.inverse(Sp.basis(parent))
+      Hierarchy.place_child(Sp.invertible(i), t, Sp.position(parent), p, i)
+
+def with_position(+s: S.Scene, +t: S.Thing, +p: Pl.Place) -> S.Thing:
+  Hierarchy.position_in(s, t, p, S.find(s, S.parent(t)))
+
+def Hierarchy.rotation_in(+s: S.Scene, +t: S.Thing, +q: Q.Q, parent: Maybe<&2, S.Thing>) -> S.Thing:
+  match parent:
+    case None{}:
+      S.with_place(t, Tr.with_rotation(S.place(t), Q.normalize(q)))
+    case Some{a}:
+      S.with_place(t, Tr.with_rotation(S.place(t), Q.normalize(Q.mul(Q.conj(Sp.rotation(world(s, a))), q))))
+
+def with_rotation(+s: S.Scene, +t: S.Thing, +q: Q.Q) -> S.Thing:
+  Hierarchy.rotation_in(s, t, q, S.find(s, S.parent(t)))

@@ -137,8 +137,11 @@ def model(s: Sk.Skeleton, p: Pose) -> List<&2, V.M4>:
 
 # The same, measured from the World's origin: the character stands where
 # its thing's place (a Transform) puts it.
+def world_matrix(s: Sk.Skeleton, p: Pose, +m: V.M4) -> List<&2, V.M4>:
+  model_go(Sk.bones(s), locals(p), m, 0, Nil{})
+
 def world(s: Sk.Skeleton, p: Pose, +place: Tr.Transform) -> List<&2, V.M4>:
-  model_go(Sk.bones(s), locals(p), Tr.to_m4(place), 0, Nil{})
+  world_matrix(s, p, Tr.to_m4(place))
 
 # Where a matrix puts the point (x, y, z).
 def at_point(+m: V.M4, +x: F32, +y: F32, +z: F32) -> V.V3:
@@ -192,6 +195,9 @@ def lines_go(bs: List<&2, Sk.Bone>, ms: List<&2, V.M4>) -> List<&2, F32>:
 # The skeleton in a pose, as lines in the World, placed by `place`.
 def lines(+s: Sk.Skeleton, p: Pose, +place: Tr.Transform) -> List<&2, F32>:
   lines_go(Sk.bones(s), world(s, p, place))
+
+def lines_matrix(+s: Sk.Skeleton, p: Pose, +m: V.M4) -> List<&2, F32>:
+  lines_go(Sk.bones(s), world_matrix(s, p, m))
 
 # Rest rotations
 # ==============

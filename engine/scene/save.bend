@@ -44,6 +44,7 @@ import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./scene.bend as S
 import ./id.bend as Id
+import ./place.bend as Pl
 import ../script/rule.bend as R
 import ../script/attach.bend as At
 import ../script/value.bend as Val
@@ -61,19 +62,26 @@ def Save.pick_place(c: Bool, +a: Tr.Transform, +b: Tr.Transform) -> Tr.Transform
       b
 
 
-def Save.place_of(ps: List<&2, Placed>, +name: String, +now: Tr.Transform) -> Tr.Transform:
+def Save.apply_place(find: Bool, +t: S.Thing, +p: Tr.Transform) -> S.Thing:
+  match find:
+    case True{}:
+      S.with_place(t, p)
+    case False{}:
+      t
+
+def Save.place_of(ps: List<&2, Placed>, +t: S.Thing) -> S.Thing:
   match ps:
     case Nil{}:
-      now
-    case Con{Placed{n, p}, +t}:
-      Save.pick_place(String.eq(n, name), p, Save.place_of(t, name, now))
+      t
+    case Con{Placed{n, p}, rest}:
+      Save.apply_place(String.eq(n, S.name(t)), Save.place_of(rest, t), p)
 
 def Save.things(xs: List<&2, S.Thing>, +ps: List<&2, Placed>) -> List<&2, S.Thing>:
   match xs:
     case Nil{}:
       Nil{}
     case Con{+h, t}:
-      S.with_place(h, Save.place_of(ps, S.name(h), S.place(h))) <> Save.things(t, ps)
+      Save.place_of(ps, h) <> Save.things(t, ps)
 
 # The scene with every saved place put back.
 def apply(+s: S.Scene, +ps: List<&2, Placed>) -> S.Scene:
@@ -510,6 +518,7 @@ def text(+folder: String, +scene: String, +ps: List<&2, Placed>, +made: String, 
     "import ../../../../engine/core/vec.bend as V\n",
     "import ../../../../engine/core/quat.bend as Q\n",
     "import ../../../../engine/core/transform.bend as Tr\n",
+    "import ../../../../engine/scene/place.bend as Pl\n",
     "import ../../../../engine/scene/save.bend as Save\n",
     "import ../../../../engine/script/rule.bend as R\n",
     "import ../../../../engine/script/value.bend as Val\n",
@@ -543,6 +552,59 @@ def file(+folder: String, +scene: String) -> String:
 # A transform as Bend reads it back (projects/prefabs.bend writes the things made with it).
 def place_text(+t: Tr.Transform) -> String:
   Save.place(t)
+
+# ---------- Hierarchy ----------
+
+# Indices here are in the restored scene's order. The names guard old saves
+# against applying a hierarchy row to a different object after a scene edit.
+type SpatialRow is Data:
+  SpatialRow{index: U32, name: String, parent: U32, parent_name: String, point: Pl.Place, enabled: Bool}
+
+def Save.parent_at(+s: S.Scene, +i: U32, +n: String) -> Id.Id:
+  +t = S.at(s, i)
+  Save.pick_id((U32.is_lt(i, U32.from_nat(S.count(s))) && String.eq(n, S.name(t))), S.id(t), Id.none())
+
+def Save.restore_if(ok: Bool, +s: S.Scene, +i: U32, +t: S.Thing) -> S.Scene:
+  match ok:
+    case True{}:
+      S.put(s, i, t)
+    case False{}:
+      s
+
+def Save.restore_row(+s: S.Scene, r: SpatialRow) -> S.Scene:
+  SpatialRow{+i, +n, +p, +pn, +point, +enabled} = r
+  +t = S.at(s, i)
+  +parent = Save.parent_at(s, p, pn)
+  +ok = (U32.is_lt(i, U32.from_nat(S.count(s))) && String.eq(n, S.name(t)) && Bool.not(S.includes_ancestor(s, S.id(t), parent)))
+  Save.restore_if(ok, s, i, S.with_spatial(t, S.place(t), S.Spatial{parent, Pl.settle(point), enabled}))
+
+def restore_spatial(rows: List<&2, SpatialRow>, +s: S.Scene) -> S.Scene:
+  match rows:
+    case Nil{}:
+      s
+    case Con{h, t}:
+      restore_spatial(t, Save.restore_row(s, h))
+
+def Save.parent_name(t: Maybe<&2, S.Thing>) -> String:
+  match t:
+    case None{}:
+      ""
+    case Some{a}:
+      S.name(a)
+
+def Save.point(+p: Pl.Place) -> String:
+  "Pl.Place{" ++ U32.show(Pl.cell_x(p)) ++ ", " ++ U32.show(Pl.cell_z(p)) ++ ", " ++ Save.v3(Pl.local(p)) ++ "}"
+
+def Save.spatial_lines(xs: List<&2, S.Thing>, +s: S.Scene, +i: U32) -> String:
+  match xs:
+    case Nil{}:
+      ""
+    case Con{+h, t}:
+      +p = S.parent(h)
+      ",\n   Save.SpatialRow{" ++ U32.show(i) ++ ", \"" ++ S.name(h) ++ "\", " ++ U32.show(S.index_of(s, p)) ++ ", \"" ++ Save.parent_name(S.find(s, p)) ++ "\", " ++ Save.point(S.root_position(h)) ++ ", " ++ Save.bool(S.enabled(h)) ++ "}" ++ Save.spatial_lines(t, s, (i + 1 : U32))
+
+def spatial_text(+s: S.Scene) -> String:
+  "\ndef spatial() -> List<&2, Save.SpatialRow>:\n  [" ++ String.drop(Save.spatial_lines(S.things(s), s, 0), 5n) ++ "]\n"
 
 # ---------- Deleting ----------
 
