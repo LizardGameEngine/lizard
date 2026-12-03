@@ -30,6 +30,7 @@ import ../scene/id.bend as Id
 import ./world.bend as Wd
 import ./message.bend as Msg
 import ./value.bend as Val
+import ./transform_command.bend as Tx
 
 # Where a script runs in a game served over a network: on the server (what decides: damage, an
 # inventory, a quest), on each player's machine (what is only seen: effects, the camera), or on both
@@ -59,51 +60,58 @@ def runs_name(+r: Runs) -> String:
       "Server and client"
 
 type Me is Data:
-  Me{id: Id.Id, name: String, place: Tr.Transform, tags: List<&2, String>, world: Wd.World, got: List<&2, Msg.Mail>, sent: List<&2, Msg.Mail>, clicked: Bool}
+  Me{id: Id.Id, name: String, thing: S.Thing, tags: List<&2, String>, world: Wd.World, got: List<&2, Msg.Mail>, sent: List<&2, Msg.Mail>, clicked: Bool, writes: List<&2, Tx.Command>}
 
 # The Me of a thing, for one tick: what it received, the World, and whether it was clicked.
 def of(+t: S.Thing, +w: Wd.World, +clicked: Bool) -> Me:
-  Me{S.id(t), S.name(t), S.place(t), S.tags(t), w, S.inbox(t), [], clicked}
+  Me{S.id(t), S.name(t), t, S.tags(t), w, S.inbox(t), [], clicked, []}
 
 # ---------- What a script reads ----------
 
 def id(+me: Me) -> Id.Id:
-  Me{i, _, _, _, _, _, _, _} = me
+  Me{i, _, _, _, _, _, _, _, writes} = me
   i
 
 def name(+me: Me) -> String:
-  Me{_, n, _, _, _, _, _, _} = me
+  Me{_, n, _, _, _, _, _, _, writes} = me
   n
 
-def place(+me: Me) -> Tr.Transform:
-  Me{_, _, p, _, _, _, _, _} = me
+def thing(+me: Me) -> S.Thing:
+  Me{_, _, p, _, _, _, _, _, writes} = me
   p
+
+def place(+me: Me) -> Tr.Transform:
+  S.place(thing(me))
+
+def commands(+me: Me) -> List<&2, Tx.Command>:
+  Me{_, _, _, _, _, _, _, _, writes} = me
+  writes
 
 def position(+me: Me) -> V.V3:
   Tr.position(place(me))
 
 def tags(+me: Me) -> List<&2, String>:
-  Me{_, _, _, g, _, _, _, _} = me
+  Me{_, _, _, g, _, _, _, _, writes} = me
   g
 
 def world(+me: Me) -> Wd.World:
-  Me{_, _, _, _, w, _, _, _} = me
+  Me{_, _, _, _, w, _, _, _, writes} = me
   w
 
 # The messages the thing received since the last tick, as the engine keeps them (a project's
 # generated Mail.received gives them typed).
 def received(+me: Me) -> List<&2, Msg.Mail>:
-  Me{_, _, _, _, _, r, _, _} = me
+  Me{_, _, _, _, _, r, _, _, writes} = me
   r
 
 # The messages sent in this tick so far.
 def sent(+me: Me) -> List<&2, Msg.Mail>:
-  Me{_, _, _, _, _, _, s, _} = me
+  Me{_, _, _, _, _, _, s, _, writes} = me
   s
 
 # Was the thing clicked (in Play) since the last tick?
 def clicked(+me: Me) -> Bool:
-  Me{_, _, _, _, _, _, _, c} = me
+  Me{_, _, _, _, _, _, _, c, writes} = me
   c
 
 # No thing: a reference that names nothing (the World finds nothing for it).
@@ -112,9 +120,16 @@ def nobody() -> Id.Id:
 
 # ---------- What a script changes ----------
 
+def with_thing(+me: Me, +p: S.Thing) -> Me:
+  Me{i, n, _, g, w, r, s, c, writes} = me
+  Me{i, n, p, g, w, r, s, c, writes}
+
 def with_place(+me: Me, +p: Tr.Transform) -> Me:
-  Me{i, n, _, g, w, r, s, c} = me
-  Me{i, n, p, g, w, r, s, c}
+  with_thing(me, S.with_place(thing(me), p))
+
+def enqueue(+me: Me, +c: Tx.Command) -> Me:
+  Me{i, n, p, g, w, r, s, ckd, writes} = me
+  Me{i, n, p, g, w, r, s, ckd, List.append(&2, Tx.Command, writes, [c])}
 
 # Moved by `by` meters (the World's units), in the World's axes.
 def moved(+me: Me, +by: V.V3) -> Me:
@@ -125,15 +140,15 @@ def turned(+me: Me, +angle: F32) -> Me:
   with_place(me, Tr.with_rotation(place(me), Q.mul(Q.axis_angle(V.V3{0.0, 1.0, 0.0}, angle), Tr.rotation(place(me)))))
 
 def with_tags(+me: Me, +g: List<&2, String>) -> Me:
-  Me{i, n, p, _, w, r, s, c} = me
-  Me{i, n, p, g, w, r, s, c}
+  Me{i, n, p, _, w, r, s, c, writes} = me
+  Me{i, n, p, g, w, r, s, c, writes}
 
 # A message sent, with its body as a Value (a project's Mail.send and Mail.broadcast write the body
 # from its typed Message).
 def post(+me: Me, +to: Msg.To, +body: Val.Value) -> Me:
-  Me{i, n, p, g, w, r, s, c} = me
-  Me{i, n, p, g, w, r, List.append(&2, Msg.Mail, s, [Msg.Mail{i, to, body}]), c}
+  Me{i, n, p, g, w, r, s, c, writes} = me
+  Me{i, n, p, g, w, r, List.append(&2, Msg.Mail, s, [Msg.Mail{i, to, body}]), c, writes}
 
 # The thing after its script's tick: the place and tags the script left.
 def apply(+t: S.Thing, +me: Me) -> S.Thing:
-  S.with_tags(S.with_place(t, place(me)), tags(me))
+  S.with_tags(S.with_spatial(t, place(me), S.spatial(thing(me))), tags(me))

@@ -81,6 +81,9 @@ def palette_go(ws: List<&2, V.M4>, vs: List<&2, V.M4>) -> List<&2, F32>:
 def palette(+s: Sk.Skeleton, p: P.Pose, +place: Tr.Transform, inverse: List<&2, V.M4>) -> List<&2, F32>:
   palette_go(P.world(s, p, place), inverse)
 
+def palette_matrix(+s: Sk.Skeleton, p: P.Pose, +m: V.M4, inverse: List<&2, V.M4>) -> List<&2, F32>:
+  palette_go(P.world_matrix(s, p, m), inverse)
+
 # Weights
 # =======
 

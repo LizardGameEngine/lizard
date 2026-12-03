@@ -31,8 +31,8 @@ def unsaved(xs: List<&2, S.Thing>) -> {xs == Save.Save.things(xs, []) : List<&2,
       {==}
     case h <> t:
       match h:
-        case S.Thing{i, n, p, l, g, a, b}:
-          %unsaved(t) : {S.Thing{i, n, p, l, g, a, b} <> t == S.Thing{i, n, p, l, g, a, b} <> _ : List<&2, S.Thing>}
+        case S.Thing{i, n, p, l, g, a, b, sp}:
+          %unsaved(t) : {S.Thing{i, n, p, l, g, a, b, sp} <> t == S.Thing{i, n, p, l, g, a, b, sp} <> _ : List<&2, S.Thing>}
           {==}
 
 def Laws.nothing_saved_changes_nothing(s):

@@ -15,6 +15,7 @@
 
 import Base
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/id.bend as Id
 import ../../engine/scene/save.bend as Save
 import ../../engine/core/transform.bend as Tr
 import ../../engine/script/rule.bend as R
@@ -128,11 +129,26 @@ def cut_after(+c: W.Cut, +name: String) -> W.Cut:
 def ruled_after(+st: W.St, +name: String) -> W.St:
   P.pick_st(names_rule(W.rules(st), name), W.with_rules(st, rules_without(W.rules(st), name)), st)
 
-def delete_one(+st: W.St, +name: String) -> W.St:
-  W.with_dirty(W.chosen(W.with_cut(ruled_after(W.with_scene(st, Save.without(W.scene(st), [name])), name), cut_after(W.cut(st), name)), 0), True{})
+def Mk.cut_one(gone: Bool, +st: W.St, +name: String) -> W.St:
+  match gone:
+    case True{}:
+      W.with_cut(ruled_after(st, name), cut_after(W.cut(st), name))
+    case False{}:
+      st
+
+def Mk.cut_tree(xs: List<&2, S.Thing>, +st: W.St, +i: Id.Id) -> W.St:
+  match xs:
+    case Nil{}:
+      st
+    case Con{+h, t}:
+      Mk.cut_tree(t, Mk.cut_one(S.includes_ancestor(W.scene(st), i, S.id(h)), st, S.name(h)), i)
+
+def delete_one(+st: W.St, +i: Id.Id) -> W.St:
+  +marked = Mk.cut_tree(S.things(W.scene(st)), st, i)
+  W.with_dirty(W.chosen(W.with_scene(marked, S.remove(W.scene(st), i)), 0), True{})
 
 def deleted(+st: W.St) -> W.St:
-  P.pick_st((is_editing(st) && W.in_scene(st)), delete_one(st, S.name(S.at(W.scene(st), W.selected(st)))), st)
+  P.pick_st((is_editing(st) && W.in_scene(st)), delete_one(st, S.id(S.at(W.scene(st), W.selected(st)))), st)
 
 # ---------- Saving ----------
 
@@ -156,7 +172,7 @@ def made_now(ms: List<&2, Pre.Made>, +s: S.Scene) -> List<&2, Pre.Made>:
 # the things deleted, and the rules when they are the editor's own.
 def save_text(+st: W.St, +base: S.Scene, +now: S.Scene) -> String:
   +c = W.cut(st)
-  Save.text(W.project_folder(W.files(st)), W.scene_name(c), Save.changed(base, now), Pre.lines(made_now(W.made(c), now)), W.removed(c), W.own_rules(st), W.rules(st), Save.tags_changed(base, now), Save.attachments(now))
+  Save.text(W.project_folder(W.files(st)), W.scene_name(c), Save.changed(base, now), Pre.lines(made_now(W.made(c), now)), W.removed(c), W.own_rules(st), W.rules(st), Save.tags_changed(base, now), Save.attachments(now)) ++ Save.spatial_text(now)
 
 # Where the scene's saved file goes.
 def save_path(+st: W.St) -> String:

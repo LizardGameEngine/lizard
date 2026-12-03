@@ -113,6 +113,8 @@ type Ev is Data:
   d_typed{edit: O.Edit, text: String}   # a number typed in the Inspector (Transform, Animation)
   g_tool{tool: G.TransformTool}         # a Transform tool chosen
   g_place{index: U32, name: String, tool: G.TransformTool, place: Tr.Transform}
+  d_parent{index: U32}               # assign a parent, or the root
+  d_visible{}                       # toggle the object's own visibility
   d_tags{text: String}               # the Tags of the thing selected, typed in the Inspector
   h_key{name: String}                # a key on the Hierarchy
   r_add{}                            # Add Component: a Rule
@@ -143,6 +145,7 @@ type Ev is Data:
   f_open{name: String, force: Bool}  # open a scene; force: drop what is not saved
   k_open{path: String}               # open a script in the script editor ("scripts/Mover.bend")
   k_typed{text: String}              # a keystroke in the script editor: its whole text now
+  k_complete{before: String}         # text before the code editor's caret
   k_checked{text: String, found: Bool, problem: Pb.Problem}   # Bend's checker answered for text (editor/app.js)
   k_save{}                           # Save the script (its button)
   k_close{force: Bool}               # Close the script editor; force: drop what is not saved

@@ -149,6 +149,7 @@ import ../prefabs.bend as Pre
   t += byIndex("tagged_at", "List<&2, Save.Tagged>", scenes.map((_, i) => savedHas(i, "tagged") ? `Saved${i}.tagged()` : "[]"), "[]") + "\n";
   t += byIndex("own_attached_at", "Bool", scenes.map((_, i) => savedHas(i, "attached") ? "True{}" : "False{}"), "False{}") + "\n";
   t += byIndex("attached_at", "List<&2, Save.Attachment>", scenes.map((_, i) => savedHas(i, "attached") ? `Saved${i}.attached()` : "[]"), "[]") + "\n";
+  t += byIndex("spatial_at", "List<&2, Save.SpatialRow>", scenes.map((_, i) => savedHas(i, "spatial") ? `Saved${i}.spatial()` : "[]"), "[]") + "\n";
   t += `# ---------- Scripts attached to things (scripts/) ----------
 # Each script's State to a Value and back, and one tick of it (tools/script/shape.js wrote them).
 
@@ -200,7 +201,10 @@ def runs(+name: String) -> Me.Runs:
 # the tags and the attached scripts saved; every attachment's fields are its script's defaults with
 # its own values put in, and its references (by name) are the things' ids.
 def opened(+name: String) -> S.Scene:
-  Save.settled(~Reg.known_defaults, Save.attach(Save.tag(Save.apply(Pre.add(Save.without(code_at(index(name)), removed_at(index(name))), made_at(index(name))), places_at(index(name))), tagged_at(index(name))), own_attached_at(index(name)), attached_at(index(name))))
+  +i = index(name)
+  +saved = Save.apply(Pre.add(Save.without(code_at(i), removed_at(i)), made_at(i)), places_at(i))
+  +scene = Save.restore_spatial(spatial_at(i), Save.tag(saved, tagged_at(i)))
+  Save.settled(~Reg.known_defaults, Save.attach(scene, own_attached_at(i), attached_at(i)))
 
 def code(+name: String) -> S.Scene:
   Save.settled(~Reg.known_defaults, code_at(index(name)))

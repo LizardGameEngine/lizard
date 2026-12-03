@@ -10,8 +10,7 @@
 # Which code runs for a script's name is the project's (its generated registry's run, passed here
 # as a template), as a project's systems are passed to engine/play/game.bend.
 #
-# Every thing reads the same World and changes only itself, so the result does not depend on the
-# order the things are visited in, and each thing's step could run in parallel.
+# Every thing reads the same World. Writes to other things are applied after all scripts run.
 #
 # Limits now:
 # - The things are visited one after the other; Bend's parallel lets could run them at once.
@@ -20,12 +19,17 @@
 import Base
 import ../scene/scene.bend as S
 import ../scene/id.bend as Id
+import ../scene/hierarchy.bend as H
 import ./attach.bend as At
 import ./value.bend as Val
 import ./message.bend as Msg
 import ./me.bend as Me
 import ./world.bend as Wd
 import ./rule.bend as R
+import ./transform_command.bend as Tx
+
+type Effects is Data:
+  Effects{mail: List<&2, Msg.Mail>, writes: List<&2, Tx.Command>}
 
 def Run.is_click_on(+h: R.Happening, +n: U32) -> Bool:
   match h:
@@ -58,24 +62,34 @@ def Run.attached(~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Va
       Run.attached(~run, t, Run.one(~run, h, acc, first, dt), first, dt)
 
 # The thing after its scripts, and the messages they sent.
-def Run.finish(+t: S.Thing, r: Me.Me & List<&2, At.Attached>) -> S.Thing & List<&2, Msg.Mail>:
+def Run.finish(+t: S.Thing, r: Me.Me & List<&2, At.Attached>) -> S.Thing & Effects:
   (+m, as) = r
-  (S.with_scripts(Me.apply(t, m), as), Me.sent(m))
+  (S.with_scripts(Me.apply(t, m), as), Effects{Me.sent(m), Me.commands(m)})
 
-def Run.thing(~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32, +first: Bool, +dt: F32, +t: S.Thing) -> S.Thing & List<&2, Msg.Mail>:
-  Run.finish(t, Run.attached(~run, S.scripts(t), (Me.of(t, w, Run.clicked_in(hs, n)), []), first, dt))
+def Run.thing(~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, active: Bool, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32, +first: Bool, +dt: F32, +t: S.Thing) -> S.Thing & Effects:
+  match active:
+    case True{}:
+      Run.finish(t, Run.attached(~run, S.scripts(t), (Me.of(t, w, Run.clicked_in(hs, n)), []), first, dt))
+    case False{}:
+      (t, Effects{[], []})
 
-def Run.join(a: S.Thing & List<&2, Msg.Mail>, b: List<&2, S.Thing> & List<&2, Msg.Mail>) -> List<&2, S.Thing> & List<&2, Msg.Mail>:
-  (x, m1) = a
-  (xs, m2) = b
-  (x <> xs, List.append(&2, Msg.Mail, m1, m2))
+def Run.combine(a: Effects, b: Effects) -> Effects:
+  Effects{mail, writes} = a
+  Effects{more_mail, more_writes} = b
+  Effects{List.append(&2, Msg.Mail, mail, more_mail), List.append(&2, Tx.Command, writes, more_writes)}
 
-def Run.things(~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, xs: List<&2, S.Thing>, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32, +first: Bool, +dt: F32) -> List<&2, S.Thing> & List<&2, Msg.Mail>:
+def Run.join(a: S.Thing & Effects, b: List<&2, S.Thing> & Effects) -> List<&2, S.Thing> & Effects:
+  (x, e1) = a
+  (xs, e2) = b
+  (x <> xs, Run.combine(e1, e2))
+
+def Run.things(~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, xs: List<&2, S.Thing>, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32, +first: Bool, +dt: F32) -> List<&2, S.Thing> & Effects:
   match xs:
     case Nil{}:
-      ([], [])
+      ([], Effects{[], []})
     case Con{+h, t}:
-      Run.join(Run.thing(~run, w, hs, n, first, dt, h), Run.things(~run, t, w, hs, (n + 1 : U32), first, dt))
+      +active = (H.enabled(Wd.scene(w), h) && Bool.not(List.is_empty(&2, At.Attached, S.scripts(h))))
+      Run.join(Run.thing(~run, active, w, hs, n, first, dt, h), Run.things(~run, t, w, hs, (n + 1 : U32), first, dt))
 
 # Every thing's inbox: the messages of this step sent to it.
 def Run.deliver(xs: List<&2, S.Thing>, +ms: List<&2, Msg.Mail>) -> List<&2, S.Thing>:
@@ -85,9 +99,13 @@ def Run.deliver(xs: List<&2, S.Thing>, +ms: List<&2, Msg.Mail>) -> List<&2, S.Th
     case Con{+h, t}:
       S.with_inbox(h, Msg.inbox(ms, S.id(h), S.tags(h))) <> Run.deliver(t, ms)
 
-def Run.after(+s: S.Scene, r: List<&2, S.Thing> & List<&2, Msg.Mail>) -> S.Scene:
-  (xs, ms) = r
-  S.with_things(s, Run.deliver(xs, ms))
+def Run.applied(+s: S.Scene, xs: List<&2, S.Thing>, e: Effects) -> S.Scene:
+  Effects{ms, writes} = e
+  Tx.apply_all(writes, S.with_things(s, Run.deliver(xs, ms)))
+
+def Run.after(+s: S.Scene, r: List<&2, S.Thing> & Effects) -> S.Scene:
+  (xs, e) = r
+  Run.applied(s, xs, e)
 
 def Run.any(xs: List<&2, S.Thing>) -> Bool:
   match xs:

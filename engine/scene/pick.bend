@@ -24,6 +24,10 @@ import ../render/mesh.bend as M
 import ../anim/figure.bend as Fig
 import ./scene.bend as S
 import ./camera.bend as Cam
+import ./hierarchy.bend as H
+import ./spatial.bend as Sp
+import ./place.bend as Pl
+import ../anim/pose.bend as P
 
 def Pick.placed(vs: List<&2, F32>, +t: Tr.Transform, +b: R.Box) -> R.Box:
   match vs:
@@ -64,20 +68,42 @@ def Pick.nearer(+i: U32, +t: F32, best: Hit) -> Hit:
     case Hit.At{+j, +u}:
       Pick.keep_if(F32.is_lt(t, u), Hit.At{i, t}, Hit.At{j, u})
 
-def Pick.go(xs: List<&2, S.Thing>, +r: R.Ray, +i: U32, best: Hit) -> Hit:
+def Pick.placed_matrix(vs: List<&2, F32>, +m: V.M4, +b: R.Box) -> R.Box:
+  match vs:
+    case x <> y <> z <> rest:
+      Pick.placed_matrix(rest, m, R.grow(b, P.at_point(m, x, y, z)))
+    case _:
+      b
+
+def Pick.world_box(active: Bool, l: S.Look, +m: V.M4) -> R.Box:
+  match active:
+    case False{}:
+      R.nothing()
+    case True{}:
+      match l:
+        case S.Shown{sh, _}:
+          Pick.placed_matrix(M.vertices(sh), m, R.nothing())
+        case S.Rigged{f}:
+          R.around6(Fig.lines_matrix(f, m))
+        case S.Hidden{}:
+          R.nothing()
+
+def Pick.go(xs: List<&2, S.Thing>, +s: S.Scene, +r: R.Ray, +origin: Pl.Place, +i: U32, best: Hit) -> Hit:
   match xs:
     case Nil{}:
       best
-    case Con{h, t}:
-      Pick.go(t, r, (i + 1 : U32), Pick.nearer(i, R.hit(r, box(h)), best))
+    case Con{+h, t}:
+      +b = Pick.world_box(H.enabled(s, h), S.look(h), Sp.matrix(H.world(s, h), origin))
+      Pick.go(t, s, r, origin, (i + 1 : U32), Pick.nearer(i, R.hit(r, b), best))
 
 # The nearest thing the ray meets.
 def along(+s: S.Scene, +r: R.Ray) -> Hit:
-  Pick.go(S.things(s), r, 0, Hit.Nothing{})
+  Pick.go(S.things(s), s, r, Pl.origin(), 0, Hit.Nothing{})
 
 # The thing under the pixel (x, y) of a canvas w × h, seen by `cam`.
 def at(+s: S.Scene, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32) -> Hit:
-  along(s, Cam.ray(cam, x, y, w, h))
+  +origin = Cam.render_origin(cam)
+  Pick.go(S.things(s), s, Cam.ray(Cam.relative(cam, origin), x, y, w, h), origin, 0, Hit.Nothing{})
 
 def found(+h: Hit) -> Bool:
   match h:

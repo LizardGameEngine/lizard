@@ -264,6 +264,12 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     }
   });
 
+  document.addEventListener("input", ({ target }) => {
+    if (target.id === "editor-code-input") {
+      work.dispatch(Work.code_completion(target.value.slice(0, target.selectionStart)));
+    }
+  });
+
   // The page opened on a file just made: the Project window shows its folder, and it.
   if (at) work.dispatch(Work.go_event(at));
   if (pick) work.dispatch(Work.pick_event(pick));

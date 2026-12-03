@@ -1,0 +1,89 @@
+# Regression checks for hierarchy changes and large-world Transform access.
+#
+# Limits now:
+# - Numeric checks use the tolerance already used by the core Transform tests.
+
+import Base
+import ../../engine/core/vec.bend as V
+import ../../engine/core/quat.bend as Q
+import ../../engine/core/transform.bend as Tr
+import ../../engine/scene/id.bend as Id
+import ../../engine/scene/scene.bend as S
+import ../../engine/scene/place.bend as Pl
+import ../../engine/scene/spatial.bend as Sp
+import ../../engine/scene/hierarchy.bend as H
+import ../../engine/scene/save.bend as Save
+import ../../engine/script/me.bend as Me
+import ../../engine/script/world.bend as W
+import ../../engine/script/transform.bend as transform
+import ../../engine/script/transform_command.bend as Cmd
+import ../../engine/script/attach.bend as At
+import ../../engine/script/value.bend as Val
+import ../../engine/script/run.bend as Run
+
+type Check is Data:
+  Check{name: String, ok: Bool}
+
+def close(+a: V.V3, +b: V.V3) -> Bool:
+  F32.is_le(V.dist(a, b), 0.0001)
+
+def base() -> S.Scene:
+  S.scene([S.thing("Parent", Tr.with_scale(Tr.identity(), V.V3{100.0, 100.0, 100.0}), S.Hidden{}),
+           S.thing("Child", Tr.at(V.V3{10.0, 0.0, 0.0}), S.Hidden{})])
+
+def bound(+s: S.Scene) -> S.Scene:
+  H.reparent(s, S.id(S.at(s, 1)), S.id(S.at(s, 0)))
+
+def at(+s: S.Scene, +i: U32) -> Sp.Pose:
+  H.world(s, S.at(s, i))
+
+def meters(+s: S.Scene, +i: U32) -> V.V3:
+  Pl.delta(Pl.origin(), Sp.position(at(s, i)))
+
+def large() -> Pl.Place:
+  Pl.Place{(Pl.center() + 100000 : U32), Pl.center(), V.V3{1023.75, 2.0, 4.0}}
+
+def moved(+s: S.Scene) -> S.Scene:
+  Cmd.apply(s, Cmd.Command{S.id(S.at(s, 0)), Cmd.Write.Position{Pl.move(large(), V.V3{0.5, 0.0, 0.0})}})
+
+def uneven() -> S.Scene:
+  +parent = S.thing("Parent", Tr.with_scale(Tr.identity(), V.V3{2.0, 1.0, 1.0}), S.Hidden{})
+  +child = S.thing("Child", Tr.with_rotation(Tr.identity(), Q.from_degrees(V.V3{0.0, 45.0, 0.0})), S.Hidden{})
+  bound(S.scene([parent, child]))
+
+def script(+n: String, +first: Bool, +me: Me.Me, +state: Val.Value, +dt: F32) -> Me.Me & Val.Value:
+  +target : Id.Id = Id.Id{0, 0}
+  +seen = W.position_of(Me.world(me), target, V.V3{0.0, 0.0, 0.0})
+  (transform.setPositionOf(me, target, Pl.at(V.V3{2.0, 0.0, 0.0})), Val.Value.Num{V.x(seen)})
+
+def writes() -> S.Scene:
+  +s = base()
+  +client = S.with_scripts(S.at(s, 1), [At.Attached{"Writer", Val.Value.Num{0.0}}])
+  Run.step(~script, S.put(s, 1, client), [], True{}, 0.0)
+
+def readback(+s: S.Scene) -> F32:
+  Val.num(At.fields(At.nth(S.scripts(S.at(s, 1)), 0)))
+
+def checks() -> List<&2, Check>:
+  +orig = base()
+  +s = bound(orig)
+  +child = S.at(s, 1)
+  +parent = S.at(s, 0)
+  +detached = H.reparent(s, S.id(child), Id.none())
+  +transformed = Cmd.apply(s, Cmd.Command{S.id(parent), Cmd.Write.Rotation{Q.from_degrees(V.V3{0.0, 90.0, 0.0})}})
+  +distant = moved(orig)
+  +context = Me.of(S.at(distant, 0), W.of(distant), False{})
+  +hidden = S.put(s, 0, S.with_enabled(parent, False{}))
+  +written = writes()
+  +saved = Save.restore_spatial([Save.SpatialRow{1, "Child", 0, "Parent", S.root_position(child), False{}}], S.put(orig, 1, S.with_place(S.at(orig, 1), S.place(child))))
+  [Check{"parenting leaves the world pose and converts local scale", (Id.same(S.parent(child), S.id(parent)) && close(Tr.scale(S.place(child)), V.V3{0.01, 0.01, 0.01}) && close(meters(s, 1), meters(orig, 1)))},
+   Check{"detaching recovers world position and scale", (close(meters(detached, 1), meters(orig, 1)) && close(Tr.scale(S.place(S.at(detached, 1))), V.V3{1.0, 1.0, 1.0}))},
+   Check{"rotating the parent moves the child in world space", close(meters(transformed, 1), V.V3{0.0, 0.0, (0.0 - 10.0 : F32)})},
+   Check{"parenting through a descendant would make a cycle", Id.is_none(S.parent(S.at(H.reparent(s, S.id(parent), S.id(child)), 0)))},
+   Check{"delete cascades through the hierarchy", Nat.is_eq(S.count(S.remove(s, S.id(parent))), 0n)},
+   Check{"a hidden parent's child is inactive", Bool.not(H.enabled(hidden, S.at(hidden, 1)))},
+   Check{"an unrepresentable relative pose falls back to the root", Id.is_none(S.parent(S.at(uneven(), 1)))},
+   Check{"save restores parent, local values and visibility", (Id.same(S.parent(S.at(saved, 1)), S.id(S.at(saved, 0))) && close(meters(saved, 1), meters(s, 1)) && Bool.not(S.enabled(S.at(saved, 1))))},
+   Check{"the writer reads the tick snapshot and moves a scriptless target after the tick", (F32.is_eq(readback(written), 0.0) && close(meters(written, 0), V.V3{2.0, 0.0, 0.0}))},
+   Check{"world coordinates retain sub-meter precision across distant cells", close(Pl.delta(large(), transform.position(context)), V.V3{0.5, 0.0, 0.0})},
+   Check{"forward stays a unit vector under scale", close(transform.forward(context), V.V3{0.0, 0.0, 1.0})}]

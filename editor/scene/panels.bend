@@ -177,6 +177,15 @@ def set_axis(v: V.V3, +a: U32, +x: F32) -> V.V3:
     case _:
       V.V3{vx, vy, x}
 
+def select_axis(+v: V.V3, a: U32) -> F32:
+  match a:
+    case 0:
+      V.x(v)
+    case 1:
+      V.y(v)
+    case _:
+      V.z(v)
+
 def pick_nums(c: Bool, a: List<&2, F32>, b: List<&2, F32>) -> List<&2, F32>:
   match c:
     case True{}:
@@ -227,8 +236,8 @@ def edit_thing(+t: S.Thing, e: Edit, +x: F32) -> S.Thing:
       S.with_place(t, Tr.with_position(S.place(t), set_axis(Tr.position(S.place(t)), a, x)))
     case Rot{a}:
       S.with_place(t, Tr.with_rotation(S.place(t), Q.from_degrees(set_axis(Q.to_degrees(Tr.rotation(S.place(t))), a, x))))
-    case Size{a}:
-      S.with_place(t, Tr.with_scale(S.place(t), set_axis(Tr.scale(S.place(t)), a, x)))
+    case Size{+a}:
+      S.with_place(t, Tr.with_scale(S.place(t), set_axis(Tr.scale(S.place(t)), a, Q.pickf(F32.is_gt(x, 0.0), x, select_axis(Tr.scale(S.place(t)), a)))))
     case Val{name, k}:
       S.with_look(t, set_look(S.look(t), name, k, x))
 

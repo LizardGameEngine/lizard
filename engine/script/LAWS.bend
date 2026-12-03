@@ -26,9 +26,12 @@ law no_rules_no_change:
   {Resp.respond(s, [], hs) == s : S.Scene}
 
 # LAW: a Started rule moves its thing when Play starts.
+def one() -> S.Scene:
+  S.scene([S.thing("a", Tr.identity(), S.Hidden{})])
+
 law started_moves_its_thing:
-  {Resp.respond(S.scene([S.thing("a", Tr.identity(), S.Hidden{})]), [R.Rule{"a", R.Trigger.Started{}, R.Response.Move{V.V3{1.0, 0.0, 0.0}}}], [R.Happening.Started{}])
-   == S.scene([S.thing("a", Tr.with_position(Tr.identity(), V.add(Tr.position(Tr.identity()), V.V3{1.0, 0.0, 0.0})), S.Hidden{})]) : S.Scene}
+  {Resp.respond(one(), [R.Rule{"a", R.Trigger.Started{}, R.Response.Move{V.V3{1.0, 0.0, 0.0}}}], [R.Happening.Started{}])
+   == S.put(one(), 0, S.with_place(S.at(one(), 0), Tr.with_position(Tr.identity(), V.add(Tr.position(Tr.identity()), V.V3{1.0, 0.0, 0.0})))) : S.Scene}
 
 # LAW: a click on one thing does not answer another thing's Clicked rule.
 law a_click_answers_only_its_thing:

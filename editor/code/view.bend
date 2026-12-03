@@ -25,7 +25,7 @@
 #   say where the caret is, so Bend cannot put spaces there (docs/bend-ui-requests.txt). Indent
 #   with spaces.
 # - Long lines do not wrap; the code scrolls sideways.
-# - No completion, no go to definition, no find.
+# - Transform completion lists names. Go to definition and find are absent.
 # - One problem at a time: Bend's checker stops at the first.
 # - Save is a button: Ctrl+S would also be the S the character walks back with in Play
 #   (editor/viewport/keys.bend's laws compare keys without their modifiers).
@@ -42,6 +42,7 @@ import ../project/files.bend as F
 import ../icons/view.bend as Ic
 import ./code.bend as Cd
 import ./text.bend as Tx
+import ./completion.bend as Cp
 
 # ---------- What happens ----------
 
@@ -189,10 +190,24 @@ def head(+st: W.St, +c: Cd.Code) -> Web.HTML<W.Ev>:
       Ui.button_with(W.Ev, [Ce.save_look(Cd.dirty(c)), Ui.btn_sm{}], "", Web.on{Web.click{W.k_save{}}} <> P.disabled(Bool.not(may_save(st))), [Web.text{"Save"}]),
       Ui.icon_button(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}, Ui.btn_icon{}, Ui.btn_round{}], "Close", "x", W.k_close{False{}})])])))
 
+def Ce.completion_items(xs: List<&2, String>) -> List<&2, Web.HTML<W.Ev>>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{h, t}:
+      Ui.says(W.Ev, "li", "meta", h) <> Ce.completion_items(t)
+
+def Ce.completion_list(xs: List<&2, String>) -> List<&2, Web.HTML<W.Ev>>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{h, t}:
+      [Ui.box(W.Ev, "ul", "editor-code__suggestions", [Web.attr{"aria-label", "Transform functions"}], Ce.completion_items(h <> t))]
+
 def body(loaded: Bool, +c: Cd.Code) -> List<&2, Web.HTML<W.Ev>>:
   match loaded:
     case True{}:
-      [sheet(c), foot(c)]
+      sheet(c) <> List.append(&2, Web.HTML<W.Ev>, Ce.completion_list(Cp.names(Cd.prefix(c))), [foot(c)])
     case False{}:
       [foot(c)]
 
@@ -213,6 +228,7 @@ def panel(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
 # line height and padding (editor-code__text), so each letter typed is over its colored one; the
 # field's own letters are clear, and its caret and selection show.
 def styles() -> String:
+  ".editor-code__suggestions { display: flex; flex-wrap: wrap; column-gap: var(--space-3); padding: var(--space-2); margin: 0; list-style: none; border-top: var(--border-width) solid var(--border); }" ++
   ".editor-code { grid-column: 2; grid-row: 2; position: relative; z-index: var(--layer-foot); min-width: 0; min-height: 0; }" ++
   ".editor-code__end { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }" ++
   ".editor-code__note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: var(--border-width) solid var(--border); }" ++
