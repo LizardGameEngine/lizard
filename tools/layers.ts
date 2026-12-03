@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 
 export const ROOT = join(import.meta.dir, "..");
-const SKIP = new Set([".git", "node_modules", "dist", ".export", "tothinkabout"]);
+const SKIP = new Set([".git", "node_modules", ".cache", "dist", ".export", "tothinkabout"]);
 const CODE = /\.(bend|js|mjs|ts|html)$/;
 
 // LAYERS.bend, loaded through ../bend's plugin (the engine's Bend, see docs/not-in-bend.txt).
@@ -25,7 +25,7 @@ export async function rules() {
 
 export function codeFiles(dir = ROOT): string[] {
   return readdirSync(dir).sort().flatMap((n) => {
-    if (SKIP.has(n)) return [];
+    if (SKIP.has(n) || n.startsWith(".checking")) return [];   // .checking-<pid>: the script checker's drafts
     const p = join(dir, n);
     return statSync(p).isDirectory() ? codeFiles(p) : CODE.test(n) ? [relative(ROOT, p)] : [];
   });

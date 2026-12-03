@@ -26,8 +26,10 @@ async function loader() {
 async function files() {
   Bun.plugin(await loader());
   // PROJECT.bend imports each project's registry, which is generated (tools/project/registry.js).
-  const { writeRegistries } = await import("../tools/project/registry.js");
-  writeRegistries(join(ROOT, "projects"));
+  // A script that does not compile stops the export: a game is never built without one.
+  const { writeRegistries, said } = await import("../tools/project/registry.js");
+  const { problems } = await writeRegistries(join(ROOT, "projects"));
+  if (problems.length) throw new Error(`a script does not compile, so the game is not exported:\n${problems.map(said).join("\n")}`);
   return (await import("./files.bend")).default;
 }
 
@@ -63,10 +65,14 @@ function walk(dir: string, base = dir): string[] {
   }).sort();
 }
 
-export async function exportWeb(slug: string, say = console.log): Promise<{ ok: boolean; folder?: string; build?: string }> {
+export async function exportWeb(slug: string, say = console.log, scene = ""): Promise<{ ok: boolean; folder?: string; build?: string }> {
   const F = await files();
   if (!F.known(slug)) {
     say(`no game named "${slug}": the games are PROJECT.bend's projects (water, character, mannequin, animation)`);
+    return { ok: false };
+  }
+  if (scene && F.scene_name(slug, scene) !== scene) {
+    say(`no scene named "${scene}" in "${slug}"`);
     return { ok: false };
   }
 
@@ -78,12 +84,12 @@ export async function exportWeb(slug: string, say = console.log): Promise<{ ok: 
   const gen = join(ROOT, F.gen_dir(slug));
   rmSync(gen, { recursive: true, force: true });
   mkdirSync(gen, { recursive: true });
-  await Bun.write(join(gen, "game.bend"), F.game_module(slug));
-  await Bun.write(join(gen, "entry.js"), F.entry_js(slug));
+  await Bun.write(join(gen, "game.bend"), F.scene_module(slug, scene));
+  await Bun.write(join(gen, "entry.js"), F.scene_entry(slug, scene));
   await Bun.write(join(gen, "index.html"), F.index_html(slug));
   await sh(["bun", "tools/shaders/catalog.js"]);
   const catalog = await Bun.file(join(ROOT, "editor", "shaders", "catalog.generated.json")).json().catch(() => ({}));
-  const wanted = new Set(list(F.shader_ids(slug)));
+  const wanted = new Set(list(F.scene_shaders(slug, scene)));
   const mine = catalog[F.shader_folder(slug)] ?? { assets: [], diagnostics: [] };
   await Bun.write(join(gen, "shaders.json"), JSON.stringify({
     assets: (mine.assets ?? []).filter((a: any) => wanted.has(a.id)),
@@ -115,7 +121,7 @@ export async function exportWeb(slug: string, say = console.log): Promise<{ ok: 
     say(`bundling failed:\n${e instanceof AggregateError ? e.errors.join("\n") : e}`);
     return { ok: false };
   }
-  await Bun.write(join(site, "credits.html"), F.credits_html(slug));
+  await Bun.write(join(site, "credits.html"), F.scene_credits(slug, scene));
 
   // Measure every file, then let Bend decide.
   let entries = F.entries_none();
@@ -131,7 +137,7 @@ export async function exportWeb(slug: string, say = console.log): Promise<{ ok: 
   for (const p of [...reached].reverse()) reachedList = F.path(p, reachedList);
   for (const f of reached.filter((p) => p.startsWith(`${genRel}/`) && /\.(bend|js|html)$/.test(p)))
     for (const t of imports(f)) { froms = F.path(f, froms); tos = F.path(t, tos); }
-  const outcome = F.release(checks, slug, entries, existsSync(join(site, "credits.html")), tools, reachedList, froms, tos);
+  const outcome = F.scene_release(checks, slug, scene, entries, existsSync(join(site, "credits.html")), tools, reachedList, froms, tos);
   if (!F.shipped(outcome)) {
     rmSync(stage, { recursive: true, force: true });
     say(F.reasons_text(outcome).trimEnd());

@@ -13,8 +13,8 @@
 # Apply gives it to the thing selected. Picking a project file shows its text there.
 #
 # Limits now:
-# - No drag and drop (Bend-UI's Web.bend has no drag event): an asset is used from the Inspector,
-#   or, for a clip, by picking it.
+# - Only compiled component scripts can be dragged. editor/app.js forwards the native drop
+#   because Bend-UI's Web.bend has no drag event.
 # - The folder tree takes clicks only: its keys (TREE.bend's key) are not wired yet.
 # Create makes a folder in the folder shown, and a scene, a script or a shader in its project
 # folder (editor/project/files.bend's target), from editor/project/templates.bend. A scene, a
@@ -23,7 +23,8 @@
 # script before it can be used).
 #
 # Limits now:
-# - No renaming, moving or deleting files from here.
+# - Delete permanently removes one project file after confirmation.
+# - Folders and library assets cannot be deleted here. No renaming or moving.
 # - Creating and showing a file's text need `bun run dev`.
 # - The right click's menu is opened by editor/app.js: Bend-UI's Web.bend has no context-menu
 #   event yet (docs/bend-ui-requests.txt).
@@ -46,6 +47,8 @@ import ./files.bend as F
 import ./templates.bend as Tp
 import ../icons/icons.bend as I
 import ../icons/view.bend as Ic
+import ../code/code.bend as Cd
+import ../../engine/script/attach.bend as At
 
 # Every path the window lists: the project's files and the library's clips.
 def all(+st: W.St) -> List<&2, String>:
@@ -110,6 +113,7 @@ def create_items() -> List<&2, Web.HTML<W.Ev>>:
   [create_item("folder", "Folder", F.Sort.Folder{}),
    create_item("scene", "Scene", F.Sort.Scene{}),
    create_item("script", "Script", F.Sort.Script{}),
+   create_item("system", "System", F.Sort.Script{}),
    create_item("shader", "Shader", F.Sort.Shader{})]
 
 def create_menu() -> Web.HTML<W.Ev>:
@@ -118,34 +122,67 @@ def create_menu() -> Web.HTML<W.Ev>:
       Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.node{"span", [], [Web.text{"Create"}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "chevron-down")]),
     Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create"}], create_items()))
 
+def is_project_file(+st: W.St, +path: String) -> Bool:
+  (F.is_own(path) && F.has(W.paths(W.files(st)), F.on_disk(path)) && Bool.not(F.is_folder(all(st), path)))
+
+def can_delete(+st: W.St, +path: String) -> Bool:
+  (is_project_file(st, path) && U32.is_eq(W.play_mode(st), 0) &&
+    Bool.not(W.dirty(st)) && Bool.not(Cd.dirty(W.code(st))))
+
+def delete_button(+st: W.St, +path: String) -> Web.HTML<W.Ev>:
+  Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_danger{}, Ui.btn_sm{}], "",
+    Web.attr{"title", P.pick_text((W.dirty(st) || Cd.dirty(W.code(st))), "Save your changes before deleting a file.", "Delete the selected file")} <>
+    Web.on{Web.click{W.f_delete{path}}} <> P.disabled(Bool.not(can_delete(st, path))),
+    [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "trash-2"), Web.text{"Delete"}])
+
 def bar(+st: W.St) -> Web.HTML<W.Ev>:
   +f = W.files(st)
   Ui.box(W.Ev, "div", "editor-dock__bar", [], [
     Web.node{"nav", [Web.attr{"class", "breadcrumbs editor-project__crumbs"}, Web.attr{"aria-label", "Folder"}], crumbs(F.trail(W.at(f)), W.at(f))},
     search(st),
-    create_menu()])
+    create_menu(),
+    delete_button(st, W.picked_path(f))])
 
 # Where the menu sits: under the pointer in the page's upper half; in the lower half it opens
 # upward, its bottom at the pointer, so it stays on the page (Bend-UI's menu--up does the same for
 # a menu near the bottom).
-def menu_place(+c: W.Cut) -> List<&2, Web.Attr<W.Ev>>:
-  P.pick_attrs(F32.is_lt(W.menu_y(c), (W.menu_h(c) / 2.0 : F32)),
-    [Web.style{"left", F32.show(W.menu_x(c)) ++ "px"}, Web.style{"top", F32.show(W.menu_y(c)) ++ "px"}],
-    [Web.style{"left", F32.show(W.menu_x(c)) ++ "px"}, Web.style{"bottom", F32.show((W.menu_h(c) - W.menu_y(c) : F32)) ++ "px"}])
+def menu_place(+x: F32, +y: F32, +h: F32) -> List<&2, Web.Attr<W.Ev>>:
+  P.pick_attrs(F32.is_lt(y, (h / 2.0 : F32)),
+    [Web.style{"left", F32.show(x) ++ "px"}, Web.style{"top", F32.show(y) ++ "px"}],
+    [Web.style{"left", F32.show(x) ++ "px"}, Web.style{"bottom", F32.show((h - y : F32)) ++ "px"}])
 
-# The menu a right click opens (editor/app.js says where): Create's items, over a layer that
-# closes it.
-def context_menu(open: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
-  match open:
-    case False{}:
+def delete_item(+st: W.St, +path: String) -> Web.HTML<W.Ev>:
+  Web.node{"button", Web.attr{"class", "menu__item"} <> Web.attr{"type", "button"} <> Web.attr{"role", "menuitem"} <>
+    Web.on{Web.click{W.f_delete{path}}} <> P.disabled(Bool.not(can_delete(st, path))),
+    [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "trash-2"), Ui.says(W.Ev, "span", "", "Delete")]}
+
+# A file's menu acts on that file. The background still opens Create.
+def context_menu(menu: W.ProjectMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+  match menu:
+    case W.ProjectMenu.Closed{}:
       Nil{}
-    case True{}:
-      +c = W.cut(st)
+    case W.ProjectMenu.ConfirmDelete{_}:
+      Nil{}
+    case W.ProjectMenu.At{x, y, h, +path}:
+      +file = is_project_file(st, path)
       [Web.node{"div", [Web.attr{"class", "editor-menu-layer"}, Web.on{Web.click{W.f_menu_close{}}}], []},
-       Web.node{"div", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "menu editor-context-menu"}, Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create"}], menu_place(c)), create_items()}]
+       Web.node{"div", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "menu editor-context-menu"}, Web.attr{"role", "menu"},
+         Web.attr{"aria-label", P.pick_text(file, "File actions", "Create")}], menu_place(x, y, h)),
+         P.pick_html(file, [delete_item(st, path)], create_items())}]
+
+def delete_confirmation(menu: W.ProjectMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+  match menu:
+    case W.ProjectMenu.ConfirmDelete{+path}:
+      [Ui.box(W.Ev, "div", "editor-dock__bar", [Web.attr{"role", "group"}, Web.attr{"aria-label", "Confirm file deletion"}], [
+        P.help("Permanently delete " ++ path ++ "?"),
+        Ui.button(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}], "Cancel", W.f_menu_close{}),
+        Ui.button_with(W.Ev, [Ui.btn_filled{}, Ui.btn_danger{}, Ui.btn_sm{}], "",
+          Web.on{Web.click{W.f_delete_confirm{}}} <> P.disabled(Bool.not(can_delete(st, path))), [Web.text{"Delete permanently"}])])]
+    case _:
+      Nil{}
 
 def what_label(+what: String) -> String:
-  P.pick_text(String.eq(what, "scene"), "Scene name", P.pick_text(String.eq(what, "script"), "Script name", P.pick_text(String.eq(what, "shader"), "Shader name", "Folder name")))
+  P.pick_text(String.eq(what, "scene"), "Scene name", P.pick_text(String.eq(what, "script"), "Script name", P.pick_text(String.eq(what, "system"), "System name", P.pick_text(String.eq(what, "shader"), "Shader name", "Folder name"))))
 
 # A scene, a script or a shader restarts the engine: with something not saved, they wait for Save.
 def waits(+st: W.St, +what: String) -> Bool:
@@ -196,13 +233,26 @@ def pose_by(c: Bool, +cl: F.Clip) -> List<&2, F32>:
 def picture(+st: W.St, +path: String) -> Web.HTML<W.Ev>:
   Ic.tile(F.kind(all(st), path), F.ext(all(st), path), pose_by(F.is_clip(F.clip_at(path)), F.clip_at(path)))
 
+# A double click opens a folder, and a script in the script editor (editor/code/), as Unity opens
+# a script from its Project window.
+def is_script(+path: String) -> Bool:
+  ((String.starts_with(path, F.scripts() ++ "/") || String.starts_with(path, F.systems() ++ "/")) && String.ends_with(path, ".bend"))
+
 def opens(folder: Bool, +path: String) -> List<&2, Web.Attr<W.Ev>>:
-  P.pick_attrs(folder, [Web.on{Web.double_click{W.f_go{path}}}], Nil{})
+  P.pick_attrs(folder, [Web.on{Web.double_click{W.f_go{path}}}],
+    P.pick_attrs(is_script(path), [Web.on{Web.double_click{W.k_open{F.on_disk(path)}}}], Nil{}))
+
+def script_drag(+st: W.St, +path: String) -> List<&2, Web.Attr<W.Ev>>:
+  +name = F.script_name(path)
+  +offer = At.kind_of(Cd.offers(W.code(st)), name)
+  P.pick_attrs((U32.is_eq(W.play_mode(st), 0) && At.offered(offer)),
+    [Web.attr{"draggable", "true"}, Web.attr{"data-script-drag", name}], Nil{})
 
 def tile(+st: W.St, +path: String, +folder: Bool) -> Web.HTML<W.Ev>:
   Ui.button_with(W.Ev, [Ui.btn_ghost{}, Ui.btn_toggle{}], "editor-project__tile",
-    List.append(&2, Web.Attr<W.Ev>, [Web.attr{"type", "button"}, Web.attr{"title", path}, Web.attr{"aria-pressed", Ui.bool_text(String.eq(path, W.picked_path(W.files(st))))},
-     Web.on{Web.click{W.f_pick{path}}}], opens(folder, path)), List.append(&2, Web.HTML<W.Ev>, [
+    List.append(&2, Web.Attr<W.Ev>, [Web.attr{"type", "button"}, Web.attr{"title", path}, Web.attr{"data-project-asset", path},
+     Web.attr{"aria-pressed", Ui.bool_text(String.eq(path, W.picked_path(W.files(st))))}, Web.on{Web.click{W.f_pick{path}}},
+     Web.on{Web.key_down{W.f_key{path, ""}}}], List.append(&2, Web.Attr<W.Ev>, opens(folder, path), script_drag(st, path))), List.append(&2, Web.HTML<W.Ev>, [
     picture(st, path),
     Ui.says(W.Ev, "span", "editor-project__name", F.name(path))], warning_mark(shader_broken(st, path))))
 
@@ -221,10 +271,11 @@ def content(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
     [Web.node{"div", [Web.attr{"class", "editor-project__tiles"}, Web.attr{"role", "list"}], tiles(es, st)}])
 
 def view(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
-  bar(st) <> List.append(&2, Web.HTML<W.Ev>, naming(W.naming(W.files(st)), st), [
+  bar(st) <> List.append(&2, Web.HTML<W.Ev>, delete_confirmation(W.project_menu(W.cut(st)), st),
+    List.append(&2, Web.HTML<W.Ev>, naming(W.naming(W.files(st)), st), [
     Ui.box(W.Ev, "div", "editor-project", [], [
       Ui.box(W.Ev, "div", "editor-dock__scroll editor-project__folders", [], [folder_tree(st)]),
-      Ui.box(W.Ev, "div", "editor-dock__scroll editor-project__content", [], content(st))])])
+      Ui.box(W.Ev, "div", "editor-dock__scroll editor-project__content", [], content(st))])]))
 
 # ---------- What its clicks mean ----------
 
@@ -257,6 +308,17 @@ def picked_on(+now: W.St, +path: String) -> W.St:
 
 def picked(+st: W.St, +path: String) -> W.St:
   picked_on(W.with_asset(on_files(st, W.with_picked(W.files(st), path)), True{}), path)
+
+def delete_requested(+st: W.St, +path: String) -> W.St:
+  P.pick_st(can_delete(st, path), W.with_cut(st, W.with_menu(W.cut(st), W.ProjectMenu.ConfirmDelete{path})), st)
+
+def delete_confirmed(menu: W.ProjectMenu, +st: W.St) -> W.St:
+  match menu:
+    case W.ProjectMenu.ConfirmDelete{+path}:
+      +closed = W.with_cut(st, W.with_menu(W.cut(st), W.ProjectMenu.Closed{}))
+      P.pick_st(can_delete(st, path), W.asked(closed, "delete", F.on_disk(path)), st)
+    case _:
+      st
 
 # Create chosen (the bar's menu, or the right click's): the name field opens for that kind.
 def started(+st: W.St, +what: String) -> W.St:

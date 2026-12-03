@@ -14,3 +14,12 @@ def Laws.engine_keys_not_tab_keys():
 
 def Laws.editor_keys_never_walk():
   {==}
+
+def Laws.move_key_chooses_move():
+  {==}
+
+def Laws.rotate_key_chooses_rotate():
+  {==}
+
+def Laws.scale_key_chooses_scale():
+  {==}

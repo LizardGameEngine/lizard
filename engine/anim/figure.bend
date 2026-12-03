@@ -223,6 +223,12 @@ def lines(+f: Figure, +place: Tr.Transform) -> List<&2, F32>:
 def palette(+f: Figure, +place: Tr.Transform) -> List<&2, F32>:
   Skin.palette(skeleton(f), pose(f), place, inverse(f))
 
+def lines_matrix(+f: Figure, +m: V.M4) -> List<&2, F32>:
+  P.lines_matrix(skeleton(f), pose(f), m)
+
+def palette_matrix(+f: Figure, +m: V.M4) -> List<&2, F32>:
+  Skin.palette_matrix(skeleton(f), pose(f), m, inverse(f))
+
 # Time
 # ====
 

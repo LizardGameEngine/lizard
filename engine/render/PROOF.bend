@@ -13,6 +13,15 @@ def Laws.plane_has_two_triangles_per_cell():
 def Laws.plane_indices_name_vertices():
   {==}
 
+def Laws.primitive_profile_has_rings_and_centers():
+  {==}
+
+def Laws.primitive_profile_has_walls_and_caps():
+  {==}
+
+def Laws.primitive_profile_indices_name_vertices():
+  {==}
+
 def Laws.water_color_is_a_color():
   {==}
 

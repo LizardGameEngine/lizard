@@ -31,13 +31,15 @@
 # - No layout for a narrow screen: the editor is laid out for a desktop.
 # - The styles are one text in a <style> node, so a wrong token name in them is not caught by
 #   Bend-UI's laws.
-# - No Move, Rotate and Scale tools in the toolbar: the viewport has no handles to drag yet
-#   (editor/viewport/gizmo.bend is the axis gizmo only), so a place is typed in the Inspector.
+# - The Transform tools act on the selected object, one axis at a time.
 
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/pick.bend as Pick
+import ../../engine/scene/camera.bend as Cam
+import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/script/rule.bend as R
 import ../../engine/render/shader/asset.bend as A
@@ -54,14 +56,22 @@ import ../shaders/view.bend as Sh
 import ../icons/view.bend as Ic
 import ../defaults/defaults.bend as D
 import ../hierarchy/make.bend as Mk
+import ../viewport/transform-gizmo.bend as G
 import ../project/templates.bend as Tp
 import ../../projects/prefabs.bend as Pre
+import ../../engine/script/problem.bend as Pb
+import ../code/view.bend as Ce
+import ../code/code.bend as Cd
+import ../code/completion.bend as Cp
+import ../../engine/script/attach.bend as At
+import ../../engine/script/value.bend as Val
+import ../inspector/scripts.bend as Xs
 
 # ---------- What editor/app.js asks ----------
 # A Bend module gives only its own defs, so what app.js asks of the state is named again here.
 
-def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>) -> Web.Update<W.St, W.Ev>:
-  W.start(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed)
+def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>) -> Web.Update<W.St, W.Ev>:
+  W.start(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers)
 
 # The scene being edited, and how many times its list of things changed (editor/app.js uploads
 # them again: platform/web/draw.js's rebuild).
@@ -98,8 +108,17 @@ def created_file(+st: W.St) -> String:
 
 # What editor/app.js hands over: a right click in the Project window, and the folder and the asset
 # to show when the page opens on a file just made.
-def menu_event(+x: F32, +y: F32, +h: F32) -> W.Ev:
-  W.f_menu{x, y, h}
+def menu_event(+x: F32, +y: F32, +h: F32, +path: String) -> W.Ev:
+  W.f_menu{x, y, h, path}
+
+def project_at(+st: W.St) -> String:
+  W.at(W.files(st))
+
+def unsaved(+st: W.St) -> Bool:
+  (W.dirty(st) || Cd.dirty(W.code(st)))
+
+def console_event() -> W.Ev:
+  W.a_tab{1}
 
 def go_event(+path: String) -> W.Ev:
   W.f_go{path}
@@ -107,11 +126,37 @@ def go_event(+path: String) -> W.Ev:
 def pick_event(+path: String) -> W.Ev:
   W.f_pick{path}
 
+def script_drop(+i: U32, +name: String) -> W.Ev:
+  W.x_add_to{i, name}
+
+def Work.on_script_hit(hit: Pick.Hit, +name: String) -> W.Ev:
+  match hit:
+    case Pick.Hit.Nothing{}:
+      W.a_left{}
+    case Pick.Hit.At{i, _}:
+      script_drop(i, name)
+
+# Use the viewport's pick without the click fallback to the previous selection.
+def script_drop_at(+st: W.St, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32, +name: String) -> W.Ev:
+  Work.on_script_hit(Pick.at(W.scene(st), cam, x, y, w, h), name)
+
 def scene(+st: W.St) -> S.Scene:
   W.scene(st)
 
 def selected(+st: W.St) -> U32:
   W.selected(st)
+
+def gizmo_target(+st: W.St) -> Maybe<&2, W.GizmoTarget>:
+  W.gizmo_target(st)
+
+def transform_tool(+st: W.St) -> G.TransformTool:
+  W.transform_tool(st)
+
+def gizmo_key(+st: W.St, +code: String) -> Maybe<&2, W.Ev>:
+  W.gizmo_key(st, code)
+
+def gizmo_event(index: U32, name: String, tool: G.TransformTool, place: Tr.Transform) -> W.Ev:
+  W.g_place{index, name, tool, place}
 
 def motion_event(+still: Bool) -> W.Ev:
   W.motion_event(still)
@@ -164,6 +209,30 @@ def failed(+before: W.St, +id: String, +message: String) -> W.St:
 def follow(+st: W.St, +s: S.Scene, +i: U32) -> W.St:
   Sh.remembered(W.follow_to(st, s, i))
 
+# The script editor (editor/code/): whether a script is open, which one, and its text (editor/app.js
+# sends the text to be checked or written, and keeps the script in the page's address).
+def code_open(+st: W.St) -> Bool:
+  Cd.is_open(W.code(st))
+
+def code_path(+st: W.St) -> String:
+  Cd.path(W.code(st))
+
+def code_text(+st: W.St) -> String:
+  Cd.text(W.code(st))
+
+# What editor/app.js tells the script editor: open a script; the checker's answer for text (found:
+# a problem of this kind (tools/script/check.ts names it), at line and col, len characters, in the
+# module `inside` or "" for the script itself).
+def code_event(+path: String) -> W.Ev:
+  W.k_open{path}
+
+def code_completion(+before: String) -> W.Ev:
+  W.k_complete{Cp.token(before)}
+
+def checked_event(+text: String, +found: Bool, +kind: String, +line: U32, +col: U32, +len: U32, +said: String, +inside: String, +st: W.St) -> W.Ev:
+  W.k_checked{text, found, Pb.Problem{Cd.name(W.code(st)), Pb.kind_of(kind), line, col, len, said, inside}}
+
+
 # ---------- The toolbar ----------
 
 # Play, Pause and Step, as Unity's toolbar has them. Bend-UI has no stop or pause icon: while
@@ -179,12 +248,16 @@ def play_button(editing: Bool) -> Web.HTML<W.Ev>:
 def mode_tag(+m: U32) -> List<&2, Web.HTML<W.Ev>>:
   P.pick_html(U32.is_eq(m, 0), Nil{}, [Ui.says(W.Ev, "span", "tag tag--accent", P.pick_text(U32.is_eq(m, 1), "Playing", "Paused"))])
 
+# While a script does not compile, the toolbar says so beside Play (pressing Play says why).
+def broken_tag(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+  P.pick_html(W.scripts_compile(st), Nil{}, [Ui.says(W.Ev, "span", "tag tag--danger", "Script errors")])
+
 def play_controls(+st: W.St) -> Web.HTML<W.Ev>:
   Web.node{"div", [Web.attr{"class", "editor-play"}, Web.attr{"role", "group"}, Web.attr{"aria-label", "Play"}], List.append(&2, Web.HTML<W.Ev>, [
     play_button(U32.is_eq(W.play_mode(st), 0)),
     Ui.toggle(W.Ev, [Ui.btn_ghost{}, Ui.btn_toggle{}, Ui.btn_sm{}], "", "Pause", U32.is_eq(W.play_mode(st), 2), W.p_pause{}),
     Ui.icon_button(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}, Ui.btn_icon{}, Ui.btn_round{}], "Next tick", "chevron-right", W.p_step{})],
-    mode_tag(W.play_mode(st)))}
+    List.append(&2, Web.HTML<W.Ev>, mode_tag(W.play_mode(st)), broken_tag(st)))}
 
 def save_button(dirty: Bool) -> Web.HTML<W.Ev>:
   match dirty:
@@ -193,12 +266,26 @@ def save_button(dirty: Bool) -> Web.HTML<W.Ev>:
     case False{}:
       Ui.button(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}], "Save", W.p_save{})
 
+def transform_button(+st: W.St, +tool: G.TransformTool, +label: String) -> Web.HTML<W.Ev>:
+  +shortcut = String.drop(G.key(tool), 3n)
+  +active = String.eq(G.key(tool), G.key(W.transform_tool(st)))
+  Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_toggle{}, Ui.btn_sm{}], "",
+    List.append(&2, Web.Attr<W.Ev>, [Web.attr{"type", "button"}, Web.attr{"aria-pressed", Ui.bool_text(active)},
+     Web.attr{"aria-keyshortcuts", shortcut}, Web.attr{"title", label ++ " (" ++ shortcut ++ ")"},
+     Web.on{Web.click{W.g_tool{tool}}}], P.disabled(Bool.not(W.gizmo_enabled(st)))), [Web.text{label}])
+
+def transform_tools(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+  P.pick_html(U32.is_eq(W.play_mode(st), 0),
+    [Ui.box(W.Ev, "div", "editor-transform-tools", [Web.attr{"role", "group"}, Web.attr{"aria-label", "Transform tools"}],
+      [transform_button(st, G.TransformTool.Move{}, "Move"), transform_button(st, G.TransformTool.Rotate{}, "Rotate"),
+       transform_button(st, G.TransformTool.Scale{}, "Scale")])], Nil{})
+
 def toolbar(+st: W.St) -> Web.HTML<W.Ev>:
   Web.node{"header", [Web.attr{"class", "toolbar editor-toolbar"}], [
     Ui.box(W.Ev, "div", "editor-toolbar__start", [], List.append(&2, Web.HTML<W.Ev>, [Ui.says(W.Ev, "span", "item-title", W.project_name(st)), Ui.says(W.Ev, "span", "meta", "/"), Ui.says(W.Ev, "span", "item-title", W.scene_name(W.cut(st)))],
       P.pick_html(W.dirty(st), [Ui.says(W.Ev, "span", "meta", "Not saved")], Nil{}))),
     play_controls(st),
-    Ui.box(W.Ev, "div", "editor-toolbar__end", [], [save_button(W.dirty(st))])]}
+    Ui.box(W.Ev, "div", "editor-toolbar__end", [], List.append(&2, Web.HTML<W.Ev>, transform_tools(st), [save_button(W.dirty(st))]))]}
 
 # ---------- The dock ----------
 
@@ -223,7 +310,7 @@ def dock(+st: W.St) -> Web.HTML<W.Ev>:
 
 # What the Animation tab plays, over the viewport: the character, its clip, in place.
 def showing(+st: W.St) -> Web.HTML<W.Ev>:
-  Web.node{"div", [Web.attr{"class", "editor-showing"}], P.pick_html(W.is_open(st), An.showing_kids(W.has_character(st), st), Nil{})}
+  Web.node{"div", [Web.attr{"class", "editor-showing"}], P.pick_html((W.is_open(st) && Bool.not(Cd.is_open(W.code(st)))), An.showing_kids(W.has_character(st), st), Nil{})}
 
 # ---------- The page ----------
 
@@ -235,7 +322,8 @@ def styles() -> String:
   "body[data-editor] > .window { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; border-radius: 0; }" ++
   ".editor-toolbar { grid-column: 1 / 4; grid-row: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: var(--border-width) solid var(--border); background: var(--bg); }" ++
   ".editor-toolbar__start { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }" ++
-  ".editor-toolbar__end { display: flex; justify-content: flex-end; gap: var(--space-2); }" ++
+  ".editor-toolbar__end { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }" ++
+  ".editor-transform-tools { display: flex; gap: var(--space-1); }" ++
   ".editor-play { display: flex; align-items: center; gap: var(--space-1); }" ++
   ".editor-window { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-radius: 0; border: 0; background: var(--bg); }" ++
   ".editor-window__body { flex: 1; overflow: auto; min-height: 0; }" ++
@@ -267,7 +355,7 @@ def styles() -> String:
   ".editor-console__line[data-tone='warning'] .editor-console__icon, .editor-console__line[data-tone='warning'] .editor-console__tone { color: var(--warning-text); }" ++
   ".editor-console__icon { flex: none; align-self: center; }" ++
   ".editor-console__tone { flex: none; font-weight: var(--weight-medium); }" ++
-  ".editor-console__text { min-width: 0; overflow-wrap: anywhere; }" ++
+  ".editor-console__text { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }" ++
   ".editor-showing { grid-column: 2; grid-row: 2; align-self: start; justify-self: start; margin: var(--space-4); z-index: var(--layer-foot); pointer-events: none; display: flex; flex-wrap: wrap; gap: var(--space-1); }" ++
   ".editor-transport { gap: var(--space-2); flex-wrap: wrap; }" ++
   ".editor-transport__time { flex: 1; min-width: var(--space-8); accent-color: var(--accent); }" ++
@@ -295,13 +383,13 @@ def styles() -> String:
   ".editor-menu-layer { position: fixed; inset: 0; z-index: var(--layer-menu); }" ++
   ".editor-context-menu { position: fixed; top: auto; z-index: var(--layer-menu); }" ++
   ".editor-inspector__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
-  Ic.styles()
+  Ic.styles() ++ Ce.styles()
 
 # The windows, as children of the page's body, around the editor's window.
 def render(+st: W.St) -> Web.HTML<W.Ev>:
   Web.node{"body", [Web.attr{"data-editor", ""}, Web.attr{"data-motion", P.pick_text(D.reduce_motion(W.still(st)), "reduce", "")}], List.append(&2, Web.HTML<W.Ev>, [
     Web.node{"style", [], [Web.text{styles()}]},
-    toolbar(st), H.panel(st), showing(st), I.panel(st), dock(st)], Pj.context_menu(W.menu_open(W.cut(st)), st))}
+    toolbar(st), H.panel(st), showing(st), I.panel(st), dock(st)], List.append(&2, Web.HTML<W.Ev>, Ce.panel(st), Pj.context_menu(W.project_menu(W.cut(st)), st)))}
 
 # Is the page showing a time that moves by itself now? Then it is drawn every frame (editor/app.js
 # asks before drawing it again): the Animation tab's time bar, while a character is selected.
@@ -319,16 +407,30 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.s_number{n, k, v}
     case W.s_graph{n, k, _} Web.typed{v}:
       W.s_graph{n, k, v}
+    case W.d_tags{_} Web.typed{v}:
+      W.d_tags{v}
     case W.d_typed{e, _} Web.typed{v}:
       W.d_typed{e, v}
     case W.r_num{k, a, _} Web.typed{v}:
       W.r_num{k, a, v}
     case W.f_query{_} Web.typed{v}:
       W.f_query{v}
+    case W.x_num{k, f, _} Web.typed{v}:
+      W.x_num{k, f, v}
+    case W.x_int{k, f, _} Web.typed{v}:
+      W.x_int{k, f, v}
+    case W.x_text{k, f, _} Web.typed{v}:
+      W.x_text{k, f, v}
+    case W.x_vec{k, f, a, _} Web.typed{v}:
+      W.x_vec{k, f, a, v}
+    case W.k_typed{_} Web.typed{v}:
+      W.k_typed{v}
     case W.f_name{_} Web.typed{v}:
       W.f_name{v}
     case W.h_key{_} Web.key{name, _, _}:
       W.h_key{name}
+    case W.f_key{path, _} Web.key{name, _, _}:
+      W.f_key{path, name}
     case _ _:
       msg
 
@@ -377,8 +479,18 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       W.stepped(st)
     case W.p_save{}:
       W.saved(st)
+    case W.d_tags{text}:
+      Sc.tagged(st, text)
     case W.d_typed{e, text}:
       Sc.typed(st, e, text)
+    case W.g_tool{tool}:
+      W.set_tool(st, tool)
+    case W.g_place{i, name, tool, place}:
+      W.gizmo_place(st, i, name, tool, place)
+    case W.d_parent{i}:
+      Sc.parented(st, i)
+    case W.d_visible{}:
+      Sc.visibility(st)
     case W.h_key{name}:
       H.key(st, name)
     case W.r_add{}:
@@ -410,7 +522,7 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
     case W.f_listed{text}:
       Pj.listed(st, text)
     case W.f_text{path, text}:
-      Pj.read(st, path, text)
+      Ce.text_in(Pj.read(st, path, text), path, text)
     case W.c_log{tone, text}:
       W.logged(st, tone, text)
     case W.c_clear{}:
@@ -421,12 +533,48 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Mk.deleted(st)
     case W.f_new{what}:
       Pj.started(st, what)
-    case W.f_menu{x, y, h}:
-      W.with_cut(st, W.with_menu(W.cut(st), True{}, x, y, h))
+    case W.f_menu{x, y, h, path}:
+      W.with_cut(st, W.with_menu(W.cut(st), W.ProjectMenu.At{x, y, h, path}))
     case W.f_menu_close{}:
-      W.with_cut(st, W.with_menu(W.cut(st), False{}, 0.0, 0.0, 0.0))
+      W.with_cut(st, W.with_menu(W.cut(st), W.ProjectMenu.Closed{}))
+    case W.f_key{path, name}:
+      P.pick_st(String.eq(String.to_lower(name), "delete"), Pj.delete_requested(st, path), st)
+    case W.f_delete{path}:
+      Pj.delete_requested(st, path)
+    case W.f_delete_confirm{}:
+      Pj.delete_confirmed(W.project_menu(W.cut(st)), st)
     case W.f_open{name, force}:
       P.pick_st((force || Bool.not(W.dirty(st))), W.asked(st, "open", name), st)
+    case W.k_open{path}:
+      Ce.opened(st, path)
+    case W.k_typed{text}:
+      Ce.typed(st, text)
+    case W.k_complete{before}:
+      W.with_code(st, Cd.with_prefix(W.code(st), before))
+    case W.k_checked{text, found, p}:
+      Ce.checked(st, text, found, p)
+    case W.k_save{}:
+      Ce.save(st)
+    case W.k_close{force}:
+      Ce.close(st, force)
+    case W.x_add{name}:
+      Xs.added(st, name)
+    case W.x_add_to{i, name}:
+      Xs.added_to(st, i, name)
+    case W.x_drop{k}:
+      Xs.dropped(st, k)
+    case W.x_num{k, f, text}:
+      Xs.numbered(st, k, f, text)
+    case W.x_int{k, f, text}:
+      Xs.counted(st, k, f, text)
+    case W.x_flag{k, f, on}:
+      Xs.set_field(st, k, f, Val.Value.Flag{on})
+    case W.x_text{k, f, text}:
+      Xs.set_field(st, k, f, Val.Value.Text{text})
+    case W.x_vec{k, f, a, text}:
+      Xs.axised(st, k, f, a, text)
+    case W.x_ref{k, f, n}:
+      Xs.referred(st, k, f, n)
     case W.a_left{}:
       st
 

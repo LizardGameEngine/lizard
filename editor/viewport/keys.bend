@@ -1,6 +1,5 @@
-# The editor's shortcuts: every key the editor takes lives here, in one list. Bend-UI's
-# createKeys hears them (editor/app.js), and editor/viewport/LAWS.bend checks them together with
-# Bend-UI's keys, so no two ever overlap.
+# The viewport's camera shortcuts. Bend-UI's createKeys hears them (editor/app.js), and
+# editor/viewport/LAWS.bend checks them together with Bend-UI's keys.
 #
 # Views: 1 goes back to the start view; 2, 3 and 4 look along Y, X and Z (from the + side, like
 # clicking that handle of the gizmo).
@@ -8,6 +7,7 @@
 # A game's keys are not here: they are actions (engine/input/), heard only in Play. The laws
 # check that no editor key is one the character walks with (engine/anim/locomotion.bend's
 # context), so pressing a view key in Play never also walks.
+# Transform-gizmo shortcuts are routed through the editing-only workspace reducer.
 #
 # Limits now:
 # - The view keys work in Play too (as Unity's Scene view keeps its shortcuts while playing).

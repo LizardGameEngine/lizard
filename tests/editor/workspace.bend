@@ -15,17 +15,23 @@ import ../../engine/scene/scene.bend as S
 import ../../engine/script/rule.bend as R
 import ../../engine/render/shader/asset.bend as A
 import ../../editor/scene/panels.bend as O
+import ../../editor/hierarchy/make.bend as Mk
+import ../../editor/viewport/transform-gizmo.bend as G
 import ../../editor/workspace/number.bend as Num
 import ../../editor/workspace/state.bend as W
 import ../../editor/workspace/view.bend as Work
 import ../../editor/inspector/rules.bend as Ru
 import ../../projects/prefabs.bend as Pre
+import ../../engine/script/problem.bend as Pb
+import ../../engine/script/attach.bend as At
+import ../../engine/script/value.bend as Val
+import ../../editor/code/code.bend as Cd
 
 type Check is Data:
   Check{name: String, ok: Bool}
 
 def two() -> S.Scene:
-  S.Scene{[S.Thing{"Box", Tr.identity(), S.Hidden{}}, S.Thing{"Lamp", Tr.identity(), S.Hidden{}}]}
+  S.scene([S.thing("Box", Tr.identity(), S.Hidden{}), S.thing("Lamp", Tr.identity(), S.Hidden{})])
 
 def state_of(u: Web.Update<W.St, W.Ev>) -> W.St:
   match u:
@@ -33,11 +39,67 @@ def state_of(u: Web.Update<W.St, W.Ev>) -> W.St:
       next
 
 def opened() -> W.St:
-  state_of(Work.start(two(), False{}, A.none(), ["scenes/Test.bend", "shaders/"], [], False{}, "Test", "test", "Test", [], []))
+  state_of(Work.start(two(), False{}, A.none(), ["scenes/Test.bend", "shaders/"], [], False{}, "Test", "test", "Test", [], [], [], []))
+
+def with_offer() -> W.St:
+  state_of(Work.start(two(), False{}, A.none(), ["scripts/Mover.bend"], [], False{}, "Test", "test", "Test", [], [], [],
+    [At.Offer{"Mover", Val.Value.Rec{[], []}, "Both"}]))
+
+def attachments_at(+st: W.St, +i: U32) -> Nat:
+  List.length(&2, At.Attached, S.scripts(S.at(W.scene(st), i)))
 
 # The state after an event.
 def after(+ev: W.Ev, +st: W.St) -> W.St:
   state_of(Work.on_event(ev, st))
+
+def menu_is_closed(menu: W.ProjectMenu) -> Bool:
+  match menu:
+    case W.ProjectMenu.Closed{}:
+      True{}
+    case _:
+      False{}
+
+def background_menu() -> W.St:
+  after(Work.menu_event(10.0, 20.0, 800.0, ""), opened())
+
+def deleting_from_project() -> W.St:
+  state_of(Work.start(two(), False{}, A.none(), ["scripts/Selected.bend", "scripts/nested/Other.bend", "shaders/"], [], False{}, "Test", "test", "Test", [], [], [], []))
+
+def wants_delete(+st: W.St) -> Bool:
+  String.eq(W.ask_what(W.ask(st)), "delete")
+
+def request_nested(+st: W.St) -> W.St:
+  after(W.f_delete{"Assets/scripts/nested/Other.bend"}, st)
+
+def dropped_script() -> W.St:
+  after(Work.script_drop(1, "Mover"), with_offer())
+
+# The script editor: a project with a script that does not compile, and a script open in the editor.
+def bad() -> Pb.Problem:
+  Pb.Problem{"Mover", Pb.Fault.Type{}, 8, 3, 2, "expected S.Scene, found F32", ""}
+
+def broken() -> W.St:
+  state_of(Work.start(two(), False{}, A.none(), ["scenes/Test.bend", "scripts/Mover.bend"], [], False{}, "Test", "test", "Test", [], [], [bad()], []))
+
+def code_opened() -> W.St:
+  after(W.k_open{"scripts/Mover.bend"}, opened())
+
+def code_read() -> W.St:
+  after(Work.text_event("scripts/Mover.bend", "def x"), code_opened())
+
+def code_key(+text: String) -> W.Ev:
+  Work.on_input(W.k_typed{""}, Web.typed{text})
+
+def code_typed() -> W.St:
+  after(code_key("def y"), code_read())
+
+# The Console's first line.
+def first_line_of(ls: List<&2, W.Line>) -> String:
+  match ls:
+    case Nil{}:
+      ""
+    case Con{h, _}:
+      W.line_text(h)
 
 # A keystroke as the driver sends it: the field's message, filled with the text.
 def typed(+text: String) -> W.Ev:
@@ -83,6 +145,13 @@ def with_rule() -> W.St:
 def key(+name: String) -> W.Ev:
   Work.on_input(W.h_key{""}, Web.key{name, 0, 0})
 
+# The native entries follow Empty, Plane, and Character in the catalog.
+def two_cubes() -> W.St:
+  after(W.h_make{3}, after(typed("2.5"), after(W.h_make{3}, opened())))
+
+def drag_box() -> W.Ev:
+  Work.gizmo_event(0, "Box", G.TransformTool.Move{}, Tr.at(V.V3{3.0, 0.0, 0.0}))
+
 def checks() -> List<&2, Check>:
   [Check{"2.5 with two decimals is 2.50", String.eq(Num.fixed(2.5, 2), "2.50")},
    Check{"0 with two decimals is 0.00", String.eq(Num.fixed(0.0, 2), "0.00")},
@@ -94,6 +163,16 @@ def checks() -> List<&2, Check>:
    Check{"the workspace opens with nothing to save", Bool.not(W.dirty(opened()))},
    Check{"typing 2.5 in Position X puts the thing at x = 2.5", close(x_of(after(typed("2.5"), opened())), 2.5)},
    Check{"typing a place marks the scene as not saved", W.dirty(after(typed("2.5"), opened()))},
+   Check{"the gizmo edits a hidden object's Transform and marks the scene dirty",
+     (close(x_of(after(drag_box(), opened())), 3.0) && W.dirty(after(drag_box(), opened())))},
+   Check{"a drag cannot edit after switching selection",
+     close(x_of(after(drag_box(), after(W.a_thing{1}, opened()))), 0.0)},
+   Check{"a drag cannot edit during Play", close(x_of(after(drag_box(), after(W.p_play{}, opened()))), 0.0)},
+   Check{"Play keeps the editor's current Transform tool",
+     String.eq(G.key(W.transform_tool(after(W.g_tool{G.TransformTool.Scale{}}, after(W.p_play{}, opened())))), "KeyW")},
+   Check{"Save records a gizmo edit like an Inspector edit",
+     String.eq(Work.save_text(after(drag_box(), opened()), two(), W.scene(after(drag_box(), opened()))),
+       Work.save_text(after(typed("3.0"), opened()), two(), W.scene(after(typed("3.0"), opened()))))},
    Check{"a text that is not a number changes nothing", close(x_of(after(typed("abc"), opened())), 0.0)},
    Check{"an empty field changes nothing", close(x_of(after(typed(""), opened())), 0.0)},
    Check{"leaving a field changes nothing", close(x_of(after(W.a_left{}, after(typed("4"), opened()))), 4.0)},
@@ -127,6 +206,14 @@ def checks() -> List<&2, Check>:
    Check{"making a thing marks the scene as not saved", W.dirty(after(W.h_make{0}, opened()))},
    Check{"the list of things changed once per thing made", U32.is_eq(Work.built(after(W.h_make{0}, opened())), 1)},
    Check{"nothing is made in Play", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, after(W.p_play{}, opened())))), 2n)},
+   Check{"the second native cube is selected and has a free name",
+     (U32.is_eq(W.selected(two_cubes()), 3) && String.eq(S.name(S.at(W.scene(two_cubes()), 3)), "Cube 2"))},
+   Check{"two native cubes have independent transforms",
+     (close(V.x(Tr.position(S.place(S.at(W.scene(two_cubes()), 2)))), 2.5) &&
+      close(V.x(Tr.position(S.place(S.at(W.scene(two_cubes()), 3)))), 0.0))},
+   Check{"Save records the native prefab's kind and name",
+     String.contains(Work.save_text(two_cubes(), two(), W.scene(two_cubes())), "Pre.Made{\"Cube 2\", Pre.Prefab.Mesh{Prim.Primitive.Cube{}}")},
+   Check{"the native plane uses its own catalog entry", String.eq(Pre.menu_name(Mk.kind_at(Pre.kinds(), 7)), "Mesh Plane")},
    Check{"Delete removes the thing selected", Nat.is_eq(S.count(W.scene(after(W.h_delete{}, opened()))), 1n)},
    Check{"a thing of the code deleted is saved as removed", String.contains(Work.save_text(after(W.h_delete{}, opened()), two(), W.scene(after(W.h_delete{}, opened()))), "[\"Box\"]")},
    Check{"deleting a thing made forgets it", Bool.not(String.contains(Work.save_text(after(W.h_delete{}, after(W.h_make{1}, opened())), two(), W.scene(after(W.h_delete{}, after(W.h_make{1}, opened())))), "Pre.Made{"))},
@@ -140,5 +227,39 @@ def checks() -> List<&2, Check>:
    Check{"a scene opens when nothing waits for Save", String.eq(W.ask_what(W.ask(after(W.f_open{"Beach", False{}}, opened()))), "open")},
    Check{"a scene does not open over what is not saved", U32.is_eq(W.ask_n(W.ask(after(W.f_open{"Beach", False{}}, after(W.h_make{0}, opened())))), 0)},
    Check{"Discard and open opens anyway", String.eq(W.ask_path(W.ask(after(W.f_open{"Beach", True{}}, after(W.h_make{0}, opened())))), "Beach")},
-   Check{"a right click opens the menu", W.menu_open(W.cut(after(Work.menu_event(10.0, 20.0, 800.0), opened())))},
-   Check{"choosing in the menu closes it", Bool.not(W.menu_open(W.cut(after(W.f_new{"scene"}, after(Work.menu_event(10.0, 20.0, 800.0), opened())))))}]
+   Check{"a right click opens the menu", Bool.not(menu_is_closed(W.project_menu(W.cut(background_menu()))))},
+   Check{"choosing in the menu closes it", menu_is_closed(W.project_menu(W.cut(after(W.f_new{"scene"}, background_menu()))))},
+   Check{"file deletion waits for confirmation and keeps the exact nested path",
+     (Bool.not(wants_delete(request_nested(deleting_from_project()))) &&
+       String.eq(W.ask_path(W.ask(after(W.f_delete_confirm{}, request_nested(after(W.f_pick{"Assets/scripts/Selected.bend"}, deleting_from_project()))))), "scripts/nested/Other.bend"))},
+   Check{"Delete on a Project tile uses the same confirmation",
+     wants_delete(after(W.f_delete_confirm{}, after(Work.on_input(W.f_key{"Assets/scripts/Selected.bend", ""}, Web.key{"delete", 0, 0}), deleting_from_project())))},
+   Check{"cancelling a file deletion asks nothing",
+     Bool.not(wants_delete(after(W.f_delete_confirm{}, after(W.f_menu_close{}, request_nested(deleting_from_project())))))},
+   Check{"a folder, a missing file, and an unsaved scene cannot delete a file",
+     Bool.not((wants_delete(after(W.f_delete_confirm{}, after(W.f_delete{"Assets/shaders"}, deleting_from_project()))) ||
+       wants_delete(after(W.f_delete_confirm{}, after(W.f_delete{"Assets/scripts/Unknown.bend"}, deleting_from_project()))) ||
+       wants_delete(after(W.f_delete_confirm{}, request_nested(after(W.h_make{0}, deleting_from_project()))))))},
+   Check{"the Console reports a script that does not compile when the project opens", U32.is_eq(lines(broken()), 1)},
+   Check{"the Console line names the script, the kind of error and its line", String.eq(first_line_of(W.log(broken())), "Mover.bend — Type error on line 8, column 3: expected S.Scene, found F32")},
+   Check{"the editor opens on the Console when a script does not compile", U32.is_eq(W.dock(broken()), 1)},
+   Check{"Play does not start while a script does not compile", U32.is_eq(W.play_mode(after(W.p_play{}, broken())), 0)},
+   Check{"Play refused says why in the Console", U32.is_eq(lines(after(W.p_play{}, broken())), 2)},
+   Check{"Play starts when every script compiles", U32.is_eq(W.play_mode(after(W.p_play{}, opened())), 1)},
+   Check{"opening a script asks for its text", (String.eq(W.ask_what(W.ask(code_opened())), "read") && String.eq(W.ask_path(W.ask(code_opened())), "scripts/Mover.bend"))},
+   Check{"Add Component attaches the offered script to the selected thing", Nat.is_eq(attachments_at(after(W.x_add{"Mover"}, with_offer()), 0), 1n)},
+   Check{"a script drop selects and changes only its target",
+     (Nat.is_eq(attachments_at(dropped_script(), 0), 0n) && Nat.is_eq(attachments_at(dropped_script(), 1), 1n) &&
+       U32.is_eq(W.selected(dropped_script()), 1) && W.dirty(dropped_script()))},
+   Check{"a drop with an unknown script, a missing target, or during Play leaves the scene clean",
+     Bool.not((W.dirty(after(Work.script_drop(1, "Missing"), with_offer())) ||
+       W.dirty(after(Work.script_drop(2, "Mover"), with_offer())) ||
+       W.dirty(after(Work.script_drop(1, "Mover"), after(W.p_play{}, with_offer())))))},
+   Check{"its text arriving fills the editor and asks for a check", (String.eq(Work.code_text(code_read()), "def x") && String.eq(W.ask_what(W.ask(code_read())), "check"))},
+   Check{"a keystroke while a check is on its way asks nothing new", U32.is_eq(W.ask_n(W.ask(code_typed())), W.ask_n(W.ask(code_read())))},
+   Check{"an answer for an older text asks for the new one", U32.is_eq(W.ask_n(W.ask(after(W.k_checked{"def x", False{}, Cd.no_problem()}, code_typed()))), (W.ask_n(W.ask(code_typed())) + 1 : U32))},
+   Check{"an answer for the text shown is the problem shown", Cd.failing(W.code(after(W.k_checked{"def x", True{}, bad()}, code_read())))},
+   Check{"Save asks to write the script", String.eq(W.ask_what(W.ask(after(W.k_save{}, code_typed()))), "write")},
+   Check{"Save waits while the scene has changes not saved", Bool.not(String.eq(W.ask_what(W.ask(after(W.k_save{}, after(code_key("def y"), after(Work.text_event("scripts/Mover.bend", "def x"), after(W.k_open{"scripts/Mover.bend"}, after(W.h_make{0}, opened()))))))), "write"))},
+   Check{"Close with changes not saved asks first", (Cd.is_open(W.code(after(W.k_close{False{}}, code_typed()))) && Cd.closing(W.code(after(W.k_close{False{}}, code_typed()))))},
+   Check{"Discard and close closes", Bool.not(Cd.is_open(W.code(after(W.k_close{True{}}, code_typed()))))}]
