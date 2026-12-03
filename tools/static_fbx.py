@@ -6,7 +6,8 @@ Run from the engine root:
 
 Limits now:
 - Exports the rest pose as one indexed mesh for one engine material.
-- Exports positions and normals. UVs, textures, and animation stay in the FBX.
+- Exports positions and separate normal data. The renderer's mesh uses positions and indices.
+- UVs, textures, and animation stay in the FBX.
 """
 
 import argparse
@@ -109,7 +110,7 @@ def main():
     position_code, positions = emit_list("positions", "F32", vertices, bend_float)
     index_code, indices = emit_list("triangles", "U32", triangles, str)
     normal_code, normal_list = emit_list("normals", "F32", normals, bend_float)
-    mesh_path = Path(__file__).resolve().parents[1] / "engine" / "mesh.bend"
+    mesh_path = Path(__file__).resolve().parents[1] / "engine" / "render" / "mesh.bend"
     mesh_import = os.path.relpath(mesh_path, args.destination.resolve().parent).replace(os.sep, "/")
     if not mesh_import.startswith("."):
         mesh_import = f"./{mesh_import}"
@@ -119,13 +120,14 @@ def main():
 {credit}# Blender Z-up was rotated to engine Y-up. Lengths are in meters.
 {pivot}#
 # Limits now:
-# - This preview stores positions, triangle indices, and normals for one material.
+# - The mesh stores positions and triangle indices for one material. Normals are separate data.
 
 import Base
 import {mesh_import} as Mesh
 
 """
-    shape = f"\ndef shape() -> Mesh.Mesh:\n  Mesh.WithNormals{{{positions},\n    {indices},\n    {normal_list}}}\n"
+    shape = f"\ndef shape() -> Mesh.Mesh:\n  Mesh.Mesh{{{positions},\n    {indices}}}\n"
+    shape += f"\ndef normals() -> List<&2, F32>:\n  {normal_list}\n"
     args.destination.write_text(header + "\n".join((position_code, index_code, normal_code)) + shape, encoding="utf-8")
     print(f"Exported {len(vertices)} vertices and {len(triangles)} triangles; height {height:.4f} m")
     print(f"Duplicated {splits} vertices where FBX corners have different normals")

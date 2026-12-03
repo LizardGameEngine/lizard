@@ -31,13 +31,13 @@
 # - No layout for a narrow screen: the editor is laid out for a desktop.
 # - The styles are one text in a <style> node, so a wrong token name in them is not caught by
 #   Bend-UI's laws.
-# - No Move, Rotate and Scale tools in the toolbar: the viewport has no handles to drag yet
-#   (editor/viewport/gizmo.bend is the axis gizmo only), so a place is typed in the Inspector.
+# - The Transform tools act on the selected object, one axis at a time.
 
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
 import ../../engine/scene/scene.bend as S
+import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/script/rule.bend as R
 import ../../engine/render/shader/asset.bend as A
@@ -54,6 +54,7 @@ import ../shaders/view.bend as Sh
 import ../icons/view.bend as Ic
 import ../defaults/defaults.bend as D
 import ../hierarchy/make.bend as Mk
+import ../viewport/transform-gizmo.bend as G
 import ../project/templates.bend as Tp
 import ../../projects/prefabs.bend as Pre
 
@@ -112,6 +113,18 @@ def scene(+st: W.St) -> S.Scene:
 
 def selected(+st: W.St) -> U32:
   W.selected(st)
+
+def gizmo_target(+st: W.St) -> Maybe<&2, W.GizmoTarget>:
+  W.gizmo_target(st)
+
+def transform_tool(+st: W.St) -> G.TransformTool:
+  W.transform_tool(st)
+
+def gizmo_key(+st: W.St, +code: String) -> Maybe<&2, W.Ev>:
+  W.gizmo_key(st, code)
+
+def gizmo_event(index: U32, name: String, tool: G.TransformTool, place: Tr.Transform) -> W.Ev:
+  W.g_place{index, name, tool, place}
 
 def motion_event(+still: Bool) -> W.Ev:
   W.motion_event(still)
@@ -193,12 +206,26 @@ def save_button(dirty: Bool) -> Web.HTML<W.Ev>:
     case False{}:
       Ui.button(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}], "Save", W.p_save{})
 
+def transform_button(+st: W.St, +tool: G.TransformTool, +label: String) -> Web.HTML<W.Ev>:
+  +shortcut = String.drop(G.key(tool), 3n)
+  +active = String.eq(G.key(tool), G.key(W.transform_tool(st)))
+  Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_toggle{}, Ui.btn_sm{}], "",
+    List.append(&2, Web.Attr<W.Ev>, [Web.attr{"type", "button"}, Web.attr{"aria-pressed", Ui.bool_text(active)},
+     Web.attr{"aria-keyshortcuts", shortcut}, Web.attr{"title", label ++ " (" ++ shortcut ++ ")"},
+     Web.on{Web.click{W.g_tool{tool}}}], P.disabled(Bool.not(W.gizmo_enabled(st)))), [Web.text{label}])
+
+def transform_tools(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+  P.pick_html(U32.is_eq(W.play_mode(st), 0),
+    [Ui.box(W.Ev, "div", "editor-transform-tools", [Web.attr{"role", "group"}, Web.attr{"aria-label", "Transform tools"}],
+      [transform_button(st, G.TransformTool.Move{}, "Move"), transform_button(st, G.TransformTool.Rotate{}, "Rotate"),
+       transform_button(st, G.TransformTool.Scale{}, "Scale")])], Nil{})
+
 def toolbar(+st: W.St) -> Web.HTML<W.Ev>:
   Web.node{"header", [Web.attr{"class", "toolbar editor-toolbar"}], [
     Ui.box(W.Ev, "div", "editor-toolbar__start", [], List.append(&2, Web.HTML<W.Ev>, [Ui.says(W.Ev, "span", "item-title", W.project_name(st)), Ui.says(W.Ev, "span", "meta", "/"), Ui.says(W.Ev, "span", "item-title", W.scene_name(W.cut(st)))],
       P.pick_html(W.dirty(st), [Ui.says(W.Ev, "span", "meta", "Not saved")], Nil{}))),
     play_controls(st),
-    Ui.box(W.Ev, "div", "editor-toolbar__end", [], [save_button(W.dirty(st))])]}
+    Ui.box(W.Ev, "div", "editor-toolbar__end", [], List.append(&2, Web.HTML<W.Ev>, transform_tools(st), [save_button(W.dirty(st))]))]}
 
 # ---------- The dock ----------
 
@@ -235,7 +262,8 @@ def styles() -> String:
   "body[data-editor] > .window { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; border-radius: 0; }" ++
   ".editor-toolbar { grid-column: 1 / 4; grid-row: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: var(--border-width) solid var(--border); background: var(--bg); }" ++
   ".editor-toolbar__start { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }" ++
-  ".editor-toolbar__end { display: flex; justify-content: flex-end; gap: var(--space-2); }" ++
+  ".editor-toolbar__end { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }" ++
+  ".editor-transform-tools { display: flex; gap: var(--space-1); }" ++
   ".editor-play { display: flex; align-items: center; gap: var(--space-1); }" ++
   ".editor-window { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-radius: 0; border: 0; background: var(--bg); }" ++
   ".editor-window__body { flex: 1; overflow: auto; min-height: 0; }" ++
@@ -379,6 +407,10 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       W.saved(st)
     case W.d_typed{e, text}:
       Sc.typed(st, e, text)
+    case W.g_tool{tool}:
+      W.set_tool(st, tool)
+    case W.g_place{i, name, tool, place}:
+      W.gizmo_place(st, i, name, tool, place)
     case W.h_key{name}:
       H.key(st, name)
     case W.r_add{}:

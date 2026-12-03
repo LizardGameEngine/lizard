@@ -15,6 +15,8 @@ import ../../engine/scene/scene.bend as S
 import ../../engine/script/rule.bend as R
 import ../../engine/render/shader/asset.bend as A
 import ../../editor/scene/panels.bend as O
+import ../../editor/hierarchy/make.bend as Mk
+import ../../editor/viewport/transform-gizmo.bend as G
 import ../../editor/workspace/number.bend as Num
 import ../../editor/workspace/state.bend as W
 import ../../editor/workspace/view.bend as Work
@@ -83,6 +85,13 @@ def with_rule() -> W.St:
 def key(+name: String) -> W.Ev:
   Work.on_input(W.h_key{""}, Web.key{name, 0, 0})
 
+# The native entries follow Empty, Plane, and Character in the catalog.
+def two_cubes() -> W.St:
+  after(W.h_make{3}, after(typed("2.5"), after(W.h_make{3}, opened())))
+
+def drag_box() -> W.Ev:
+  Work.gizmo_event(0, "Box", G.TransformTool.Move{}, Tr.at(V.V3{3.0, 0.0, 0.0}))
+
 def checks() -> List<&2, Check>:
   [Check{"2.5 with two decimals is 2.50", String.eq(Num.fixed(2.5, 2), "2.50")},
    Check{"0 with two decimals is 0.00", String.eq(Num.fixed(0.0, 2), "0.00")},
@@ -94,6 +103,16 @@ def checks() -> List<&2, Check>:
    Check{"the workspace opens with nothing to save", Bool.not(W.dirty(opened()))},
    Check{"typing 2.5 in Position X puts the thing at x = 2.5", close(x_of(after(typed("2.5"), opened())), 2.5)},
    Check{"typing a place marks the scene as not saved", W.dirty(after(typed("2.5"), opened()))},
+   Check{"the gizmo edits a hidden object's Transform and marks the scene dirty",
+     (close(x_of(after(drag_box(), opened())), 3.0) && W.dirty(after(drag_box(), opened())))},
+   Check{"a drag cannot edit after switching selection",
+     close(x_of(after(drag_box(), after(W.a_thing{1}, opened()))), 0.0)},
+   Check{"a drag cannot edit during Play", close(x_of(after(drag_box(), after(W.p_play{}, opened()))), 0.0)},
+   Check{"Play keeps the editor's current Transform tool",
+     String.eq(G.key(W.transform_tool(after(W.g_tool{G.TransformTool.Scale{}}, after(W.p_play{}, opened())))), "KeyW")},
+   Check{"Save records a gizmo edit like an Inspector edit",
+     String.eq(Work.save_text(after(drag_box(), opened()), two(), W.scene(after(drag_box(), opened()))),
+       Work.save_text(after(typed("3.0"), opened()), two(), W.scene(after(typed("3.0"), opened()))))},
    Check{"a text that is not a number changes nothing", close(x_of(after(typed("abc"), opened())), 0.0)},
    Check{"an empty field changes nothing", close(x_of(after(typed(""), opened())), 0.0)},
    Check{"leaving a field changes nothing", close(x_of(after(W.a_left{}, after(typed("4"), opened()))), 4.0)},
@@ -127,6 +146,14 @@ def checks() -> List<&2, Check>:
    Check{"making a thing marks the scene as not saved", W.dirty(after(W.h_make{0}, opened()))},
    Check{"the list of things changed once per thing made", U32.is_eq(Work.built(after(W.h_make{0}, opened())), 1)},
    Check{"nothing is made in Play", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, after(W.p_play{}, opened())))), 2n)},
+   Check{"the second native cube is selected and has a free name",
+     (U32.is_eq(W.selected(two_cubes()), 3) && String.eq(S.name(S.at(W.scene(two_cubes()), 3)), "Cube 2"))},
+   Check{"two native cubes have independent transforms",
+     (close(V.x(Tr.position(S.place(S.at(W.scene(two_cubes()), 2)))), 2.5) &&
+      close(V.x(Tr.position(S.place(S.at(W.scene(two_cubes()), 3)))), 0.0))},
+   Check{"Save records the native prefab's kind and name",
+     String.contains(Work.save_text(two_cubes(), two(), W.scene(two_cubes())), "Pre.Made{\"Cube 2\", Pre.Prefab.Mesh{Prim.Primitive.Cube{}}")},
+   Check{"the native plane uses its own catalog entry", String.eq(Pre.menu_name(Mk.kind_at(Pre.kinds(), 7)), "Mesh Plane")},
    Check{"Delete removes the thing selected", Nat.is_eq(S.count(W.scene(after(W.h_delete{}, opened()))), 1n)},
    Check{"a thing of the code deleted is saved as removed", String.contains(Work.save_text(after(W.h_delete{}, opened()), two(), W.scene(after(W.h_delete{}, opened()))), "[\"Box\"]")},
    Check{"deleting a thing made forgets it", Bool.not(String.contains(Work.save_text(after(W.h_delete{}, after(W.h_make{1}, opened())), two(), W.scene(after(W.h_delete{}, after(W.h_make{1}, opened())))), "Pre.Made{"))},

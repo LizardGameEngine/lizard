@@ -7,14 +7,21 @@
 #   Plane      a 10 m square, the World's strong grid step (docs/world.txt), with the Water
 #              project's material (projects/water/water.bend)
 #   Character  the standard character (mannequin/), with the engine's locomotion
+#   Mesh       one of the engine's standard meshes, with a neutral material
 #
 # Limits now:
-# - Three kinds. A project cannot add its own yet.
+# - A project cannot register custom entries yet.
 
 import Base
 import ../engine/scene/scene.bend as S
+import ../engine/scene/world.bend as World
 import ../engine/core/transform.bend as Tr
+import ../engine/core/color.bend as Color
+import ../engine/core/vec.bend as V
 import ../engine/render/mesh.bend as M
+import ../engine/render/primitives.bend as Prim
+import ../engine/render/material.bend as Material
+import ../engine/render/shader/node.bend as Shader
 import ../engine/scene/save.bend as Save
 import ../mannequin/scene.bend as Mannequin
 import ./water/water.bend as Water
@@ -23,10 +30,15 @@ type Prefab is Data:
   Prefab.Empty{}
   Prefab.Plane{}
   Prefab.Character{}
+  Prefab.Mesh{shape: Prim.Primitive}
 
 # A thing made in the editor: its name, its kind and its place.
 type Made is Data:
   Made{name: String, kind: Prefab, place: Tr.Transform}
+
+def mesh_material() -> Material.Material:
+  +c = Color.rgb(World.primitive_tone())
+  Material.Material{Shader.Rgb{V.x(c), V.y(c), V.z(c)}, Nil{}}
 
 def look(+k: Prefab) -> S.Look:
   match k:
@@ -36,6 +48,8 @@ def look(+k: Prefab) -> S.Look:
       S.Shown{M.plane(10.0, 1), Water.material()}
     case Prefab.Character{}:
       S.Rigged{Mannequin.figure()}
+    case Prefab.Mesh{shape}:
+      S.Shown{Prim.mesh(shape), mesh_material()}
 
 def thing(+m: Made) -> S.Thing:
   Made{n, k, p} = m
@@ -69,6 +83,8 @@ def kind_text(+k: Prefab) -> String:
       "Pre.Prefab.Plane{}"
     case Prefab.Character{}:
       "Pre.Prefab.Character{}"
+    case Prefab.Mesh{shape}:
+      "Pre.Prefab.Mesh{Prim.Primitive." ++ Prim.name(shape) ++ "{}}"
 
 def kind_name(+k: Prefab) -> String:
   match k:
@@ -78,9 +94,25 @@ def kind_name(+k: Prefab) -> String:
       "Plane"
     case Prefab.Character{}:
       "Character"
+    case Prefab.Mesh{shape}:
+      Prim.name(shape)
+
+def menu_name(kind: Prefab) -> String:
+  match kind:
+    case Prefab.Mesh{shape}:
+      "Mesh " ++ Prim.name(shape)
+    case _:
+      kind_name(kind)
+
+def mesh_kinds(shapes: List<&2, Prim.Primitive>) -> List<&2, Prefab>:
+  match shapes:
+    case Nil{}:
+      Nil{}
+    case h <> t:
+      Prefab.Mesh{h} <> mesh_kinds(t)
 
 def kinds() -> List<&2, Prefab>:
-  [Prefab.Empty{}, Prefab.Plane{}, Prefab.Character{}]
+  Prefab.Empty{} <> Prefab.Plane{} <> Prefab.Character{} <> mesh_kinds(Prim.kinds())
 
 # One thing made, as Bend reads it back (the saved file's made()).
 def text(+m: Made) -> String:

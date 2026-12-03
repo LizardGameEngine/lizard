@@ -8,7 +8,8 @@
 #
 # Colors come from Bend-UI's tokens: the sky is the dark ground, the grid uses
 # the border tones, X is danger (red), Y is success (green) and Z is accent
-# (blue), as in other engines. The ground draws X and Z; Y rises from it.
+# (blue), as in other engines. New meshes use a neutral text tone against the
+# sky. The ground draws X and Z; Y rises from it.
 
 import Base
 import ../core/vec.bend as V
@@ -27,6 +28,7 @@ def origin() -> V.V3:
 def x_tone() -> String: T.color_danger()
 def y_tone() -> String: T.color_success()
 def z_tone() -> String: T.color_accent()
+def primitive_tone() -> String: T.dark_text_2()
 
 def axis_x() -> Axis: Axis{"X", "right", x_tone()}
 def axis_y() -> Axis: Axis{"Y", "up", y_tone()}

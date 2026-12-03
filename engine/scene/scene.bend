@@ -62,6 +62,10 @@ def place(t: Thing) -> Tr.Transform:
   Thing{_, p, _} = t
   p
 
+def with_place(t: Thing, p: Tr.Transform) -> Thing:
+  Thing{n, _, l} = t
+  Thing{n, p, l}
+
 def look(t: Thing) -> Look:
   Thing{_, _, l} = t
   l

@@ -13,10 +13,12 @@
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/scene/scene.bend as S
+import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/render/shader/asset.bend as A
 import ../../engine/script/rule.bend as R
 import ../scene/panels.bend as O
+import ../viewport/transform-gizmo.bend as G
 import ../../projects/prefabs.bend as Pre
 
 # The animation library's clip picked in the Project window (its collection and place in it,
@@ -34,7 +36,10 @@ type Shade is Data:
 # was pressed, and how many times Save was. engine/play/play.bend's session follows it (editor/app.js hands the mode
 # over with to_mode, and runs one tick for each new Step).
 type Run is Data:
-  Run{mode: U32, steps: U32, saves: U32}
+  Run{mode: U32, steps: U32, saves: U32, transform_tool: G.TransformTool}
+
+type GizmoTarget is Data:
+  GizmoTarget{index: U32, name: String, place: Tr.Transform}
 
 # A line of the Console: its tone ("error", "warning" or "info") and its text.
 type Line is Data:
@@ -94,6 +99,8 @@ type Ev is Data:
   p_step{}                           # one tick, while paused
   p_save{}                           # write the edited scene's places and rules to the project
   d_typed{edit: O.Edit, text: String}   # a number typed in the Inspector (Transform, Animation)
+  g_tool{tool: G.TransformTool}         # a Transform tool chosen
+  g_place{index: U32, name: String, tool: G.TransformTool, place: Tr.Transform}
   h_key{name: String}                # a key on the Hierarchy
   r_add{}                            # Add Component: a Rule
   r_drop{k: U32}                     # rule k removed
@@ -112,7 +119,7 @@ type Ev is Data:
   f_text{path: String, text: String} # a file's text, as the dev server read it (editor/app.js)
   c_log{tone: String, text: String}  # a line for the Console (editor/app.js)
   c_clear{}                          # Clear pressed
-  h_make{n: U32}                     # the Hierarchy's Create: Empty (0), Plane (1), Character (2)
+  h_make{n: U32}                     # the Hierarchy's Create: index in the prefab catalog
   h_delete{}                         # the thing selected deleted
   f_new{what: String}                # Create: "folder", "scene", "script" or "shader"
   f_menu{x: F32, y: F32, h: F32}     # a right click in the Project window, and the page's height
@@ -134,7 +141,7 @@ def problem_lines(ps: List<&2, A.Problem>) -> List<&2, Line>:
 # shader catalog and files, the scene's rules and whether they are the editor's own, the project's
 # name and folder, the scene's name, and what the editor made and deleted in it.
 def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>) -> Web.Update<St, Ev>:
-  Web.update{Screen{scene, 0, still, Desk{0, Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, problem_lines(A.problems(catalog)), rules, own, False{}, False{}, no_ask(), name, Cut{sc, made, removed, 0, False{}, 0.0, 0.0, "", 0.0}}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0}}, Web.none{}}
+  Web.update{Screen{scene, 0, still, Desk{0, Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, problem_lines(A.problems(catalog)), rules, own, False{}, False{}, no_ask(), name, Cut{sc, made, removed, 0, False{}, 0.0, 0.0, "", 0.0}}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}}, Web.none{}}
 
 # ---------- The state's parts ----------
 
@@ -564,16 +571,23 @@ def run(+st: St) -> Run:
       r
 
 def W.mode_of(+r: Run) -> U32:
-  Run{m, _, _} = r
+  Run{m, _, _, _} = r
   m
 
 def W.steps_of(+r: Run) -> U32:
-  Run{_, n, _} = r
+  Run{_, n, _, _} = r
   n
 
 def W.saves_of(+r: Run) -> U32:
-  Run{_, _, n} = r
+  Run{_, _, n, _} = r
   n
+
+def W.tool_of(+r: Run) -> G.TransformTool:
+  Run{_, _, _, tool} = r
+  tool
+
+def transform_tool(+st: St) -> G.TransformTool:
+  W.tool_of(run(st))
 
 def saves(+st: St) -> U32:
   W.saves_of(run(st))
@@ -598,17 +612,70 @@ def W.pick(c: Bool, +a: U32, +b: U32) -> U32:
 
 # Play pressed: Play while editing, Stop while playing or paused.
 def played(+st: St) -> St:
-  with_run(st, Run{W.pick(U32.is_eq(play_mode(st), 0), 1, 0), steps(st), saves(st)})
+  with_run(st, Run{W.pick(U32.is_eq(play_mode(st), 0), 1, 0), steps(st), saves(st), transform_tool(st)})
 
 # Pause pressed: pause while playing, go on while paused, nothing while editing.
 def paused(+st: St) -> St:
-  with_run(st, Run{W.pick(U32.is_eq(play_mode(st), 1), 2, W.pick(U32.is_eq(play_mode(st), 2), 1, 0)), steps(st), saves(st)})
+  with_run(st, Run{W.pick(U32.is_eq(play_mode(st), 1), 2, W.pick(U32.is_eq(play_mode(st), 2), 1, 0)), steps(st), saves(st), transform_tool(st)})
 
 # Step pressed: one tick, only while paused.
 def stepped(+st: St) -> St:
-  with_run(st, Run{play_mode(st), W.pick(U32.is_eq(play_mode(st), 2), (steps(st) + 1 : U32), steps(st)), saves(st)})
+  with_run(st, Run{play_mode(st), W.pick(U32.is_eq(play_mode(st), 2), (steps(st) + 1 : U32), steps(st)), saves(st), transform_tool(st)})
 
 # Save pressed: the edited scene's places and its rules are written (editor/app.js asks
 # engine/scene/save.bend for the text). Nothing is left to save.
 def saved(+st: St) -> St:
-  with_dirty(with_run(st, Run{play_mode(st), steps(st), (saves(st) + 1 : U32)}), False{})
+  with_dirty(with_run(st, Run{play_mode(st), steps(st), (saves(st) + 1 : U32), transform_tool(st)}), False{})
+
+# ---------- Transform gizmo ----------
+
+def gizmo_enabled(+st: St) -> Bool:
+  (U32.is_eq(play_mode(st), 0) && in_scene(st) && Bool.not(shows_asset(st)))
+
+def W.target_if(enabled: Bool, +st: St) -> Maybe<&2, GizmoTarget>:
+  match enabled:
+    case True{}:
+      +i = selected(st)
+      +thing = S.at(scene(st), i)
+      Some{GizmoTarget{i, S.name(thing), S.place(thing)}}
+    case False{}:
+      None{}
+
+def gizmo_target(+st: St) -> Maybe<&2, GizmoTarget>:
+  W.target_if(gizmo_enabled(st), st)
+
+def W.choose_tool(enabled: Bool, +st: St, tool: G.TransformTool) -> St:
+  match enabled:
+    case True{}:
+      with_run(st, Run{play_mode(st), steps(st), saves(st), tool})
+    case False{}:
+      st
+
+def set_tool(+st: St, tool: G.TransformTool) -> St:
+  W.choose_tool(gizmo_enabled(st), st, tool)
+
+def W.tool_event(enabled: Bool, key_tool: Maybe<&2, G.TransformTool>) -> Maybe<&2, Ev>:
+  match enabled:
+    case True{}:
+      match key_tool:
+        case Some{tool}:
+          Some{g_tool{tool}}
+        case None{}:
+          None{}
+    case False{}:
+      None{}
+
+def gizmo_key(+st: St, +code: String) -> Maybe<&2, Ev>:
+  W.tool_event((gizmo_enabled(st) && Bool.not(String.eq(code, G.key(transform_tool(st))))), G.from_key(code))
+
+def W.write_gizmo(enabled: Bool, +st: St, +i: U32, +place: Tr.Transform) -> St:
+  match enabled:
+    case True{}:
+      +s = scene(st)
+      with_dirty(with_scene(st, S.put(s, i, S.with_place(S.at(s, i), place))), True{})
+    case False{}:
+      st
+
+def gizmo_place(+st: St, +i: U32, +name: String, +tool: G.TransformTool, +place: Tr.Transform) -> St:
+  W.write_gizmo((gizmo_enabled(st) && U32.is_eq(i, selected(st)) &&
+    String.eq(name, S.name(S.at(scene(st), i))) && String.eq(G.key(tool), G.key(transform_tool(st)))), st, i, place)

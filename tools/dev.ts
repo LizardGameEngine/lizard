@@ -40,9 +40,8 @@ function start() {
   server = spawn(["bun", `--port=${PORT}`, "editor/index.html", ...REFERENCE_PAGES], { stdout: "inherit", stderr: "inherit" });
 }
 
-// The files this server wrote for the editor's Save: the page that saved already holds what is in
-// them, so writing one does not restart the server (a restart reloads the page and drops what the
-// page holds that Save does not write).
+// Coalesce watcher events for files this server writes during Save. Save schedules its own
+// restart once the saved file and registry are both ready.
 const written = new Map<string, number>();   // path inside projects/ -> when it was written (ms)
 const WRITE_WINDOW = 2000;   // a write raises a few file events; those within this time are its own
 
@@ -161,13 +160,18 @@ Bun.serve({
       || !existsSync(join(ROOT, "projects", folder, "scenes", `${scene}.bend`)))
       return new Response("no such scene", { status: 400, headers: cors });
     const path = Save.file(folder, scene);
-    written.set(path.replace(/^projects\//, ""), Date.now());
-    await Bun.write(join(ROOT, path), text);
+    const full = join(ROOT, path);
+    const changed = !existsSync(full) || readFileSync(full, "utf8") !== text;
+    if (changed) {
+      written.set(path.replace(/^projects\//, ""), Date.now());
+      await Bun.write(full, text);
+    }
     console.log(`saved ${path}`);
-    // A scene saved for the first time has a saved file the registry must import now: the page's
-    // code is compiled again (a restart; the page opens again, with nothing left to save).
+    // Bun cannot see the Bend loader's transitive imports. The browser must get a new bundle
+    // even when the saved file already has an entry in the registry.
     writeProjectFiles();
-    if (writeRegistries()) restart(`projects/${folder}/project_generated.bend`);
+    const registryChanged = writeRegistries();
+    if (changed || registryChanged) restart(`projects/${folder}/project_generated.bend`);
     return new Response(path, { headers: cors });
   },
 });

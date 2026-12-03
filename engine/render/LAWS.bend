@@ -2,6 +2,7 @@
 
 import Base
 import ./mesh.bend as Mesh
+import ./primitives.bend as Prim
 import ./shader/node.bend as N
 import ./shader/compile.bend as G
 import ./material.bend as Mat
@@ -19,6 +20,21 @@ law plane_has_two_triangles_per_cell:
 # LAW: every index names a vertex: the largest is the last corner.
 law plane_indices_name_vertices:
   {Mesh.max_index(Mesh.indices(Mesh.plane(3.0, 3))) == 15 : U32}
+
+# Two square rings use eight vertices, plus the two fan centers. Four wall
+# quads and the two fans make sixteen triangles. Keep this fixture small
+# enough for the proof checker to expand.
+def short_profile() -> Mesh.Mesh:
+  Prim.round_mesh(4, 0.0, Prim.Ring{0.0, 1.0}, [Prim.Ring{1.0, 1.0}], 1.0)
+
+law primitive_profile_has_rings_and_centers:
+  {Mesh.vertex_count(short_profile()) == 10n : Nat}
+
+law primitive_profile_has_walls_and_caps:
+  {Mesh.triangle_count(short_profile()) == 16n : Nat}
+
+law primitive_profile_indices_name_vertices:
+  {Mesh.max_index(Mesh.indices(short_profile())) == 9 : U32}
 
 # ---------- Material graphs ----------
 

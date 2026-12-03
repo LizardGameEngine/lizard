@@ -1,4 +1,4 @@
-# References: picking and the move gizmo
+# References: picking and the Transform gizmo
 
 Read on 2026-11-23 for `engine/scene/pick.bend`, `engine/core/ray.bend` and
 `editor/viewport/handles.bend`. Godot is master `02088c3`
@@ -57,8 +57,17 @@ main `4faef78` (https://github.com/blender/blender/blob/4faef788f88388db91b628c1
 - `ray(camera, viewport, pixel)`: Godot's half-extents form, no matrix inverse.
 - `pick(scene, ray)`: each drawn thing's box in world space by the slab method, the nearest wins
   (Godot's broad phase). Mesh triangles come later.
-- Move gizmo: three arrows, hit as Godot's sphere test, kept one size on screen; a drag along an
-  axis by Godot's plane rule, from the transform at mouse down.
+- Transform gizmo (`editor/viewport/transform-gizmo.bend`): follow the selected object's pivot,
+  with a screen-size target derived from `Cam.per_pixel`. Use the same projected paths for
+  drawing and hit testing. The nearest segment wins within the pointer tolerance. Move uses the
+  world axes, Scale uses the rotated local axes, and Rotate uses the positive tangent of the
+  picked ring segment. Calculate each update from the Transform captured at pointer down.
+- [Unreal's viewport tools](https://dev.epicgames.com/documentation/unreal-engine/viewport-toolbar)
+  and [Unity's scene tools](https://docs.unity.com/en-us/engine/6000.0/manual/working-with-scenes/scenes-manage-gameobjects/positioning-game-objects)
+  provide the three W/E/R modes. [Three.js TransformControls](https://github.com/mrdoob/three.js/blob/r180/examples/jsm/controls/TransformControls.js#L396-L674)
+  reads the starting transform once, scales in local axes, and composes a normalized quaternion
+  for rotation. The order of rotation composition follows the existing engine Transform and
+  the matrices and quaternions in the public preview of [Gregory's chapter 5](https://www.oreilly.com/library/view/game-engine-architecture/9781351974271/chapter5.xhtml).
 
 ## Click or drag
 

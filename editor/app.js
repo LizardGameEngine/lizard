@@ -28,6 +28,7 @@ import Keys from "./viewport/keys.bend";
 import Scene from "../engine/scene/scene.bend";
 import Camera from "../engine/scene/camera.bend";
 import { mountDefaults } from "./defaults/defaults.js";
+import { mountTransformGizmo } from "./viewport/transform-gizmo.js";
 import "bend-ui/panes";   // Bend-UI's tree rows (panes.css), drawn by the workspace's Hierarchy and Project
 import Work from "./workspace/view.bend";
 import Files from "./project/files_generated.bend";
@@ -64,7 +65,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The frames: Bend says whether a frame changes what is drawn (runs) and what the session
   // becomes (frame): the editor's clock while editing, fixed ticks while playing.
   const loop = createLoop({
-    draw: () => { renderer.draw(scene, view()); defaults.draw(); },
+    draw: () => { renderer.draw(scene, view()); defaults.draw(); transformGizmo.draw(); },
     tick: (dt) => {
       const reduce = Defaults.reduce_motion(still.matches);
       if (Play.runs(session, reduce)) {
@@ -107,6 +108,8 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   }, {
     adopt: true,
     changed: (st, before) => {
+      if (Work.selected(st) !== Work.selected(before) || Work.transform_tool(st).$ !== Work.transform_tool(before).$
+        || Work.gizmo_target(st).$ !== Work.gizmo_target(before).$) redraw();
       // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text); the dev
       // server writes it where Bend says (tools/dev.ts).
       if (Work.saves(st) !== Work.saves(before)) {
@@ -155,6 +158,14 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     },
   });
 
+  const transformGizmo = mountTransformGizmo(canvas, {
+    target: () => Work.gizmo_target(work.state),
+    tool: () => Work.transform_tool(work.state),
+    camera: view,
+    update: (index, name, tool, place) => work.dispatch(Work.gizmo_event(index, name, tool, place)),
+    redraw,
+  });
+
   // This page's address with some of its parameters changed (an empty value drops one).
   function link(change) {
     const params = new URLSearchParams(location.search);
@@ -196,6 +207,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   function follow(next, selected, draw) {
     const st = Work.follow(work.state, next, selected);
     work.set(st, { render: draw || Work.draws_frames(st) });
+    if (draw) redraw();
   }
   still.addEventListener("change", () => work.dispatch(Work.motion_event(still.matches)));
   // The scene moved on outside the page (a tick, the clock, Play or Stop): it gets it, and draws
@@ -220,8 +232,14 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // Keys go to the session (heard only in Play); drag orbits, right-drag or Shift-drag pans, the
   // wheel zooms.
   createInput(canvas, {
-    key: (code, down) => { session = Play.key(session, code, down); },
+    key: (code, down) => {
+      session = Play.key(session, code, down);
+      if (!down) return;
+      const action = Work.gizmo_key(work.state, code);
+      if (action.$ === "Some") work.dispatch(action.value);
+    },
     focus: (on) => { session = Play.focus(session, on); },
+    press: transformGizmo.press,
     drag: (dx, dy, pan) => {
       cam = Camera.drag(cam, dx, dy, pan, canvas.clientHeight);
       redraw();

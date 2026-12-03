@@ -78,7 +78,7 @@ def make_items(ks: List<&2, Pre.Prefab>, +n: U32) -> List<&2, Web.HTML<W.Ev>>:
       Nil{}
     case +h <> t:
       Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitem"}, Web.on{Web.click{W.h_make{n}}}], [
-        Web.node{"span", [], [Web.text{Pre.kind_name(h)}]}]} <> make_items(t, (n + 1 : U32))
+        Web.node{"span", [], [Web.text{Pre.menu_name(h)}]}]} <> make_items(t, (n + 1 : U32))
 
 # Create: the kinds projects/prefabs.bend has. Off in Play.
 def create(+st: W.St) -> Web.HTML<W.Ev>:
