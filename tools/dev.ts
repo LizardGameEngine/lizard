@@ -1,5 +1,5 @@
-// Bun watches direct imports. Restart the server on Bend dependency and
-// project shader changes, then reload the page to see the updated scene.
+// File changes rebuild the editor in a worker. The HTTP listener keeps serving the last
+// complete bundle while Bend checks the project and Bun builds its replacement.
 //
 // It also writes what the editor saves: the editor POSTs a project's saved places to
 // http://localhost:3101/save, and this file writes them where Bend says
@@ -9,19 +9,29 @@
 // For the Project window (editor/project/), it also makes a folder inside a project
 // (POST /folder) and answers with the project's files again, reads a project's text file for the
 // Inspector (POST /read), and writes the files of a scene, script or shader the editor created
-// (POST /create), then the project's registry (tools/project/registry.js). All of them refuse a
-// path that leaves the project's folder; Create refuses a file that is there already.
+// (POST /create). Delete (POST /delete) removes one project file from disk and refreshes the
+// project's registry. All of them refuse a path that leaves the project's folder.
+//
+// For the script editor (editor/code/): it checks a script's text as it is being typed, with
+// Bend's checker (POST /check, tools/script/check.ts; it answers the first problem as JSON, or
+// null), and writes a script's text (POST /write: only a script that is there already). Writing
+// it changes the project's code, so the editor rebuilds and the registry checks it again: one
+// that does not compile is left out and listed in its problems() (engine/script/problem.bend).
 //
 // Limits now:
-// - Saving, making a folder and reading a file work only under `bun run dev`.
+// - File operations and checking a script work only under `bun run dev`.
+// - Delete checks direct imports and the main scene. It does not rewrite references.
+// - A check holds this server for about a second; the page asks for one at a time.
+// - External source changes require a browser refresh after the new bundle is ready.
 
-import { Glob, spawn, type Subprocess } from "bun";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
-import { writeShaderCatalog } from "./shaders/catalog.js";
-import { listProject, writeProjectFiles } from "./project/files.js";
-import { writeRegistries } from "./project/registry.js";
-import { dirname, join, normalize, resolve, sep } from "node:path";
-import { rules, ROOT } from "./layers";
+import { Glob } from "bun";
+import { Worker } from "node:worker_threads";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
+import { listProject } from "./project/files.js";
+import { checkScript } from "./script/check.ts";
+import { dirname, join, normalize, relative, resolve, sep } from "node:path";
+import { codeFiles, imports, rules, ROOT } from "./layers";
+import type { EditorBuild, EditorFile } from "./editor-bundle";
 
 const PORT = "3100";
 
@@ -31,79 +41,134 @@ const REFERENCE_PAGES = existsSync("refs")
   ? readdirSync("refs").map((d) => `refs/${d}/index.html`).filter((p) => existsSync(p))
   : [];
 
-let server: Subprocess | null = null;
+let current = new Map<string, EditorFile>();
+let previous = new Map<string, EditorFile>();
+let queue = Promise.resolve();
+let timer: Timer | undefined;
 
-function start() {
-  writeShaderCatalog();
-  writeProjectFiles();
-  writeRegistries();
-  server = spawn(["bun", `--port=${PORT}`, "editor/index.html", ...REFERENCE_PAGES], { stdout: "inherit", stderr: "inherit" });
+Bun.serve({
+  hostname: "127.0.0.1",
+  port: Number(PORT),
+  fetch(req) {
+    const path = new URL(req.url).pathname;
+    const page = path === "/" || path === "/index.html" ? "/editor/index.html" : path;
+    const file = current.get(page) ?? current.get(page.replace(/\/$/, "") + "/index.html") ?? previous.get(page);
+    if (!file) {
+      return current.size ? new Response("Not found", { status: 404 }) : new Response("The editor is building.", { status: 503 });
+    }
+    const headers = { "Content-Type": file.type, "Content-Length": String(file.body.byteLength), "Cache-Control": "no-cache" };
+    return new Response(req.method === "HEAD" ? null : file.body, { headers });
+  },
+});
+
+function buildEditor(): Promise<EditorFile[]> {
+  return new Promise((done, failed) => {
+    const worker = new Worker(new URL("./editor-bundle.ts", import.meta.url));
+    worker.once("message", (build: EditorBuild) => {
+      if ("error" in build) failed(new Error(build.error));
+      else done(build.files);
+      void worker.terminate();
+    });
+    worker.once("error", failed);
+    worker.once("exit", (code) => failed(new Error(`Editor build worker exited (${code}).`)));
+    worker.postMessage(["editor/index.html", ...REFERENCE_PAGES]);
+  });
 }
 
-// Coalesce watcher events for files this server writes during Save. Save schedules its own
-// restart once the saved file and registry are both ready.
-const written = new Map<string, number>();   // path inside projects/ -> when it was written (ms)
-const WRITE_WINDOW = 2000;   // a write raises a few file events; those within this time are its own
-
-let timer: Timer | undefined;
-let revision = 0;
-function restart(file: string) {
-  const path = file.replaceAll("\\", "/");
-  for (const [w, at] of written) if (path.endsWith(w) && Date.now() - at < WRITE_WINDOW) return;
-  const pending = ++revision;
+function refreshEditor(reason: string) {
   clearTimeout(timer);
-  timer = setTimeout(async () => {
-    console.log(`\n${file} changed: restarting (reload the page)`);
-    server?.kill();
-    await server?.exited;
-    if (pending === revision) start();
-  }, 150);
+  const build = queue.then(async () => {
+    console.log(`\nBuilding the editor (${reason})`);
+    const files = await buildEditor();
+    previous = current;
+    current = new Map(files.map((file) => [file.path, file]));
+    console.log(`Editor ready at http://localhost:${PORT}/`);
+  });
+  queue = build.catch((error) => console.error(error));
+  return build;
+}
+
+// An editor write schedules its own rebuild. The watcher skips that exact version of the
+// file even when checking and rebuilding take longer than a polling interval.
+const written = new Map<string, string>();
+function version(file: string) {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat ? `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}` : "";
+}
+
+function editorWrite(file: string, contents: string) {
+  writeFileSync(file, contents);
+  written.set(resolve(file), version(file));
+}
+
+// What the build writes (watching it would rebuild forever), and the script checker's drafts
+// (tools/script/check.ts: hidden .checking-* folders), which are not the project's.
+function ignored(path: string) {
+  return path.endsWith("catalog_generated.bend") || path.endsWith("files_generated.bend") || path.endsWith("project_generated.bend") || path.endsWith("messages_generated.bend")
+    || path.split("/").some((part) => part.startsWith(".checking"));
+}
+
+function changedOnDisk(file: string) {
+  const path = resolve(file);
+  if (written.has(path) && written.get(path) === version(path)) return;
+  written.delete(path);
+  clearTimeout(timer);
+  timer = setTimeout(() => { void refreshEditor(file); }, 150);
 }
 
 if (process.env.WSL_DISTRO_NAME && /^\/mnt\/[a-z](?:\/|$)/i.test(process.cwd())) {
   // Edits made by Windows programs on a mounted drive bypass Linux file events.
   const sources = [
     "*.bend", "engine/**/*.{bend,js}",
-    "editor/**/*.{bend,js,css}", "platform/web/**/*.js", "projects/**/*.bend", "projects/*/shaders/**/*",
+    "editor/**/*.{bend,js,css,html}", "platform/web/**/*.js", "projects/**/*.bend", "projects/*/shaders/**/*",
     "mannequin/**/*.bend", "library/**/*.bend",
     ...(existsSync("refs") ? ["refs/**/*.{bend,js,html,css}"] : []),
   ].map((pattern) => new Glob(pattern));
   function snapshot() {
-    const files = new Map<string, string>();
-    const paths = sources.flatMap((glob) => [...glob.scanSync({ dot: true })]);
-    for (const file of paths) {
-      if (file.split("/").includes("node_modules")) continue;
-      // Match the native watcher: start() writes these, so they must not restart it.
-      if (file.endsWith("catalog_generated.bend") || file.endsWith("files_generated.bend") || file.endsWith("project_generated.bend")) continue;
-      const stat = statSync(file, { throwIfNoEntry: false });
-      if (stat) files.set(file, `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}`);
+    try {
+      const files = new Map<string, string>();
+      // Skip hidden directories before traversal. Bend removes its .checking drafts during builds.
+      for (const glob of sources) {
+        for (const file of glob.scanSync({ dot: false })) {
+          if (file.split("/").includes("node_modules") || ignored(file)) continue;
+          const stamp = version(file);
+          if (stamp) files.set(file, stamp);
+        }
+      }
+      return files;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") console.error(error);
+      // A directory disappeared mid-scan. Keep the last complete snapshot and retry next tick.
+      return null;
     }
-    return files;
   }
   let previous = snapshot();
   setInterval(() => {
     const next = snapshot();
-    const paths = new Set([...previous.keys(), ...next.keys()]);
-    const changed = [...paths].find((file) => previous.get(file) !== next.get(file));
+    if (!next) return;
+    if (previous) {
+      for (const file of new Set([...previous.keys(), ...next.keys()])) {
+        if (previous.get(file) !== next.get(file)) changedOnDisk(file);
+      }
+    }
     previous = next;
-    if (changed) restart(changed);
   }, 1000);
 } else {
-  for (const dir of [".", "engine", "projects", "mannequin", "library", "editor", ...(existsSync("refs") ? ["refs"] : [])]) {
+  for (const dir of [".", "engine", "projects", "mannequin", "library", "editor", "platform/web", ...(existsSync("refs") ? ["refs"] : [])]) {
     watch(dir, { recursive: dir !== "." }, (_, file) => {
       if (!file) return;
       const path = file.replaceAll("\\", "/");
-      // The shader catalog is written by start() itself (writeShaderCatalog): watching it would restart forever.
-      if (path.endsWith("catalog_generated.bend") || path.endsWith("files_generated.bend") || path.endsWith("project_generated.bend")) return;
+      if (ignored(path)) return;
       if ((dir === "projects" && /^[^/]+\/shaders(?:\/|$)/.test(path))
-        || (path.endsWith(".bend") && !path.includes("node_modules"))) restart(file);
+        || (/\.(bend|js|css|html)$/.test(path) && !path.includes("node_modules"))) changedOnDisk(dir === "." ? path : join(dir, path));
     });
   }
 }
 
 // The editor's Save (editor/app.js): a project's folder and the text Bend wrote for it.
-// PROJECT.bend imports these registries even before start() serves the editor.
-writeRegistries();
+// The initial build generates the registries before the API imports PROJECT.bend.
+await refreshEditor("startup").catch(() => {});
 await rules();   // loads Bend's plugin, so the .bend files below can be imported
 const Project = (await import(join(ROOT, "PROJECT.bend"))).default;
 const Save = (await import(join(ROOT, "engine/scene/save.bend"))).default;
@@ -122,10 +187,14 @@ const TEXT = /\.(bend|glsl|hlsl|wgsl|shader|frag|vert|fs|vs|ps|json|txt|md)$/;
 
 Bun.serve({
   port: SAVE_PORT,
-  async fetch(req) {
+  async fetch(req, server) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     const route = new URL(req.url).pathname;
-    if (req.method !== "POST" || !["/save", "/folder", "/read", "/create"].includes(route)) return new Response("not found", { status: 404, headers: cors });
+    if (req.method !== "POST" || !["/save", "/folder", "/read", "/create", "/check", "/write", "/delete"].includes(route)) return new Response("not found", { status: 404, headers: cors });
+    server.timeout(req, 0);
+    if (route === "/delete" && req.headers.get("Origin") !== cors["Access-Control-Allow-Origin"]) {
+      return new Response("Delete must originate in the local editor.", { status: 403, headers: cors });
+    }
     const body = await req.json();
     const { folder } = body;
     // Only a project PROJECT.bend knows by that folder: an unknown one opens the default project.
@@ -143,16 +212,63 @@ Bun.serve({
       return new Response(readFileSync(full, "utf8"), { headers: cors });
     }
     // Create: the files Bend wrote (editor/project/templates.bend), none of which may be there yet.
-    // Writing them changes the project's code, so the engine restarts (the watcher below).
+    // Publish the updated project before the browser opens the new file.
     if (route === "/create") {
       const files = Array.isArray(body.files) ? body.files : [];
       const fulls = files.map((f: any) => typeof f?.text === "string" ? inside(folder, f.path) : null);
       if (!files.length || fulls.some((f: string | null) => !f)) return new Response("outside the project", { status: 400, headers: cors });
       if (fulls.some((f: string) => existsSync(f))) return new Response("a file with that name is there already", { status: 409, headers: cors });
-      files.forEach((f: any, i: number) => { mkdirSync(dirname(fulls[i]!), { recursive: true }); writeFileSync(fulls[i]!, f.text); console.log(`created projects/${folder}/${f.path}`); });
-      writeRegistries();
-      writeProjectFiles();
+      files.forEach((f: any, i: number) => { mkdirSync(dirname(fulls[i]!), { recursive: true }); editorWrite(fulls[i]!, f.text); console.log(`created projects/${folder}/${f.path}`); });
+      await refreshEditor(`projects/${folder}/${files[0].path}`);
       return new Response("created", { headers: cors });
+    }
+    if (route === "/delete") {
+      const { path } = body;
+      const full = inside(folder, path);
+      if (!full || typeof path !== "string" || path.split("/").some((part: string) => !part || part.startsWith("."))
+        || path.endsWith("_generated.bend")) {
+        return new Response("Select a file in the project.", { status: 400, headers: cors });
+      }
+      try {
+        const entry = lstatSync(full, { throwIfNoEntry: false });
+        if (!entry) return new Response("The file is already gone.", { status: 404, headers: cors });
+        const projectPath = `projects/${folder}/${path}`;
+        if (!entry.isFile() || relative(realpathSync(ROOT), realpathSync(full)).split(sep).join("/") !== projectPath) {
+          return new Response("Select a regular file in the project.", { status: 400, headers: cors });
+        }
+        if (path === `scenes/${Project.main(Project.preview(folder))}.bend`) {
+          return new Response("The project's main scene is required.", { status: 409, headers: cors });
+        }
+        const importer = codeFiles().find((file) => !file.endsWith("_generated.bend") && !ignored(file.split(sep).join("/"))
+          && resolve(ROOT, file) !== full && imports(file).some((input) => resolve(ROOT, input) === full));
+        if (importer) return new Response(`Remove the import in ${importer} first.`, { status: 409, headers: cors });
+        unlinkSync(full);
+        written.set(full, "");
+      } catch (error) {
+        console.error(error);
+        return new Response("Could not delete the file.", { status: 500, headers: cors });
+      }
+      console.log(`deleted projects/${folder}/${path}`);
+      try {
+        await refreshEditor(`projects/${folder}/${path}`);
+      } catch (error) {
+        console.error(error);
+        return new Response("The file was deleted, but the project could not be reloaded.", { status: 503, headers: cors });
+      }
+      return new Response(path, { headers: cors });
+    }
+    // A script (scripts/<Name>.bend) or a system (systems/<Name>.bend) of the project, and its text.
+    const script = typeof body.path === "string" ? /^(scripts|systems)\/([A-Za-z][A-Za-z0-9_]*)\.bend$/.exec(body.path) : null;
+    if (route === "/check" || route === "/write") {
+      if (!script || typeof body.text !== "string") return new Response("not a script of the project", { status: 400, headers: cors });
+      if (route === "/check") return Response.json(await checkScript(folder, script[2]!, body.text, script[1] as "scripts" | "systems"), { headers: cors });
+      // The registry checks the saved script before the refreshed editor is published.
+      const full = join(ROOT, "projects", folder, body.path);
+      if (!existsSync(full)) return new Response("no such script", { status: 404, headers: cors });
+      editorWrite(full, body.text);
+      console.log(`wrote projects/${folder}/${body.path}`);
+      await refreshEditor(`projects/${folder}/${body.path}`);
+      return new Response(`projects/${folder}/${body.path}`, { headers: cors });
     }
     // Save: the scene's saved file, beside it (engine/scene/save.bend's file).
     const { scene, text } = body;
@@ -162,19 +278,9 @@ Bun.serve({
     const path = Save.file(folder, scene);
     const full = join(ROOT, path);
     const changed = !existsSync(full) || readFileSync(full, "utf8") !== text;
-    if (changed) {
-      written.set(path.replace(/^projects\//, ""), Date.now());
-      await Bun.write(full, text);
-    }
+    if (changed) editorWrite(full, text);
     console.log(`saved ${path}`);
-    // Bun cannot see the Bend loader's transitive imports. The browser must get a new bundle
-    // even when the saved file already has an entry in the registry.
-    writeProjectFiles();
-    const registryChanged = writeRegistries();
-    if (changed || registryChanged) restart(`projects/${folder}/project_generated.bend`);
+    if (changed) await refreshEditor(path);
     return new Response(path, { headers: cors });
   },
 });
-
-process.on("SIGINT", () => { server?.kill(); process.exit(0); });
-start();

@@ -14,7 +14,8 @@
 // and Step (editor/workspace/) change its mode; keys reach it only in Play.
 //
 // The workspace asks for what a page cannot do by itself, and this file does it with the dev
-// server (tools/dev.ts): Save writes the scene's places and rules, a new folder is made in the
+// server (tools/dev.ts): Save writes the scene's places and rules, a script is checked as it is typed
+// and written when saved (editor/code/), a new folder is made in the
 // project, a project file is read for the Inspector. How it went is a line in the Console.
 //
 // Limits now:
@@ -49,7 +50,7 @@ import { createLoop, fitCanvas } from "../platform/web/loop.js";
 // start() when none). `skins` gives, for each figure's skin name, the files
 // to draw it with (platform/web/draw.js says their shape).
 export function startEditor(opening, { skins = {}, camera = null, shaders = {}, folder = "", name = "", rules = [], ownRules = false, base = opening,
-  project = null, scene: sceneName = "", made = { $: "Nil" }, removed = { $: "Nil" }, at = "", pick = "" } = {}) {
+  project = null, scene: sceneName = "", made = { $: "Nil" }, removed = { $: "Nil" }, at = "", pick = "", problems = { $: "Nil" }, code = "", offers = { $: "Nil" } } = {}) {
   theme({ mode: "dark", radius: "pill" });   // every button and segmented in the layout is a pill
 
   const canvas = document.getElementById("scene");
@@ -103,7 +104,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   const offline = (what) => (e) => say("error", `${what} needs \`bun run dev\` (${e.message}).`);
 
   const work = mount(document.body, {
-    init: () => Work.start(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed),
+    init: () => Work.start(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers),
     render: Work.render, on_event: Work.on_event, on_input: Work.on_input,
   }, {
     adopt: true,
@@ -117,18 +118,24 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
         post("/save", { scene: sceneName, text }).then((path) => say("info", `Saved ${path}.`), offline("Saving"));
         return;
       }
-      // What the page asked: a folder made, a file read, a scene, script or shader created, a
-      // scene opened.
+      // What the page asked: a folder made, a file read, created or deleted, or a scene opened.
       if (Work.ask_n(st) !== Work.ask_n(before)) {
         const what = Work.ask_what(st), path = Work.ask_path(st);
         if (what === "folder") post("/folder", { path }).then((list) => { work.dispatch(Work.listed_event(list)); say("info", `Made the folder ${path}.`); }, offline("Making a folder"));
         if (what === "read") post("/read", { path }).then((text) => work.dispatch(Work.text_event(path, text)), () => {});
         if (what === "create") create(st);
+        if (what === "delete") removeFile(path);
         if (what === "open") location.assign(link({ scene: path }));
+        if (what === "check") check(path, Work.code_text(st));
+        if (what === "write") write(path, Work.code_text(st));
       }
+      // The script open stays in the page's address, so a reload (after Save) opens it again.
+      if (Work.code_open(st) !== Work.code_open(before) || Work.code_path(st) !== Work.code_path(before))
+        history.replaceState(null, "", link({ code: Work.code_open(st) ? Work.code_path(st) : "" }));
       if (Work.rules(st) !== Work.rules(before)) session = Play.with_rules(session, Work.rules(st));
       if (Work.play_mode(st) !== Work.play_mode(before) || Work.steps(st) !== Work.steps(before)) {
-        session = Play.to_mode(session, Work.play_mode(st));
+        // A project whose script does not compile stays in Edit (PROJECT.bend's to_mode).
+        session = project ? Project.to_mode(project, session, Work.play_mode(st)) : Play.to_mode(session, Work.play_mode(st));
         if (Work.steps(st) !== Work.steps(before)) session = project ? Project.step(project, session) : Play.step(session);
         moved(Play.shown(session));
         redrawAll();
@@ -173,34 +180,95 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     return `${location.pathname}?${params}`;
   }
 
-  // Create: the files Bend wrote go to the dev server, which writes them and restarts the engine to
-  // compile them; the page opens again on the new file, in its folder.
+  // These mutations answer after the new bundle is available at the same address.
+  // Create opens the new file in its folder.
   function create(st) {
     const files = [];
     for (let l = Work.create_files(st); l.$ === "Con"; l = l.tail) files.push({ path: Work.file_path(l.head), text: Work.file_text(l.head) });
     const shown = link({ at: Work.created_at(st), pick: Work.created_file(st) });
-    post("/create", { files }).then(async () => {
-      say("info", `Created ${Work.created_file(st)}. The engine restarts to compile it.`);
-      history.replaceState(null, "", shown);
-      // The dev server restarts: the page opens again once it answers.
-      for (let tries = 0; tries < 40; tries++) {
-        await new Promise((ok) => setTimeout(ok, 500));
-        if (await fetch(shown, { method: "HEAD" }).then((r) => r.ok, () => false)) { location.replace(shown); return; }
-      }
-    }, offline("Creating"));
+    post("/create", { files }).then(() => { location.replace(shown); }, offline("Creating"));
   }
 
-  // A right click in the Project window opens Create there (Web.bend has no context-menu event
-  // yet: docs/bend-ui-requests.txt). Bend says what the menu holds.
+  let removingFile = false;
+  async function removeFile(path) {
+    if (removingFile) return;
+    removingFile = true;
+    try {
+      await post("/delete", { path });
+      const latest = work.state;
+      if (Work.unsaved(latest)) {
+        say("info", `Deleted ${path}. Reload the Project window after finishing your unsaved changes.`);
+        return;
+      }
+      const code = Work.code_path(latest);
+      location.replace(link({ at: Work.project_at(latest), pick: "", code: code === path ? "" : code }));
+    } catch (error) {
+      say("error", error.message);
+      work.dispatch(Work.console_event());
+    } finally {
+      removingFile = false;
+    }
+  }
+
+  // The script editor (editor/code/): the text goes to Bend's checker (the dev server's /check,
+  // tools/script/check.ts), and its answer back to Bend, with the text it was for. Without the
+  // dev server, the answer says so.
+  function check(path, text) {
+    const answer = (p) => work.dispatch(Work.checked_event(text, !!p, p?.kind ?? "type", p?.line ?? 0, p?.col ?? 0, p?.len ?? 0, p?.text ?? "", p?.where ?? "", work.state));
+    post("/check", { path, text }).then((t) => answer(JSON.parse(t)), (e) => answer({ text: `Checking needs \`bun run dev\` (${e.message}).` }));
+  }
+
+  // Save opens the script again after the compiler has checked it.
+  function write(path, text) {
+    post("/write", { path, text }).then(() => { location.replace(link({ code: path })); }, offline("Saving the script"));
+  }
+
+  // Forward Project context menus to Bend (Web.bend has no context-menu event yet).
   document.addEventListener("contextmenu", (e) => {
     if (!e.target.closest?.(".editor-project")) return;
     e.preventDefault();
-    work.dispatch(Work.menu_event(e.clientX, e.clientY, innerHeight));
+    const path = e.target.closest("[data-project-asset]")?.dataset.projectAsset ?? "";
+    work.dispatch(Work.menu_event(e.clientX, e.clientY, innerHeight, path));
+  });
+
+  // Forward native drag data to Bend. Tiles and object drop zones are marked by the Bend views.
+  const scriptMime = "application/x-opengame-script";
+  let draggingScript = "";
+  document.addEventListener("dragstart", (e) => {
+    const tile = e.target.closest?.("[data-script-drag]");
+    if (!tile || !e.dataTransfer) return;
+    draggingScript = tile.dataset.scriptDrag;
+    e.dataTransfer.setData(scriptMime, draggingScript);
+    e.dataTransfer.effectAllowed = "copy";
+  });
+  document.addEventListener("dragend", () => { draggingScript = ""; });
+  const scriptTarget = (e) => e.target.closest?.("[data-script-target]");
+  document.addEventListener("dragover", (e) => {
+    if (!draggingScript || !e.dataTransfer?.types.includes(scriptMime)) return;
+    if (e.target !== canvas && !scriptTarget(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  document.addEventListener("drop", (e) => {
+    const name = e.dataTransfer?.getData(scriptMime);
+    if (!name || name !== draggingScript) return;
+    draggingScript = "";
+    const target = scriptTarget(e);
+    if (target) {
+      e.preventDefault();
+      work.dispatch(Work.script_drop(Number(target.dataset.scriptTarget), name));
+    } else if (e.target === canvas) {
+      e.preventDefault();
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      work.dispatch(Work.script_drop_at(work.state, view(), e.clientX - left, e.clientY - top, width, height, name));
+    }
   });
 
   // The page opened on a file just made: the Project window shows its folder, and it.
   if (at) work.dispatch(Work.go_event(at));
   if (pick) work.dispatch(Work.pick_event(pick));
+  // The page opened on a script (?code=, after its Save or a reload): the script editor opens it.
+  if (code) work.dispatch(Work.code_event(code));
 
   // The scene or the selection changed outside the page: it gets them, and is drawn again when
   // asked (`draw`), or when Bend says it shows a time that moves every frame.

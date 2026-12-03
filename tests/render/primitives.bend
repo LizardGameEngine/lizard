@@ -27,7 +27,7 @@ def box_matches(box: Ray.Box, +y: F32) -> Bool:
 
 def check_mesh(+kind: Prim.Primitive, +vertices: Nat, +triangles: Nat, +half_height: F32) -> Check:
   +mesh = Prim.mesh(kind)
-  +thing = {S.Thing{Prim.name(kind), Tr.identity(), S.Shown{mesh, Mat.missing()}} : S.Thing}
+  +thing = S.thing(Prim.name(kind), Tr.identity(), {S.Shown{mesh, Mat.missing()} : S.Look})
   Check{Prim.name(kind) ++ " has the expected topology and bounds",
     (Nat.is_eq(Mesh.vertex_count(mesh), vertices) && Nat.is_eq(Mesh.triangle_count(mesh), triangles) &&
       U32.is_eq(Mesh.max_index(Mesh.indices(mesh)), (U32.from_nat(vertices) - 1 : U32)) &&
