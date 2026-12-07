@@ -1,6 +1,11 @@
 # The script Follower: its thing walks to its target (a direct reference, set in the Inspector or
 # by name in the scene's code) at its speed, and sends the target a Hit each second it is there.
 # A target that is gone (or no target) leaves the thing where it is.
+#
+# Limits now:
+# - It walks in a straight line, through anything in the way, and does not turn to face the way
+#   it goes.
+# - The second between two Hits is written here, not a field of the script.
 
 import Base
 import ../../../engine/script/me.bend as Me

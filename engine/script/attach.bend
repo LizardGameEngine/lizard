@@ -5,6 +5,13 @@
 #
 # Where a script runs (server, client or both) is the script's, not the attachment's: its runs()
 # (engine/script/me.bend).
+#
+# Limits now:
+# - An attachment names its script by the file's name: a script renamed in the project is not
+#   followed, and its attachments name a script that is gone.
+# - Nothing here checks that the fields are the ones the script's State declares: the project's
+#   registry reads them by name (tools/script/shape.js), and a field that is missing reads as
+#   zero, false or an empty text (engine/script/value.bend).
 
 import Base
 import ./value.bend as Val

@@ -1,4 +1,8 @@
 # The script Beacon: every `every` seconds it sends a Ping to every thing tagged "crowd".
+#
+# Limits now:
+# - The tag is written here ("crowd"), not a field of the script.
+# - A tick longer than `every` sends one Ping, not one for each period that went by.
 
 import Base
 import ../../../engine/script/me.bend as Me

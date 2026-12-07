@@ -1,4 +1,7 @@
 # The script Target: counts the Hits its thing receives, and adds up their power.
+#
+# Limits now:
+# - It only counts: nothing happens to its thing, whatever the count.
 
 import Base
 import ../../../engine/script/me.bend as Me

@@ -1,5 +1,8 @@
 # The script Walker: its thing walks along X at its speed, and counts the Pings it receives.
 # The same script on two things walks each at its own speed (each has its own State).
+#
+# Limits now:
+# - It walks along the World's X for ever: it never turns and never stops.
 
 import Base
 import ../../../engine/script/me.bend as Me
