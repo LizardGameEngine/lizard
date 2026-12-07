@@ -21,9 +21,9 @@
 # under the code (aria-describedby), and the field says it is invalid. Nothing here moves.
 #
 # Limits now:
-# - Tab leaves the field, as in any text field (a code editor would indent): Web.bend does not
-#   say where the caret is, so Bend cannot put spaces there (docs/bend-ui-requests.txt). Indent
-#   with spaces.
+# - Tab leaves the field, as in any text field (a code editor would indent): Web.bend says
+#   where the caret is (its edit event, which the suggestions use) but cannot put it somewhere,
+#   so Bend cannot add spaces and leave the caret after them. Indent with spaces.
 # - Long lines do not wrap; the code scrolls sideways.
 # - Transform completion lists names. Go to definition and find are absent.
 # - One problem at a time: Bend's checker stops at the first.
@@ -143,7 +143,7 @@ def sheet(+c: Cd.Code) -> Web.HTML<W.Ev>:
           Web.attr{"value", Cd.text(c)}, Web.attr{"spellcheck", "false"}, Web.attr{"autocomplete", "off"}, Web.attr{"autocapitalize", "off"},
           Web.attr{"autocorrect", "off"}, Web.attr{"wrap", "off"}, Web.attr{"aria-label", "The code of " ++ Cd.name(c) ++ ".bend"},
           Web.attr{"aria-invalid", Ui.bool_text(Cd.failing(c))}, Web.attr{"aria-describedby", "editor-code-problem"},
-          Web.on{Web.input{W.k_typed{""}}}], []}]}]}]}
+          Web.on{Web.input{W.k_typed{""}}}, Web.on{Web.edit{W.k_complete{""}}}], []}]}]}]}
 
 # What the checker says, in the head: a tag in a tone and a word, not color alone.
 def status(+c: Cd.Code) -> Web.HTML<W.Ev>:

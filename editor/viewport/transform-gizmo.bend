@@ -1,7 +1,7 @@
 # The selected object's Transform handles. Move and Rotate use world axes.
 # Scale follows the object's rotation and edits a single local scale value.
-# The same screen-space paths are drawn and picked. Dragging uses the
-# Transform and handle direction captured at pointer down.
+# The same screen-space paths are drawn (transform-view.bend) and picked.
+# Dragging uses the Transform and handle direction captured at pointer down.
 #
 # Limits now:
 # - Edits one axis of one object at a time in the editor. No snapping or

@@ -71,18 +71,19 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `projects/arena/` | The engine's test of attached scripts: one script on two things, a reference, messages to a tag and to one thing |
 | `tools/bench/` | `bun tools/bench/scripts.ts`: the cost of a tick with n attached scripts, in JavaScript (the browser's lane); `bend tools/bench/scripts.bend` compiled, natively |
 | `projects/prefabs.bend` | What the Hierarchy's Create makes: Empty, Plane, Character |
-| `editor/viewport/` | The viewport's editor parts: the axis gizmo, the editor's shortcuts (`keys.bend`, with their laws) and selecting by click (`select.bend`) |
+| `editor/viewport/` | The viewport's editor parts: the axis gizmo's rules (`gizmo.bend`), the Transform handles (`transform-gizmo.bend`, drawn as an SVG by the page `transform-view.bend`), the editor's shortcuts (`keys.bend`, with their laws) and selecting by click (`select.bend`) |
 | `editor/hierarchy/`, `editor/inspector/`, `editor/project/`, `editor/console/` | The editor's windows, as Unity's: the scene's things (with Create and Delete), the selection's components or the asset picked, the project's files and the library (with Create: Folder, Scene, Script, Shader), and the editor's messages |
 | `editor/code/` | The script editor: a script open over the viewport, in Bend's colors, checked by Bend as it is typed (`tools/script/check.ts`), the place of an error underlined, and Save |
 | `editor/scene/`, `editor/animation/`, `editor/shaders/` | What the Inspector and the dock draw for a thing's Transform and Animation, a character's clips and transport, a material and its shader |
 | `editor/icons/` | The asset icons: each kind's glyph and Bend-UI color token, drawn at 16 px and as the Project window's tiles |
 | `editor/workspace/` | The layout (toolbar, Hierarchy, viewport, Inspector, dock), the state every window shares (`state.bend`) and their shared pieces (`pieces.bend`) |
 | `docs/references/` | The sources each system was built from (Unity, Unreal, Godot, Blender, Bevy, MDN), with links and the numbers taken |
-| `platform/web/draw.js`, `gpu.js` | Drawing a scene in the browser (WebGL2): draws what Bend returns. Runtime: a game without the editor uses it too |
+| `engine/render/render.bend`, `gpu/`, `frame/` | The renderer: a scene as commands for the GPU (`gpu/gpu.bend`), where each frame's numbers go (`frame/block.bend`), and what the driver calls |
+| `platform/web/gpu-driver.js`, `gpu-webgl2.js` | The graphics driver (WebGL2): it carries out the renderer's commands and decides nothing. Runtime: a game without the editor uses it too |
 | `platform/web/input.js` | Reading the keyboard and the pointer in the browser. Runtime |
 | `platform/web/loop.js` | The browser's frames: dt, redraw, the canvas's size. Runtime |
-| `editor/app.js` | The editor: puts the pieces together (theme, panels, gizmo, shortcuts, camera), shared by every page |
-| `editor/defaults/` | Editor Defaults: gizmo + info, accessibility (`ACCESSIBILITY.bend`). The info button is a page written in Bend (`view.bend`); the gizmo is a canvas (`defaults.js`) |
+| `editor/app.js` | The editor: mounts its three Bend pages (Editor Defaults, the Transform handles, the workspace) and carries out what `editor/workspace/effects.bend` says follows each event |
+| `editor/defaults/` | Editor Defaults: gizmo + info, accessibility (`ACCESSIBILITY.bend`). One page written in Bend (`view.bend`): the gizmo is an SVG, and the page keeps the editor's camera |
 | `engine/render/shader/asset.bend` | An imported shader's parameters, what each may be worth, and editing one on a material |
 | `tools/gltf.ts` | The importer: a .glb + rig.json → skeleton, rules, weights (Bend) and skin.bin |
 | `tools/check.ts` | `bun run check`: laws (the engine's, the editor's, the mannequin's), types (the `.bend` files `LAYERS.bend` says to check), tests, and the layers: every file in a layer, every import allowed or a named debt, no debt left unused |

@@ -11,7 +11,7 @@
 // - The camera follows the first character (engine/scene/camera.bend's follow); the person can
 //   orbit it with a drag and zoom with the wheel.
 
-import { createRenderer } from "./draw.js";
+import { createRenderer } from "./gpu-driver.js";
 import { createInput } from "./input.js";
 import { createLoop, fitCanvas } from "./loop.js";
 

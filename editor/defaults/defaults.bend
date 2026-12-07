@@ -2,6 +2,7 @@
 # interface. It creates no value and writes nothing: every def here only hands
 # on a value whose source of truth is elsewhere (engine/scene/world.bend for the
 # World, editor/viewport/gizmo.bend for the axis gizmo). LAWS.bend holds it to that.
+# view.bend draws them.
 
 import Base
 import ../../engine/core/vec.bend as V

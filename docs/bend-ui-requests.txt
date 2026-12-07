@@ -62,12 +62,15 @@ the engine uses the closest Bend-UI piece, and each place says so in its
   the compiled JS a message of a type the outer page does not know falls into the last case of
   its match. The engine keeps a do-nothing case last (editor/workspace/view.bend's step) until the
   driver gives each element's message only to the page that drew it. Found 2026-11-23, when a
-  Save button's case was last and every keystroke in the Details saved.
+  Save button's case was last and every keystroke in the Details saved. ANSWERED on 2026-12-07 by
+  the same pull request (a node's message goes to the page that bound it); the do-nothing case
+  stays last as a guard.
 
-- Drag and drop in Web.bend (requested by the engine, 2026-11-23). The editor's Project window
-  (editor/project/) lists assets as Unity's does, but an asset cannot be dragged onto a thing or
-  into the Inspector: Web.bend has pointer events, not drag events with what is dragged. Today a
-  clip is used by picking it and a shader with Apply in the Inspector.
+- Drag and drop in Web.bend (requested by the engine, 2026-11-23). ANSWERED on 2026-12-07 by
+  Bend-UI's pull request 3 (Web.bend's drag and drop events, with context_menu and edit), merged
+  the same day: the engine is pinned to the merge's commit, and a script is dragged
+  from the Project window onto a thing's row, the Inspector or the scene through them. A clip
+  and a shader are still used by picking (Apply in the Inspector): nothing drags them yet.
 
 - Resizable panes inside a Bend page (requested by the engine, 2026-11-23). The editor's
   Hierarchy, Inspector and dock (editor/workspace/view.bend) have fixed sizes: panes.js adds the
@@ -93,3 +96,13 @@ the engine uses the closest Bend-UI piece, and each place says so in its
   selection is, so Bend cannot indent at the caret on Tab (Tab leaves the field), nor keep the
   caret in view itself. A `typed` that carries selectionStart and selectionEnd, and a command that
   sets them, would let a Bend page indent, and a code field in Bend-UI would let every page share it.
+
+- A command for the network and for the page's address (requested by the engine, 2026-12-07).
+  The editor asks the dev server to save a scene, make a folder, read, create, delete, check and
+  write a file, and then changes the page's address or loads it again (editor/app.js: post,
+  create, removeFile, check, write, link). Bend says what is asked (editor/workspace/effects.bend's
+  Ask) and JavaScript asks it, because Web.bend's Cmd has a delay and the browser's storage only.
+  With a request command (method, address, text; an event for the answer and one for the
+  failure) and commands for the address (go, replace, and replace the address without loading),
+  those functions become Bend's. The engine would also need to write and read JSON in Bend, or
+  the dev server to answer in a form Bend already reads.

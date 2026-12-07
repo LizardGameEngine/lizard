@@ -1,8 +1,9 @@
 # Render layer plan: desktop-grade rendering on the web, written in Bend
 
-Status (2026-11-25): R0 done (`docs/references/render-r0.md`), R1 done (`docs/references/render-r1.md`).
-Next: R2. R0's E5 measured one mannequin at 16 ms per frame for its palette, so R9 comes right
-after R2.
+Status (2026-12-07): R0 done (`docs/references/render-r0.md`), R1 done (`docs/references/render-r1.md`),
+R2 done at the size one pass needs (`docs/references/render-r2.md`: the vocabulary, the frame block and the
+fixed driver are in; the render graph, the plan per tier and the patch wait for a second target). Next: R9
+(R0's E5 measured one mannequin at 16 ms per frame for its palette), then R3.
 
 Path convention: `E/` = `/Users/isabellaherman/Documents/opengameworld/engine/`, `B/` = `/Users/isabellaherman/Documents/opengameworld/bend/`. Every path below is under one of those two roots. Nothing was edited in this session.
 

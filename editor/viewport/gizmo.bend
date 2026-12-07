@@ -1,9 +1,13 @@
 # The axis gizmo: the World's axes seen from the editor camera, drawn small in
-# a corner. Each axis has two handles, + and -. The browser draws the handles
-# this file places, back to front, asks it which handle the mouse is on, and
-# asks it where the camera goes when a handle is clicked.
+# a corner. Each axis has two handles, + and -. This file places the handles,
+# back to front, says which one is under a point, and where the camera goes
+# when a handle is clicked. editor/defaults/view.bend draws them.
 #
 # Sizes come from Bend-UI's tokens; tones and names from engine/scene/world.bend.
+#
+# Limits now:
+# - How faint the - side is (faint) is a number of this file: Bend-UI has no
+#   token for a part drawn behind another.
 
 import Base
 import ../../engine/core/vec.bend as V
@@ -22,6 +26,24 @@ type Handle is Data:
 def size() -> F32: U32.to_f32((T.space_7() * 2 : U32))
 def radius() -> F32: U32.to_f32(T.space_2())
 def none() -> U32: 6
+
+# The line of a handle's ring: one and a half borders. The - side's outline is the same line,
+# drawn inside the handle's radius; the ring around the handle under the pointer, outside it.
+def ring_width() -> F32: (U32.to_f32(T.border_width()) * 1.5 : F32)
+def inner() -> F32: (radius() - ring_width() / 2.0 : F32)
+def outer() -> F32: (radius() + ring_width() : F32)
+
+# The line from the middle to a + handle: Bend-UI's hairline.
+def spoke() -> F32: U32.to_f32(T.space_hairline())
+
+# A + handle's letter sits half a border low, where a capital looks centered.
+def letter_drop() -> F32: (U32.to_f32(T.border_width()) / 2.0 : F32)
+
+# The - side is filled faint, so the + side reads first.
+def faint() -> F32: 0.35
+
+# A press on the gizmo becomes a drag after the pointer travels this far (Bend-UI's space_1).
+def slop() -> F32: U32.to_f32(T.space_1())
 
 # Where the camera looks: right, up and toward-the-viewer, from yaw and pitch.
 def toward(+cam: Cam.Cam) -> V.V3:

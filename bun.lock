@@ -5,7 +5,7 @@
     "": {
       "name": "gameengine",
       "dependencies": {
-        "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/433e5477ee6f3ba66b2095ee90be54cdfcdbfe15",
+        "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/107d01926df5b516202448456f83a3fadfb88867",
       },
       "devDependencies": {
         "playwright-core": "1.61.1",
@@ -13,7 +13,7 @@
     },
   },
   "packages": {
-    "bend-ui": ["bend-ui@https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/433e5477ee6f3ba66b2095ee90be54cdfcdbfe15", {}],
+    "bend-ui": ["bend-ui@https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/107d01926df5b516202448456f83a3fadfb88867", {}],
 
     "playwright-core": ["playwright-core@1.61.1", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-h7Qlt6m4REp25qvIdvbDtVmD4LqVXfpRxhORv9L0jzETM05p4fuPJ3dKyuSXQxDSbXnmS79HAgi9589lGSpLkg=="],
   }

@@ -7,13 +7,10 @@
 # the same with HLSL: their material graphs write the text, nobody types it.
 #
 # Limits now:
-# - The engine's own uniform and attribute names (u_vp, a_pos…) are written
-#   in builtin.bend and again in platform/web/draw.js; nothing checks that
-#   the two match (docs/render-plan.md, R2, closes this).
 # - Material meshes have no scene lighting. The internal skinned renderer
 #   has its own lighting in skinned_frag.
-# - Mesh programs are linked on first use and shared between instances
-#   (platform/web/shaders.js).
+# - The names the renderer binds (u_vp, a_pos…) are builtin.bend's:
+#   tests/render/render.bend checks each one is declared by its program.
 
 import Base
 import ./node.bend as N
@@ -39,8 +36,7 @@ def skinned_frag() -> String:
   Emit.text(Builtin.skinned_frag())
 
 # The base color of a skin part without a texture: a light warm grey, the
-# mannequin's untextured look (it was written in platform/web/draw.js, and
-# moved here because every number lives in Bend).
+# mannequin's untextured look.
 def tint() -> List<&2, F32>:
   [0.8, 0.78, 0.74]
 

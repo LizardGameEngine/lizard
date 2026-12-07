@@ -74,7 +74,7 @@ def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, S
   W.start(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers)
 
 # The scene being edited, and how many times its list of things changed (editor/app.js uploads
-# them again: platform/web/draw.js's rebuild).
+# them again: platform/web/gpu-driver.js's rebuild).
 def scene_name(+st: W.St) -> String:
   W.scene_name(W.cut(st))
 
@@ -106,8 +106,9 @@ def created_at(+st: W.St) -> String:
 def created_file(+st: W.St) -> String:
   Pj.created_file(st)
 
-# What editor/app.js hands over: a right click in the Project window, and the folder and the asset
-# to show when the page opens on a file just made.
+# A right click in the Project window (the view's context_menu event, filled by on_input; a test
+# makes one with this), and what editor/app.js hands over: the folder and the asset to show when
+# the page opens on a file just made.
 def menu_event(+x: F32, +y: F32, +h: F32, +path: String) -> W.Ev:
   W.f_menu{x, y, h, path}
 
@@ -431,6 +432,12 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.h_key{name}
     case W.f_key{path, _} Web.key{name, _, _}:
       W.f_key{path, name}
+    case W.f_menu{_, _, _, path} Web.spot{x, y, _, h}:
+      W.f_menu{x, y, h, path}
+    case W.x_add_to{i, _} Web.dropped{name, _, _}:
+      W.x_add_to{i, name}
+    case W.k_complete{_} Web.edited{before, _}:
+      W.k_complete{Cp.token(before)}
     case _ _:
       msg
 

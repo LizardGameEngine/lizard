@@ -9,12 +9,17 @@
 //    may make (or a named debt), and every debt is still used. This includes the old refs/
 //    fence: nothing outside refs/ imports from it.
 //
+// 6. The driver: no JavaScript of platform/web/ writes the name of a shader's variable
+//    (LAYERS.bend's shader_name): the renderer names them, in Bend.
+//
 // Limits now:
+// - Step 6 reads the texts between quotes, outside comments; a name put together at run time is
+//   not seen.
 // - LAYERS.bend says which .bend files are type-checked (its places()); a .bend file in a folder
 //   it does not name fails step 5 instead of being skipped silently.
 
 import { $ } from "bun";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { codeFiles, imports, rules } from "./layers";
 
 // The shader catalog is written before the files are listed: editor/shaders/catalog_generated.bend
@@ -79,4 +84,14 @@ for (let l = L.debt_lines(); l.$ === "Con"; l = l.tail) {
 for (const [edge, why] of owed) console.log(`owed: ${edge} (${why})`);
 if (fails.length) { console.error(fails.join("\n")); process.exit(1); }
 console.log(`${files.length} files in their layers; every import allowed or owed`);
+
+step("the driver");
+for (const f of files.filter((f) => f.startsWith("platform/web/") && f.endsWith(".js"))) {
+  const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const [, text] of code.matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+    if (L.shader_name(text)) fails.push(`${f} writes the shader name "${text}": the renderer names it (engine/render/)`);
+  }
+}
+if (fails.length) { console.error(fails.join("\n")); process.exit(1); }
+console.log("platform/web/ writes no shader variable's name");
 console.log("\nALL CHECKS PASS");

@@ -9,11 +9,8 @@
 #   metal) and no scene light yet (docs/render-plan.md, R4).
 # - Values are numbers only (floats and RGB colors); no textures.
 # - An imported material that names an id missing from the catalog draws
-#   as missing() only in the page; complete() checks only that the id is
-#   not empty.
-# - The values of an imported material are checked again in JavaScript
-#   (platform/web/materials.js) instead of through shader/asset.bend's
-#   value(); that file goes away in docs/render-plan.md's R2.
+#   as missing() (engine/render/frame/sync.bend); complete() checks only
+#   that the id is not empty.
 
 import Base
 import ./shader/node.bend as N
@@ -58,7 +55,7 @@ def values(m: Material) -> List<&2, Value>:
 def frag(m: Material) -> String:
   Glsl.mesh_frag(graph(m))
 
-# The uniform a value goes to, and its numbers (for main.js).
+# The uniform a value goes to, and its numbers.
 def uniform(v: Value) -> String:
   Value{nm, _} = v
   G.uniform(nm)

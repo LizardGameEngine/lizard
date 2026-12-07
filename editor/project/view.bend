@@ -13,8 +13,8 @@
 # Apply gives it to the thing selected. Picking a project file shows its text there.
 #
 # Limits now:
-# - Only compiled component scripts can be dragged. editor/app.js forwards the native drop
-#   because Bend-UI's Web.bend has no drag event.
+# - Only compiled component scripts can be dragged (Web.bend's drag): a tile carries its
+#   script's name, and a thing's row, the Inspector or the scene takes the drop.
 # - The folder tree takes clicks only: its keys (TREE.bend's key) are not wired yet.
 # Create makes a folder in the folder shown, and a scene, a script or a shader in its project
 # folder (editor/project/files.bend's target), from editor/project/templates.bend. A scene, a
@@ -26,8 +26,8 @@
 # - Delete permanently removes one project file after confirmation.
 # - Folders and library assets cannot be deleted here. No renaming or moving.
 # - Creating and showing a file's text need `bun run dev`.
-# - The right click's menu is opened by editor/app.js: Bend-UI's Web.bend has no context-menu
-#   event yet (docs/bend-ui-requests.txt).
+# - The right click's menu and the drag are Web.bend events Bend-UI has merged (its pull request
+#   3) and not released: package.json pins the merge's commit, not a version.
 # - A clip's tile shows the source rig's stick figure, not the character in that pose.
 # - The icons are editor/icons/'s: a file's kind and its extension decide them.
 
@@ -246,11 +246,11 @@ def script_drag(+st: W.St, +path: String) -> List<&2, Web.Attr<W.Ev>>:
   +name = F.script_name(path)
   +offer = At.kind_of(Cd.offers(W.code(st)), name)
   P.pick_attrs((U32.is_eq(W.play_mode(st), 0) && At.offered(offer)),
-    [Web.attr{"draggable", "true"}, Web.attr{"data-script-drag", name}], Nil{})
+    [Web.on{Web.drag{name}}], Nil{})
 
 def tile(+st: W.St, +path: String, +folder: Bool) -> Web.HTML<W.Ev>:
   Ui.button_with(W.Ev, [Ui.btn_ghost{}, Ui.btn_toggle{}], "editor-project__tile",
-    List.append(&2, Web.Attr<W.Ev>, [Web.attr{"type", "button"}, Web.attr{"title", path}, Web.attr{"data-project-asset", path},
+    List.append(&2, Web.Attr<W.Ev>, [Web.attr{"type", "button"}, Web.attr{"title", path}, Web.on{Web.context_menu{W.f_menu{0.0, 0.0, 0.0, path}}},
      Web.attr{"aria-pressed", Ui.bool_text(String.eq(path, W.picked_path(W.files(st))))}, Web.on{Web.click{W.f_pick{path}}},
      Web.on{Web.key_down{W.f_key{path, ""}}}], List.append(&2, Web.Attr<W.Ev>, opens(folder, path), script_drag(st, path))), List.append(&2, Web.HTML<W.Ev>, [
     picture(st, path),
@@ -273,7 +273,7 @@ def content(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
 def view(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   bar(st) <> List.append(&2, Web.HTML<W.Ev>, delete_confirmation(W.project_menu(W.cut(st)), st),
     List.append(&2, Web.HTML<W.Ev>, naming(W.naming(W.files(st)), st), [
-    Ui.box(W.Ev, "div", "editor-project", [], [
+    Ui.box(W.Ev, "div", "editor-project", [Web.on{Web.context_menu{W.f_menu{0.0, 0.0, 0.0, ""}}}], [
       Ui.box(W.Ev, "div", "editor-dock__scroll editor-project__folders", [], [folder_tree(st)]),
       Ui.box(W.Ev, "div", "editor-dock__scroll editor-project__content", [], content(st))])]))
 

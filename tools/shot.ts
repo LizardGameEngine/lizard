@@ -45,9 +45,10 @@ for (let i = 0; i < 100; i++) {
   try { await fetch(`http://localhost:${PORT}/`); break; } catch { await Bun.sleep(100); }
 }
 
+// A launch that fails must not leave the page's server running (it would hold this command's output).
 const browser = await chromium.launch({
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
-});
+}).catch((error: Error) => { server.kill(); throw error; });
 
 // Counts, in the browser, the pixels of two PNGs that differ, and the largest channel difference.
 async function differ(page: any, a: Buffer, b: Buffer) {

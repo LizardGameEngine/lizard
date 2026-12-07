@@ -38,7 +38,7 @@ def row_id(+i: U32) -> String:
 
 def row(+t: S.Thing, +i: U32, +n: U32, +sel: U32, +depth: U32) -> Web.HTML<W.Ev>:
   Web.node{"div", [Web.attr{"class", "tree__row"}, Web.attr{"role", "treeitem"}, Web.attr{"id", row_id(i)},
-    Web.attr{"data-script-target", U32.show(i)},
+    Web.on{Web.drop{W.x_add_to{i, ""}}},
     Web.attr{"aria-level", U32.show((2 + depth : U32))}, Web.attr{"aria-posinset", U32.show((i + 1 : U32))}, Web.attr{"aria-setsize", U32.show(n)},
     Web.attr{"style", "margin-inline-start: calc(var(--space-3) * " ++ U32.show(depth) ++ ")"},
     Web.attr{"aria-selected", Ui.bool_text(U32.is_eq(i, sel))}, Web.attr{"aria-current", Ui.bool_text(U32.is_eq(i, sel))},

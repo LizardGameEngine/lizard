@@ -258,7 +258,7 @@ def panel(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.panel_as(W.Ev, "section", "editor-window editor-inspector",
     Web.attr{"aria-labelledby", "editor-inspector-title"} <>
       P.pick_attrs((Mk.is_editing(st) && W.in_scene(st) && Bool.not(W.shows_asset(st))),
-        [Web.attr{"data-script-target", U32.show(W.selected(st))}], Nil{}), [
+        [Web.on{Web.drop{W.x_add_to{W.selected(st), ""}}}], Nil{}), [
     Ui.panel_header(W.Ev, [
       Web.node{"span", [Web.attr{"id", "editor-inspector-title"}], [Web.text{"Inspector"}]},
       Ui.says(W.Ev, "span", "meta", title(W.shows_asset(st), st))]),

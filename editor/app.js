@@ -2,12 +2,14 @@
 // engine's projects, refs/*/index.html for study-only characters). It puts
 // the pieces together and decides nothing: Bend says what the panels show,
 // what a key does and how the camera moves; platform/web/ draws the scene
-// (draw.js), reads the keyboard and the pointer (input.js) and runs the
+// (gpu-driver.js), reads the keyboard and the pointer (input.js) and runs the
 // frames (loop.js).
 //
-// Only what belongs to the editor lives here: the theme, Editor Defaults
-// (gizmo and info), the workspace (the toolbar, Hierarchy, Inspector and the dock with Project,
-// Console and Animation: editor/workspace/), the shortcuts, and the editor's camera.
+// Only what belongs to the editor lives here: the theme, and the editor's three pages written in
+// Bend, mounted with Bend-UI's driver: Editor Defaults (the axis gizmo, the info button and the
+// editor's camera: editor/defaults/view.bend), the Transform handles over the scene
+// (editor/viewport/transform-view.bend), and the workspace (the toolbar, Hierarchy, Inspector and
+// the dock with Project, Console and Animation: editor/workspace/).
 //
 // Play (engine/play/play.bend) is a session this file holds: the scene being edited, and while
 // playing, the copy that runs. What is drawn is the session's shown(); the toolbar's Play, Pause
@@ -18,20 +20,34 @@
 // and written when saved (editor/code/), a new folder is made in the
 // project, a project file is read for the Inspector. How it went is a line in the Console.
 //
+// What is JavaScript here, and why:
+// - Mounting the three pages and handing values between them and the renderer: Bend has no
+//   browser backend of its own, so a page's state is kept by Bend-UI's driver, and this file is
+//   where the three drivers and the graphics driver meet.
+// - Asking the dev server and changing the page's address (post, create, removeFile, check,
+//   write, link): Web.bend has no command for the network or for the address
+//   (docs/bend-ui-requests.txt). Bend says what to ask (effects.bend's Ask); the answers' texts
+//   and what follows them are still written here.
+// - The scene's own input (platform/web/input.js, and a drop on the canvas): the canvas is not a
+//   node of a Bend page.
+//
 // Limits now:
 // - The Inspector shows the running copy while playing: an edit there changes the copy, and Stop
 //   forgets it (as Unity does). A rule's change is kept.
+// - removeFile decides in JavaScript what follows a delete (a line in the Console when there is
+//   unsaved work, the page loaded again otherwise); it moves to Bend with the network command.
 
 import { theme } from "bend-ui";
-import { mount } from "bend-ui/web";
+import { mount, DRAG } from "bend-ui/web";
 import { createKeys } from "bend-ui/keys";
 import Keys from "./viewport/keys.bend";
 import Scene from "../engine/scene/scene.bend";
 import Camera from "../engine/scene/camera.bend";
-import { mountDefaults } from "./defaults/defaults.js";
-import { mountTransformGizmo } from "./viewport/transform-gizmo.js";
+import Info from "./defaults/view.bend";
+import Handles from "./viewport/transform-view.bend";
 import "bend-ui/panes";   // Bend-UI's tree rows (panes.css), drawn by the workspace's Hierarchy and Project
 import Work from "./workspace/view.bend";
+import Effects from "./workspace/effects.bend";
 import Files from "./project/files_generated.bend";
 import Catalog from "./shaders/catalog_generated.bend";
 import Defaults from "./defaults/defaults.bend";
@@ -39,8 +55,7 @@ import Play from "../engine/play/play.bend";
 import Project from "../PROJECT.bend";
 import Select from "./viewport/select.bend";
 import Save from "../engine/scene/save.bend";
-import { flat } from "../platform/web/gpu.js";
-import { createRenderer } from "../platform/web/draw.js";
+import { createRenderer, flat } from "../platform/web/gpu-driver.js";
 import { createInput } from "../platform/web/input.js";
 import { createLoop, fitCanvas } from "../platform/web/loop.js";
 
@@ -48,7 +63,7 @@ import { createLoop, fitCanvas } from "../platform/web/loop.js";
 //
 // `camera` is where the editor's camera starts (engine/scene/camera.bend; its
 // start() when none). `skins` gives, for each figure's skin name, the files
-// to draw it with (platform/web/draw.js says their shape).
+// to draw it with (platform/web/gpu-driver.js says their shape).
 export function startEditor(opening, { skins = {}, camera = null, shaders = {}, folder = "", name = "", rules = [], ownRules = false, base = opening,
   project = null, scene: sceneName = "", made = { $: "Nil" }, removed = { $: "Nil" }, at = "", pick = "", problems = { $: "Nil" }, code = "", offers = { $: "Nil" } } = {}) {
   theme({ mode: "dark", radius: "pill" });   // every button and segmented in the layout is a pill
@@ -56,9 +71,9 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   const canvas = document.getElementById("scene");
   let session = Play.with_rules(Play.edit(opening), rules);
   let scene = opening;
-  let cam = camera ?? Camera.start();
-  // The camera drawn: the person's while editing; in Play it follows the character (Bend's rule).
-  const view = () => Play.camera(session, cam);
+  // The camera drawn: the person's (Editor Defaults keeps it) while editing; in Play it follows
+  // the character (Bend's rule).
+  const view = () => Play.camera(session, Info.cam(defaults.state));
 
   // The system asking for reduced motion (ACCESSIBILITY.bend decides what it means, through Editor Defaults).
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -66,8 +81,9 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The frames: Bend says whether a frame changes what is drawn (runs) and what the session
   // becomes (frame): the editor's clock while editing, fixed ticks while playing.
   const loop = createLoop({
-    draw: () => { renderer.draw(scene, view()); defaults.draw(); transformGizmo.draw(); },
+    draw: () => { renderer.draw(scene, view()); see(); },
     tick: (dt) => {
+      if (Info.flying(defaults.state)) defaults.dispatch(Info.frame_event(dt));
       const reduce = Defaults.reduce_motion(still.matches);
       if (Play.runs(session, reduce)) {
         // The project's scripts run in Play's ticks (PROJECT.bend's frame); a page with no project
@@ -84,19 +100,23 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // Every shown thing gets its place and values again (after Play starts or stops).
   const redrawAll = () => flat(Scene.things(scene)).forEach((_, i) => renderer.edited(scene, i));
 
-  const defaults = mountDefaults(document.getElementById("editor-defaults"), {
-    getCam: () => view(),
-    setCam: (c) => { cam = c; redraw(); },
-    orbit: (c, dx, dy) => Camera.orbit(c, dx, dy),
-  });
+  // Editor Defaults: the axis gizmo and the info button, and the camera they show and move. The
+  // scene is drawn again after each of its events.
+  const defaults = mount(document.getElementById("editor-defaults"), {
+    init: () => Info.start(still.matches, camera ?? Camera.start()),
+    render: Info.render, on_event: Info.on_event, on_input: Info.on_input,
+  }, { adopt: true, changed: redraw });
+
+  // The Transform handles of the selected thing, over the scene: before each picture, and before
+  // a press is tried on them, the page gets what it draws from.
+  const handles = mount(document.getElementById("transform-gizmo"), { init: Handles.start, render: Handles.render, on_event: Handles.on_event }, { adopt: true });
+  const see = () => handles.set(Handles.seen(handles.state, Work.gizmo_target(work.state), Work.transform_tool(work.state), view(), canvas.clientWidth, canvas.clientHeight));
 
   // The workspace (editor/workspace/view.bend): the toolbar, the Hierarchy, the Inspector and the
   // dock. It is one page written in Bend, drawn on the body around the editor's window; Bend says
   // everything it shows and does. Here it is only mounted, and the scene goes back and forth.
-  // When Bend gave the selected thing another shader, the drawing code takes it; if it cannot
-  // (the shader does not link), Bend is told, and gives back the state before the click with the
-  // problem written down. When the toolbar's mode changed, the session goes to it; each new Step
-  // is one tick. When the rules changed, Play gets them.
+  // What follows a change of its state (a shader to try, Play's mode, Save) is Bend's to say too:
+  // editor/workspace/effects.bend.
   const SERVER = "http://localhost:3101";
   const post = (route, body) => fetch(SERVER + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder, ...body }) })
     .then(async (r) => { const text = await r.text(); if (!r.ok) throw new Error(text); return text; });
@@ -108,70 +128,52 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     render: Work.render, on_event: Work.on_event, on_input: Work.on_input,
   }, {
     adopt: true,
-    changed: (st, before) => {
-      if (Work.selected(st) !== Work.selected(before) || Work.transform_tool(st).$ !== Work.transform_tool(before).$
-        || Work.gizmo_target(st).$ !== Work.gizmo_target(before).$) redraw();
-      // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text); the dev
-      // server writes it where Bend says (tools/dev.ts).
-      if (Work.saves(st) !== Work.saves(before)) {
-        const text = Work.save_text(st, base, Play.edited(session));
-        post("/save", { scene: sceneName, text }).then((path) => say("info", `Saved ${path}.`), offline("Saving"));
-        return;
-      }
-      // What the page asked: a folder made, a file read, created or deleted, or a scene opened.
-      if (Work.ask_n(st) !== Work.ask_n(before)) {
-        const what = Work.ask_what(st), path = Work.ask_path(st);
-        if (what === "folder") post("/folder", { path }).then((list) => { work.dispatch(Work.listed_event(list)); say("info", `Made the folder ${path}.`); }, offline("Making a folder"));
-        if (what === "read") post("/read", { path }).then((text) => work.dispatch(Work.text_event(path, text)), () => {});
-        if (what === "create") create(st);
-        if (what === "delete") removeFile(path);
-        if (what === "open") location.assign(link({ scene: path }));
-        if (what === "check") check(path, Work.code_text(st));
-        if (what === "write") write(path, Work.code_text(st));
-      }
-      // The script open stays in the page's address, so a reload (after Save) opens it again.
-      if (Work.code_open(st) !== Work.code_open(before) || Work.code_path(st) !== Work.code_path(before))
-        history.replaceState(null, "", link({ code: Work.code_open(st) ? Work.code_path(st) : "" }));
-      if (Work.rules(st) !== Work.rules(before)) session = Play.with_rules(session, Work.rules(st));
-      if (Work.play_mode(st) !== Work.play_mode(before) || Work.steps(st) !== Work.steps(before)) {
-        // A project whose script does not compile stays in Edit (PROJECT.bend's to_mode).
-        session = project ? Project.to_mode(project, session, Work.play_mode(st)) : Play.to_mode(session, Work.play_mode(st));
-        if (Work.steps(st) !== Work.steps(before)) session = project ? Project.step(project, session) : Play.step(session);
-        moved(Play.shown(session));
-        redrawAll();
-        redraw();
-        return;
-      }
-      const next = Work.scene(st), i = Work.selected(st);
-      // A thing made or deleted: the scene's list changed, and every thing is uploaded again.
-      if (Work.built(st) !== Work.built(before)) {
-        session = Play.with_scene(session, next);
-        scene = next;
-        renderer.rebuild(scene);
-        redraw();
-        return;
-      }
-      if (next !== scene && Work.shader_of(st) !== Work.shader_of(before) && i === Work.selected(before)
-        && !renderer.bindMaterial(i, Scene.material(Scene.look(Scene.at(next, i))))) {
-        const id = Work.shader_of(st);
-        work.set(Work.failed(before, id, renderer.shaderErrors.get(id || "Original graph") ?? ""));
-        return;
-      }
-      if (next === scene) return;
-      session = Play.with_scene(session, next);
-      scene = next;
-      renderer.edited(scene, i);
-      redraw();
-    },
+    // What an event's change of state asks of the page is Bend's to say
+    // (editor/workspace/effects.bend): here each effect is carried out, in the order given.
+    changed: (st, before) => run(Effects.after(st, before, Work.scene(st) === scene, Work.rules(st) === Work.rules(before)), st, before),
   });
 
-  const transformGizmo = mountTransformGizmo(canvas, {
-    target: () => Work.gizmo_target(work.state),
-    tool: () => Work.transform_tool(work.state),
-    camera: view,
-    update: (index, name, tool, place) => work.dispatch(Work.gizmo_event(index, name, tool, place)),
-    redraw,
-  });
+  function run(effects, st, before) {
+    for (let l = effects; l.$ === "Con"; l = l.tail) carry[l.head.$](l.head, st, before);
+  }
+  // The scene `next` is the one Play edits and the renderer draws: thing i of it changed.
+  const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
+  const carry = {
+    Redraw: () => redraw(),
+    // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text); the dev
+    // server writes it where Bend says (tools/dev.ts).
+    Save: (_, st) => post("/save", { scene: sceneName, text: Work.save_text(st, base, Play.edited(session)) }).then((path) => say("info", `Saved ${path}.`), offline("Saving")),
+    // What the page asked: a folder made, a file read, created or deleted, a scene opened, a
+    // script checked or written.
+    Ask: ({ what, path }, st) => asked[what]?.(path, st),
+    // The script open stays in the page's address, so a reload (after Save) opens it again.
+    Address: ({ code }) => history.replaceState(null, "", link({ code })),
+    Rules: (_, st) => { session = Play.with_rules(session, Work.rules(st)); },
+    // A project whose script does not compile stays in Edit (PROJECT.bend's to_mode).
+    Mode: ({ step }, st) => {
+      session = project ? Project.to_mode(project, session, Work.play_mode(st)) : Play.to_mode(session, Work.play_mode(st));
+      if (step) session = project ? Project.step(project, session) : Play.step(session);
+      moved(Play.shown(session));
+      redrawAll();
+      redraw();
+    },
+    // A thing made or deleted: the scene's list changed, and every thing is uploaded again.
+    Rebuild: (_, st) => { session = Play.with_scene(session, Work.scene(st)); scene = Work.scene(st); renderer.rebuild(scene); redraw(); },
+    // The selected thing got another shader: the renderer says what is wrong with it, and Bend
+    // what follows (the thing is edited, or the state before comes back with the problem).
+    Shader: ({ i }, st, before) => run(Effects.tried(i, renderer.edited(Work.scene(st), i)), st, before),
+    Refused: ({ i, problem }, st, before) => { renderer.edited(scene, i); work.set(Work.failed(before, Work.shader_of(st), problem)); },
+    Edited: ({ i }, st) => take(Work.scene(st), i),
+  };
+  const asked = {
+    folder: (path) => post("/folder", { path }).then((list) => { work.dispatch(Work.listed_event(list)); say("info", `Made the folder ${path}.`); }, offline("Making a folder")),
+    read: (path) => post("/read", { path }).then((text) => work.dispatch(Work.text_event(path, text)), () => {}),
+    create: (_, st) => create(st),
+    delete: (path) => removeFile(path),
+    open: (path) => location.assign(link({ scene: path })),
+    check: (path, st) => check(path, Work.code_text(st)),
+    write: (path, st) => write(path, Work.code_text(st)),
+  };
 
   // This page's address with some of its parameters changed (an empty value drops one).
   function link(change) {
@@ -223,51 +225,15 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     post("/write", { path, text }).then(() => { location.replace(link({ code: path })); }, offline("Saving the script"));
   }
 
-  // Forward Project context menus to Bend (Web.bend has no context-menu event yet).
-  document.addEventListener("contextmenu", (e) => {
-    if (!e.target.closest?.(".editor-project")) return;
+  // A script dragged from the Project window and let go on the scene: the canvas is not a node of
+  // a Bend page, so its drop is read here, as its pointer is (platform/web/input.js), and Bend says
+  // what was under it. A drop on a thing's row or on the Inspector is the workspace's own event.
+  canvas.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes(DRAG)) e.preventDefault(); });
+  canvas.addEventListener("drop", (e) => {
+    if (!e.dataTransfer?.types.includes(DRAG)) return;
     e.preventDefault();
-    const path = e.target.closest("[data-project-asset]")?.dataset.projectAsset ?? "";
-    work.dispatch(Work.menu_event(e.clientX, e.clientY, innerHeight, path));
-  });
-
-  // Forward native drag data to Bend. Tiles and object drop zones are marked by the Bend views.
-  const scriptMime = "application/x-opengame-script";
-  let draggingScript = "";
-  document.addEventListener("dragstart", (e) => {
-    const tile = e.target.closest?.("[data-script-drag]");
-    if (!tile || !e.dataTransfer) return;
-    draggingScript = tile.dataset.scriptDrag;
-    e.dataTransfer.setData(scriptMime, draggingScript);
-    e.dataTransfer.effectAllowed = "copy";
-  });
-  document.addEventListener("dragend", () => { draggingScript = ""; });
-  const scriptTarget = (e) => e.target.closest?.("[data-script-target]");
-  document.addEventListener("dragover", (e) => {
-    if (!draggingScript || !e.dataTransfer?.types.includes(scriptMime)) return;
-    if (e.target !== canvas && !scriptTarget(e)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
-  });
-  document.addEventListener("drop", (e) => {
-    const name = e.dataTransfer?.getData(scriptMime);
-    if (!name || name !== draggingScript) return;
-    draggingScript = "";
-    const target = scriptTarget(e);
-    if (target) {
-      e.preventDefault();
-      work.dispatch(Work.script_drop(Number(target.dataset.scriptTarget), name));
-    } else if (e.target === canvas) {
-      e.preventDefault();
-      const { left, top, width, height } = canvas.getBoundingClientRect();
-      work.dispatch(Work.script_drop_at(work.state, view(), e.clientX - left, e.clientY - top, width, height, name));
-    }
-  });
-
-  document.addEventListener("input", ({ target }) => {
-    if (target.id === "editor-code-input") {
-      work.dispatch(Work.code_completion(target.value.slice(0, target.selectionStart)));
-    }
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    work.dispatch(Work.script_drop_at(work.state, view(), e.clientX - left, e.clientY - top, width, height, e.dataTransfer.getData(DRAG)));
   });
 
   // The page opened on a file just made: the Project window shows its folder, and it.
@@ -283,7 +249,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     work.set(st, { render: draw || Work.draws_frames(st) });
     if (draw) redraw();
   }
-  still.addEventListener("change", () => work.dispatch(Work.motion_event(still.matches)));
+  still.addEventListener("change", () => { work.dispatch(Work.motion_event(still.matches)); defaults.dispatch(Info.motion_event(still.matches)); });
   // The scene moved on outside the page (a tick, the clock, Play or Stop): it gets it, and draws
   // it at its next event (the Inspector's fields are not drawn again every frame).
   const moved = (next) => {
@@ -296,15 +262,15 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     const handlers = {};
     for (let l = Keys.keymap(); l.$ === "Con"; l = l.tail) {
       const action = l.head.action;
-      handlers[action] = Keys.is_home(action) ? () => defaults.home() : () => defaults.look(Keys.view_handle(action));
+      handlers[action] = () => defaults.dispatch(Info.shortcut_event(action));
     }
     createKeys(Keys.keymap(), handlers);
   }
 
   loop.start();
 
-  // Keys go to the session (heard only in Play); drag orbits, right-drag or Shift-drag pans, the
-  // wheel zooms.
+  // Keys go to the session (heard only in Play); a drag and the wheel on the scene go to the
+  // camera (editor/defaults/view.bend: drag orbits, right-drag or Shift-drag pans, the wheel zooms).
   createInput(canvas, {
     key: (code, down) => {
       session = Play.key(session, code, down);
@@ -313,12 +279,19 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
       if (action.$ === "Some") work.dispatch(action.value);
     },
     focus: (on) => { session = Play.focus(session, on); },
-    press: transformGizmo.press,
-    drag: (dx, dy, pan) => {
-      cam = Camera.drag(cam, dx, dy, pan, canvas.clientHeight);
-      redraw();
+    // A press goes to the Transform handles first: when one takes it, the drag is its own, and
+    // each move is the thing's new Transform for the workspace.
+    press: (x, y) => {
+      see();
+      handles.dispatch(Handles.press_event(x, y));
+      if (!Handles.holding(handles.state)) return null;
+      return {
+        move: (px, py) => { const ev = Handles.moved(handles.state, px, py); if (ev.$ === "Some") work.dispatch(ev.value); },
+        end: () => handles.dispatch(Handles.release_event()),
+      };
     },
-    wheel: (dy) => { cam = Camera.zoom(cam, dy); redraw(); },
+    drag: (dx, dy, pan) => defaults.dispatch(Info.turn_event(dx, dy, pan, canvas.clientHeight)),
+    wheel: (dy) => defaults.dispatch(Info.zoom_event(dy)),
     // A click: while editing it selects the thing under it (editor/viewport/select.bend); while
     // playing it is the scene's to answer (engine/play/play.bend's click, the rules).
     release: (x0, y0, x, y) => {

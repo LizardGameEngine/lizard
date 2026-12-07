@@ -20,7 +20,8 @@
 # Limits now:
 # - Imports are found as text (`import ./x.bend`, `from "x"`, `import("x")`, `src="x"`): an import
 #   whose path is computed at run time is not seen.
-# - A layer is a place in the tree; nothing checks what a file inside it does.
+# - A layer is a place in the tree; nothing checks what a file inside it does, but for one thing:
+#   the runtime's JavaScript writes no shader variable's name (shader_name below).
 
 import Base
 
@@ -451,3 +452,10 @@ def Debts.lines(ds: List<&2, Debt>) -> List<&2, String>:
 def debt_lines() -> List<&2, String>: Debts.lines(debts())
 
 def Layer.is_refs(l: Layer) -> Bool: U32.is_eq(Layer.id(l), 18)
+
+# A text the runtime's JavaScript (platform/web/) may not write: the name of a shader's variable
+# (u_ a uniform, a_ a vertex attribute, v_ what the vertex program hands to the fragment program).
+# The renderer names them (engine/render/) and the driver carries the names it is given
+# (docs/render-plan.md, R2), so a name in JavaScript is a rule written twice.
+def shader_name(+word: String) -> Bool:
+  (String.starts_with(word, "u_") || String.starts_with(word, "a_") || String.starts_with(word, "v_"))

@@ -70,7 +70,7 @@ type ProjectMenu is Data:
 
 # The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
 # things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
-# things changed (editor/app.js uploads them again: platform/web/draw.js's rebuild), the Project
+# things changed (editor/app.js uploads them again: platform/web/gpu-driver.js's rebuild), the Project
 # window's menu opened by a right click (and where), and what New is making ("folder",
 # "scene", "script" or "shader").
 type Cut is Data:

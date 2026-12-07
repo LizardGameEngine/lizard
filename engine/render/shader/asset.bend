@@ -31,9 +31,6 @@
 # - A value is numbers only: no textures, no vectors but the RGB color.
 # - Finite numbers are assumed: the page turns a text into a number with
 #   F32.read, which gives none for a text that is not a number.
-# - The drawing code (platform/web/materials.js) still checks a value again
-#   in JavaScript before it goes to the GPU, with rules written a second
-#   time there; it should ask this file.
 
 import Base
 import ../material.bend as Mat

@@ -31,7 +31,8 @@ def shots() -> List<&2, Shot>:
   [Shot{"water", 1280, 800},
    Shot{"mannequin", 1280, 800},
    Shot{"character", 1280, 800},
-   Shot{"animation", 1280, 800}]
+   Shot{"animation", 1280, 800},
+   Shot{"arena", 1280, 800}]
 
 def project(s: Shot) -> String:
   Shot{p, _, _} = s

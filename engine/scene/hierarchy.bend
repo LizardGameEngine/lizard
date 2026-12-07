@@ -58,6 +58,18 @@ def Hierarchy.enabled_child(child: Bool, +s: S.Scene, +t: S.Thing) -> Bool:
 def enabled(+s: S.Scene, +t: S.Thing) -> Bool:
   Hierarchy.enabled_child(Bool.not(Id.is_none(S.parent(t))), s, t)
 
+def Hierarchy.matrix_if(c: Bool, +s: S.Scene, +t: S.Thing, +origin: Pl.Place) -> Maybe<&2, V.M4>:
+  match c:
+    case True{}:
+      Some{Sp.matrix(world(s, t), origin)}
+    case False{}:
+      None{}
+
+# The matrix a thing is drawn with, seen from the camera's render origin (engine/scene/camera.bend);
+# none when it is not drawn: it has nothing to show, or it or a thing above it is disabled.
+def drawn(+s: S.Scene, +t: S.Thing, +origin: Pl.Place) -> Maybe<&2, V.M4>:
+  Hierarchy.matrix_if((enabled(s, t) && (S.is_shown(t) || S.is_rigged(t))), s, t, origin)
+
 def Hierarchy.depth(n: Nat, +s: S.Scene, p: Maybe<&2, S.Thing>) -> U32:
   match n:
     case 0n:
