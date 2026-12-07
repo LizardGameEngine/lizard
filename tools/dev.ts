@@ -1,5 +1,6 @@
-// File changes rebuild the editor in a worker. The HTTP listener keeps serving the last
-// complete bundle while Bend checks the project and Bun builds its replacement.
+// File changes rebuild the editor in a process of its own (tools/editor-bundle.ts). The HTTP
+// listener keeps serving the last complete bundle while Bend checks the project and Bun builds
+// its replacement.
 //
 // It also writes what the editor saves: the editor POSTs a project's saved places to
 // http://localhost:3101/save, and this file writes them where Bend says
@@ -25,8 +26,7 @@
 // - External source changes require a browser refresh after the new bundle is ready.
 
 import { Glob } from "bun";
-import { Worker } from "node:worker_threads";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import { listProject } from "./project/files.js";
 import { checkScript } from "./script/check.ts";
 import { dirname, join, normalize, relative, resolve, sep } from "node:path";
@@ -61,17 +61,28 @@ Bun.serve({
   },
 });
 
+// One build of the editor, in a process of its own (tools/editor-bundle.ts says why), which
+// answers where it wrote the files.
 function buildEditor(): Promise<EditorFile[]> {
   return new Promise((done, failed) => {
-    const worker = new Worker(new URL("./editor-bundle.ts", import.meta.url));
-    worker.once("message", (build: EditorBuild) => {
-      if ("error" in build) failed(new Error(build.error));
-      else done(build.files);
-      void worker.terminate();
+    let answered = false;
+    Bun.spawn(["bun", join(ROOT, "tools", "editor-bundle.ts"), "editor/index.html", ...REFERENCE_PAGES], {
+      cwd: ROOT,
+      stdout: "inherit",
+      stderr: "inherit",
+      ipc(build: EditorBuild) {
+        answered = true;
+        if ("error" in build) { failed(new Error(build.error)); return; }
+        try {
+          done(build.files.map(({ path, type, name }) => ({ path, type, body: new Uint8Array(readFileSync(join(build.dir, name))).buffer as ArrayBuffer })));
+        } catch (error) {
+          failed(error as Error);
+        } finally {
+          rmSync(build.dir, { recursive: true, force: true });
+        }
+      },
+      onExit(_, code) { if (!answered) failed(new Error(`The editor's build ended without an answer (${code}).`)); },
     });
-    worker.once("error", failed);
-    worker.once("exit", (code) => failed(new Error(`Editor build worker exited (${code}).`)));
-    worker.postMessage(["editor/index.html", ...REFERENCE_PAGES]);
   });
 }
 
