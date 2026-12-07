@@ -18,6 +18,7 @@
 import Base
 import ../../node_modules/bend-ui/SYNTAX.bend as Syn
 import ../../engine/script/problem.bend as Pb
+import ../../engine/core/text.bend as Text
 
 # A piece of a line: its kind (SYNTAX.bend's: 0 plain, 1 keyword ...), its text, and whether it is
 # where the problem is.
@@ -59,7 +60,7 @@ def class_of(+k: U32) -> String:
 
 # The text's lines (a text that ends in a line break has an empty last line, as the box shows).
 def lines(+t: String) -> List<&2, String>:
-  String.split(t, '\n')
+  Text.lines(t)
 
 def count(+t: String) -> Nat:
   List.length(&2, String, lines(t))

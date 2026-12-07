@@ -72,6 +72,11 @@ draws.
   run as a loop instead (300,000 items counted in a test), so `frame/block.bend` counts and copies
   long lists that way (`count`, `count_u32`, `kept`). Any walk of a mesh's list in Bend needs the
   same care.
+- The same holds for a text (found on 2026-12-07, outside the renderer): Base's `String.split` and
+  `String.lines` keep a call open for every character, so the script editor stopped with the same
+  error on a script of 1,000 lines (20,500 characters; 8,200 passed). `engine/core/text.bend`'s
+  `lines` reads a text as a loop, and the script editor, the Project window's list of files and
+  the dev server's answers use it (a script of 2,000 lines now draws).
 
 ## Not built, and why
 

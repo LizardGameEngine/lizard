@@ -23,6 +23,7 @@ import Base
 import ../../node_modules/bend-ui/TREE.bend as Tree
 import ../../engine/anim/library.bend as L
 import ../../library/catalog.bend as Cat
+import ../../engine/core/text.bend as Text
 
 # ---------- The roots ----------
 
@@ -88,7 +89,7 @@ def own(+files: List<&2, String>) -> List<&2, String>:
 
 # The files of the project as the dev server sends them: one path per line.
 def listed(+text: String) -> List<&2, String>:
-  List.filter(~String, ~Tree.filled, String.lines(text))
+  List.filter(~String, ~Tree.filled, Text.lines(text))
 
 # ---------- The library's clips ----------
 
