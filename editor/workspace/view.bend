@@ -15,8 +15,9 @@
 # windows in their places, holds the page's styles, and says what each event does (step). It is
 # one page written in Bend (Bend-UI's Web.bend and UI.bend), drawn on the page's body, around the
 # editor's window that is already there; nothing of it is in index.html, in editor.css or in
-# JavaScript. editor/app.js only mounts it, hands the scene back and forth, does what the page
-# asks (a folder made, a file read, the scene saved) and tells it how that went.
+# JavaScript. editor/app.js only mounts it and hands the scene back and forth; what the page asks
+# of the dev server (a folder made, a file read, the scene saved) is sent by Bend-UI's driver,
+# as server.bend says, and the answer comes back as an event.
 #
 # The sizes are Bend-UI's: the Hierarchy and the Inspector are as wide as Bend-UI's side bar
 # (TOKENS.bend's side_width), and the dock is as tall as they are wide.
@@ -66,6 +67,7 @@ import ../code/completion.bend as Cp
 import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
+import ./server.bend as Server
 
 # ---------- What editor/app.js asks ----------
 # A Bend module gives only its own defs, so what app.js asks of the state is named again here.
@@ -89,37 +91,16 @@ def save_text(+st: W.St, +base: S.Scene, +now: S.Scene) -> String:
 def save_path(+st: W.St) -> String:
   Mk.save_path(st)
 
-# Create: the files a scene, a script or a shader is made of, each a path inside the project's
-# folder and its text; and where the Project window shows the new file when the page opens again.
-def create_files(+st: W.St) -> List<&2, Tp.Written>:
-  Pj.create_files(st)
-
-def file_path(+f: Tp.Written) -> String:
-  Tp.path(f)
-
-def file_text(+f: Tp.Written) -> String:
-  Tp.text(f)
-
-def created_at(+st: W.St) -> String:
-  Pj.created_at(st)
-
-def created_file(+st: W.St) -> String:
-  Pj.created_file(st)
+# Save's text, made by editor/app.js with save_text (the scene before Play is Play's to give): the
+# page sends it to the dev server (server.bend).
+def save_event(+text: String) -> W.Ev:
+  W.n_save{text}
 
 # A right click in the Project window (the view's context_menu event, filled by on_input; a test
 # makes one with this), and what editor/app.js hands over: the folder and the asset to show when
 # the page opens on a file just made.
 def menu_event(+x: F32, +y: F32, +h: F32, +path: String) -> W.Ev:
   W.f_menu{x, y, h, path}
-
-def project_at(+st: W.St) -> String:
-  W.at(W.files(st))
-
-def unsaved(+st: W.St) -> Bool:
-  (W.dirty(st) || Cd.dirty(W.code(st)))
-
-def console_event() -> W.Ev:
-  W.a_tab{1}
 
 def go_event(+path: String) -> W.Ev:
   W.f_go{path}
@@ -180,26 +161,6 @@ def rules(+st: W.St) -> List<&2, R.Rule>:
 def own_rules(+st: W.St) -> Bool:
   W.own_rules(st)
 
-# What the page asks of editor/app.js: a new ask has a new number.
-def ask_n(+st: W.St) -> U32:
-  W.ask_n(W.ask(st))
-
-def ask_what(+st: W.St) -> String:
-  W.ask_what(W.ask(st))
-
-def ask_path(+st: W.St) -> String:
-  W.ask_path(W.ask(st))
-
-# What editor/app.js tells the page.
-def listed_event(+text: String) -> W.Ev:
-  W.f_listed{text}
-
-def text_event(+path: String, +text: String) -> W.Ev:
-  W.f_text{path, text}
-
-def log_event(+tone: String, +text: String) -> W.Ev:
-  W.c_log{tone, text}
-
 def shader_of(+st: W.St) -> String:
   Sh.shader_of(st)
 
@@ -210,28 +171,12 @@ def failed(+before: W.St, +id: String, +message: String) -> W.St:
 def follow(+st: W.St, +s: S.Scene, +i: U32) -> W.St:
   Sh.remembered(W.follow_to(st, s, i))
 
-# The script editor (editor/code/): whether a script is open, which one, and its text (editor/app.js
-# sends the text to be checked or written, and keeps the script in the page's address).
-def code_open(+st: W.St) -> Bool:
-  Cd.is_open(W.code(st))
-
-def code_path(+st: W.St) -> String:
-  Cd.path(W.code(st))
-
-def code_text(+st: W.St) -> String:
-  Cd.text(W.code(st))
-
-# What editor/app.js tells the script editor: open a script; the checker's answer for text (found:
-# a problem of this kind (tools/script/check.ts names it), at line and col, len characters, in the
-# module `inside` or "" for the script itself).
+# What editor/app.js tells the script editor when the page opens on a script: open it.
 def code_event(+path: String) -> W.Ev:
   W.k_open{path}
 
 def code_completion(+before: String) -> W.Ev:
   W.k_complete{Cp.token(before)}
-
-def checked_event(+text: String, +found: Bool, +kind: String, +line: U32, +col: U32, +len: U32, +said: String, +inside: String, +st: W.St) -> W.Ev:
-  W.k_checked{text, found, Pb.Problem{Cd.name(W.code(st)), Pb.kind_of(kind), line, col, len, said, inside}}
 
 
 # ---------- The toolbar ----------
@@ -584,7 +529,25 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Xs.referred(st, k, f, n)
     case W.a_left{}:
       st
+    case W.n_save{_}:
+      st
+    case W.n_load{_}:
+      st
+    case W.n_saved{path}:
+      Server.saved(st, path)
+    case W.n_made{path, list}:
+      Server.made(st, path, list)
+    case W.n_failed{what, why}:
+      Server.failed(st, what, why)
+    case W.n_removed{path}:
+      Server.removed(st, path)
+    case W.n_kept{why}:
+      Server.kept(st, why)
 
 # The state after an event, with every graph material remembered.
+def View.sent(+ev: W.Ev, +next: W.St, +before: W.St) -> Web.Update<W.St, W.Ev>:
+  Web.update{next, Server.after(ev, next, before)}
+
+# What is asked of the dev server and of the browser's address goes with it (server.bend).
 def on_event(+ev: W.Ev, +st: W.St) -> Web.Update<W.St, W.Ev>:
-  Web.update{Sh.remembered(step(ev, st)), Web.none{}}
+  View.sent(ev, Sh.remembered(step(ev, st)), st)

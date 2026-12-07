@@ -23,11 +23,12 @@
 # script before it can be used).
 #
 # Limits now:
-# - Delete permanently removes one project file after confirmation.
+# - Delete permanently removes one project file after confirmation. While the dev server has not
+#   answered, no other file can be deleted and the right click's menu does not open.
 # - Folders and library assets cannot be deleted here. No renaming or moving.
 # - Creating and showing a file's text need `bun run dev`.
 # - The right click's menu and the drag are Web.bend events Bend-UI has merged (its pull request
-#   3) and not released: package.json pins the merge's commit, not a version.
+#   3) and not released: package.json pins a commit, not a version.
 # - A clip's tile shows the source rig's stick figure, not the character in that pose.
 # - The icons are editor/icons/'s: a file's kind and its extension decide them.
 
@@ -127,7 +128,7 @@ def is_project_file(+st: W.St, +path: String) -> Bool:
 
 def can_delete(+st: W.St, +path: String) -> Bool:
   (is_project_file(st, path) && U32.is_eq(W.play_mode(st), 0) &&
-    Bool.not(W.dirty(st)) && Bool.not(Cd.dirty(W.code(st))))
+    Bool.not(W.dirty(st)) && Bool.not(Cd.dirty(W.code(st))) && Bool.not(W.removing(W.cut(st))))
 
 def delete_button(+st: W.St, +path: String) -> Web.HTML<W.Ev>:
   Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_danger{}, Ui.btn_sm{}], "",
@@ -162,6 +163,8 @@ def context_menu(menu: W.ProjectMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
     case W.ProjectMenu.Closed{}:
       Nil{}
     case W.ProjectMenu.ConfirmDelete{_}:
+      Nil{}
+    case W.ProjectMenu.Removing{}:
       Nil{}
     case W.ProjectMenu.At{x, y, h, +path}:
       +file = is_project_file(st, path)
@@ -296,7 +299,7 @@ def went(+st: W.St, +path: String) -> W.St:
   on_files(st, W.with_files_query(W.with_at(W.with_open(f, F.opened_to(W.open_folders(f), path)), path), ""))
 
 # An asset picked: the Inspector shows it. A clip is tried on the character; a project file is
-# read (editor/app.js asks the dev server, and hands its text back with f_text).
+# read (the dev server is asked, and its text comes back with f_text: workspace/server.bend).
 def clip_tried(+now: W.St, +c: F.Clip) -> W.St:
   An.tried(W.has_character(now), W.with_lib(now, W.with_pick(W.lib(now), F.clip_folder(c), F.clip_k(c))))
 
@@ -315,8 +318,8 @@ def delete_requested(+st: W.St, +path: String) -> W.St:
 def delete_confirmed(menu: W.ProjectMenu, +st: W.St) -> W.St:
   match menu:
     case W.ProjectMenu.ConfirmDelete{+path}:
-      +closed = W.with_cut(st, W.with_menu(W.cut(st), W.ProjectMenu.Closed{}))
-      P.pick_st(can_delete(st, path), W.asked(closed, "delete", F.on_disk(path)), st)
+      +waiting = W.with_cut(st, W.with_menu(W.cut(st), W.ProjectMenu.Removing{}))
+      P.pick_st(can_delete(st, path), W.asked(waiting, "delete", F.on_disk(path)), st)
     case _:
       st
 
@@ -325,7 +328,7 @@ def started(+st: W.St, +what: String) -> W.St:
   W.with_cut(W.with_files(st, W.with_naming(W.files(st), True{})), W.with_making(W.cut(st), what))
 
 # Create pressed: a folder is asked of the dev server; a scene, a script or a shader too, with the
-# files editor/project/templates.bend writes (editor/app.js asks create_files for them). The field
+# files editor/project/templates.bend writes (workspace/server.bend sends create_files). The field
 # closes.
 def made_with(+st: W.St, +f: W.Files, +w: String) -> W.St:
   P.pick_st(String.eq(w, "folder"),

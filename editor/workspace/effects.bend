@@ -1,7 +1,8 @@
 # What the editor does after an event of the workspace changed its state: the things a page
-# cannot do by itself (draw the scene, write a file, change the address, hand the scene to Play
-# and to the renderer). This file decides which, and in which order; editor/app.js carries each
-# one out and decides nothing.
+# cannot do by itself (draw the scene, hand the scene to Play and to the renderer). This file
+# decides which, and in which order; editor/app.js carries each one out and decides nothing.
+# What is asked of the dev server and of the browser's address is not here: Bend-UI's driver
+# sends it (server.bend).
 #
 #   after(state, before, same_scene, same_rules)   the effects of one event
 #   tried(i, problem)                              after the renderer tried a thing's new shader
@@ -21,9 +22,7 @@ import ./view.bend as Work
 
 type Effect is Data:
   Redraw{}                          # draw the scene again
-  Save{}                            # write the scene's saved file (Work.save_text)
-  Ask{what: String, path: String}   # what the page asked of the dev server, or of the browser
-  Address{code: String}             # the script open goes in the page's address ("" for none)
+  Save{}                            # make the scene's saved file's text (Work.save_text) and hand it to the page (Work.save_event)
   Rules{}                           # Play gets the state's rules
   Mode{step: Bool}                  # Play goes to the toolbar's mode; `step`: and runs one tick
   Rebuild{}                         # a thing was made or deleted: the renderer takes the whole scene
@@ -58,16 +57,6 @@ def Effects.handles_changed(+st: W.St, +before: W.St) -> Bool:
     || Bool.not(String.eq(G.key(Work.transform_tool(st)), G.key(Work.transform_tool(before))))
     || Bool.not(Effects.same_bool(Effects.is_some(Work.gizmo_target(st)), Effects.is_some(Work.gizmo_target(before)))))
 
-def Effects.code_changed(+st: W.St, +before: W.St) -> Bool:
-  (Bool.not(Effects.same_bool(Work.code_open(st), Work.code_open(before))) || Bool.not(String.eq(Work.code_path(st), Work.code_path(before))))
-
-def Effects.address(open: Bool, +path: String) -> Effect:
-  match open:
-    case True{}:
-      Address{path}
-    case False{}:
-      Address{""}
-
 # The scene itself: nothing when it is the same value; the thing's new shader is tried when the
 # selected thing got another one; any other change is the selected thing's.
 def Effects.scene(same: Bool, shader: Bool, +i: U32) -> List<&2, Effect>:
@@ -101,8 +90,6 @@ def Effects.play(mode: Bool, step: Bool, +st: W.St, +before: W.St, same: Bool) -
 def Effects.rest(+st: W.St, +before: W.St, same: Bool, same_rules: Bool) -> List<&2, Effect>:
   +step = Bool.not(U32.is_eq(Work.steps(st), Work.steps(before)))
   List.concat(&2, Effect, [
-    Effects.when(Bool.not(U32.is_eq(Work.ask_n(st), Work.ask_n(before))), Ask{Work.ask_what(st), Work.ask_path(st)}),
-    Effects.when(Effects.code_changed(st, before), Effects.address(Work.code_open(st), Work.code_path(st))),
     Effects.when(Bool.not(same_rules), Rules{}),
     Effects.play((step || Bool.not(U32.is_eq(Work.play_mode(st), Work.play_mode(before)))), step, st, before, same)])
 

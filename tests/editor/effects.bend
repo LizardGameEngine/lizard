@@ -46,10 +46,6 @@ def name(e: E.Effect) -> String:
       "Redraw"
     case E.Save{}:
       "Save"
-    case E.Ask{_, _}:
-      "Ask"
-    case E.Address{_}:
-      "Address"
     case E.Rules{}:
       "Rules"
     case E.Mode{step}:

@@ -11,7 +11,7 @@
     "export": "bun export/cli.ts"
   },
   "dependencies": {
-    "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/107d01926df5b516202448456f83a3fadfb88867"
+    "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/28ad1471e01ee3c42fd9673488efbdc6cdd6ca59"
   },
   "devDependencies": {
     "playwright-core": "1.61.1"

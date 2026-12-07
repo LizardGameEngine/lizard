@@ -2,9 +2,10 @@
 // listener keeps serving the last complete bundle while Bend checks the project and Bun builds
 // its replacement.
 //
-// It also writes what the editor saves: the editor POSTs a project's saved places to
-// http://localhost:3101/save, and this file writes them where Bend says
-// (engine/scene/save.bend's file), for a project PROJECT.bend knows. A browser page cannot write
+// It also writes what the editor saves: the editor POSTs a project's saved places to /save on
+// the port editor/workspace/wire.bend names (that file says what every request and answer looks
+// like), and this file writes them where Bend says (engine/scene/save.bend's file), for a
+// project PROJECT.bend knows. A browser page cannot write
 // a file in every browser (MDN: showSaveFilePicker is Chromium only), so the dev server does.
 //
 // For the Project window (editor/project/), it also makes a folder inside a project
@@ -14,8 +15,8 @@
 // project's registry. All of them refuse a path that leaves the project's folder.
 //
 // For the script editor (editor/code/): it checks a script's text as it is being typed, with
-// Bend's checker (POST /check, tools/script/check.ts; it answers the first problem as JSON, or
-// null), and writes a script's text (POST /write: only a script that is there already). Writing
+// Bend's checker (POST /check, tools/script/check.ts; it answers the first problem as wire.bend
+// writes it, or nothing), and writes a script's text (POST /write: only a script that is there already). Writing
 // it changes the project's code, so the editor rebuilds and the registry checks it again: one
 // that does not compile is left out and listed in its problems() (engine/script/problem.bend).
 //
@@ -183,7 +184,9 @@ await refreshEditor("startup").catch(() => {});
 await rules();   // loads Bend's plugin, so the .bend files below can be imported
 const Project = (await import(join(ROOT, "PROJECT.bend"))).default;
 const Save = (await import(join(ROOT, "engine/scene/save.bend"))).default;
-const SAVE_PORT = 3101;
+// The port, and how a check's answer is written, are the editor's to say (wire.bend).
+const Wire = (await import(join(ROOT, "editor/workspace/wire.bend"))).default;
+const SAVE_PORT = Wire.port();
 const cors = { "Access-Control-Allow-Origin": `http://localhost:${PORT}`, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type" };
 // A path inside a project's folder, or null when it would leave it.
 function inside(folder: string, path: unknown) {
@@ -272,7 +275,10 @@ Bun.serve({
     const script = typeof body.path === "string" ? /^(scripts|systems)\/([A-Za-z][A-Za-z0-9_]*)\.bend$/.exec(body.path) : null;
     if (route === "/check" || route === "/write") {
       if (!script || typeof body.text !== "string") return new Response("not a script of the project", { status: 400, headers: cors });
-      if (route === "/check") return Response.json(await checkScript(folder, script[2]!, body.text, script[1] as "scripts" | "systems"), { headers: cors });
+      if (route === "/check") {
+        const p = await checkScript(folder, script[2]!, body.text, script[1] as "scripts" | "systems");
+        return new Response(p ? Wire.problem(p.kind, p.line, p.col, p.len, p.text, p.where) : "", { headers: cors });
+      }
       // The registry checks the saved script before the refreshed editor is published.
       const full = join(ROOT, "projects", folder, body.path);
       if (!existsSync(full)) return new Response("no such script", { status: 404, headers: cors });
@@ -289,7 +295,8 @@ Bun.serve({
     const path = Save.file(folder, scene);
     const full = join(ROOT, path);
     const changed = !existsSync(full) || readFileSync(full, "utf8") !== text;
-    if (changed) editorWrite(full, text);
+    // A scene saved for the first time has no folder for its saved file yet.
+    if (changed) { mkdirSync(dirname(full), { recursive: true }); editorWrite(full, text); }
     console.log(`saved ${path}`);
     if (changed) await refreshEditor(path);
     return new Response(path, { headers: cors });

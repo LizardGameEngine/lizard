@@ -47,6 +47,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/scene/camera.bend` | The camera: orbit, pan, zoom, view and projection, the ray through a pixel; `close_up()` frames a person; `follow()` in Play |
 | `engine/scene/place.bend` | Places in an open World: a 1 km cell and a position inside it, so nothing loses precision kilometers from the origin; `delta(a, b)` gives meters around a chosen origin |
 | `engine/core/vec.bend`, `engine/core/quat.bend`, `engine/core/transform.bend` | Vectors, 4x4 matrices, quaternions, position/rotation/scale |
+| `engine/core/text.bend` | A long text's lines, read as a loop (Base's own walk fills the stack past some 15,000 characters) |
 | `engine/scene/scene.bend` | The scene as data: things with a place and a look (Shown, Rigged, Hidden) |
 | `engine/render/mesh.bend`, `engine/render/material.bend`, `engine/render/shader/` | Meshes, material graphs, GLSL written by Bend (incl. the skinned shaders) |
 | `projects/*/shaders/`, `tools/shaders/`, `editor/shaders/` | Project shader assets, the tool that reads them, and the catalog it writes (as JSON for the GPU and as Bend for the editor; both generated, not tracked) |
@@ -76,7 +77,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `editor/code/` | The script editor: a script open over the viewport, in Bend's colors, checked by Bend as it is typed (`tools/script/check.ts`), the place of an error underlined, and Save |
 | `editor/scene/`, `editor/animation/`, `editor/shaders/` | What the Inspector and the dock draw for a thing's Transform and Animation, a character's clips and transport, a material and its shader |
 | `editor/icons/` | The asset icons: each kind's glyph and Bend-UI color token, drawn at 16 px and as the Project window's tiles |
-| `editor/workspace/` | The layout (toolbar, Hierarchy, viewport, Inspector, dock), the state every window shares (`state.bend`) and their shared pieces (`pieces.bend`) |
+| `editor/workspace/` | The layout (toolbar, Hierarchy, viewport, Inspector, dock), the state every window shares (`state.bend`), their shared pieces (`pieces.bend`), and what the editor asks of the dev server and of the page's address (`server.bend`, with `wire.bend`, `json.bend` and `address.bend`) |
 | `docs/references/` | The sources each system was built from (Unity, Unreal, Godot, Blender, Bevy, MDN), with links and the numbers taken |
 | `engine/render/render.bend`, `gpu/`, `frame/` | The renderer: a scene as commands for the GPU (`gpu/gpu.bend`), where each frame's numbers go (`frame/block.bend`), and what the driver calls |
 | `platform/web/gpu-driver.js`, `gpu-webgl2.js` | The graphics driver (WebGL2): it carries out the renderer's commands and decides nothing. Runtime: a game without the editor uses it too |

@@ -26,6 +26,7 @@ import ../../engine/script/problem.bend as Pb
 import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../../editor/code/code.bend as Cd
+import ../../editor/project/view.bend as Pj
 
 type Check is Data:
   Check{name: String, ok: Bool}
@@ -85,7 +86,7 @@ def code_opened() -> W.St:
   after(W.k_open{"scripts/Mover.bend"}, opened())
 
 def code_read() -> W.St:
-  after(Work.text_event("scripts/Mover.bend", "def x"), code_opened())
+  after(W.f_text{"scripts/Mover.bend", "def x"}, code_opened())
 
 def code_key(+text: String) -> W.Ev:
   Work.on_input(W.k_typed{""}, Web.typed{text})
@@ -196,8 +197,8 @@ def checks() -> List<&2, Check>:
    Check{"a folder opened is the folder shown", String.eq(W.at(W.files(after(W.f_go{"Assets/shaders"}, opened()))), "Assets/shaders")},
    Check{"Create asks for the folder named", String.eq(W.ask_path(W.ask(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Water"}), after(W.f_new{"folder"}, opened()))))), "Water")},
    Check{"Create with a taken name asks nothing", U32.is_eq(W.ask_n(W.ask(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"shaders"}), after(W.f_new{"folder"}, opened()))))), 0)},
-   Check{"a line for the Console is kept", U32.is_eq(lines(after(Work.log_event("info", "Saved."), opened())), 1)},
-   Check{"Clear empties the Console", U32.is_eq(lines(after(W.c_clear{}, after(Work.log_event("info", "Saved."), opened()))), 0)},
+   Check{"a line for the Console is kept", U32.is_eq(lines(after(W.c_log{"info", "Saved."}, opened())), 1)},
+   Check{"Clear empties the Console", U32.is_eq(lines(after(W.c_clear{}, after(W.c_log{"info", "Saved."}, opened()))), 0)},
    Check{"the dock's tab is the one chosen", U32.is_eq(W.dock(after(W.a_tab{1}, opened())), 1)},
    Check{"Create > Plane adds a thing", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, opened()))), 3n)},
    Check{"a thing made is selected", U32.is_eq(W.selected(after(W.h_make{1}, opened())), 2)},
@@ -221,7 +222,7 @@ def checks() -> List<&2, Check>:
    Check{"Delete on the Hierarchy deletes", Nat.is_eq(S.count(W.scene(after(key("delete"), opened()))), 1n)},
    Check{"the scene saves beside itself", String.eq(Work.save_path(opened()), "projects/test/scenes/saved/Test.bend")},
    Check{"Create > Script asks for the script's files", String.eq(W.ask_what(W.ask(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Spin"}), after(W.f_new{"script"}, opened()))))), "create")},
-   Check{"a new script is a file in scripts/", String.eq(Work.created_file(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Spin"}), after(W.f_new{"script"}, opened())))), "Assets/scripts/Spin.bend")},
+   Check{"a new script is a file in scripts/", String.eq(Pj.created_file(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Spin"}), after(W.f_new{"script"}, opened())))), "Assets/scripts/Spin.bend")},
    Check{"a script waits for Save while something is not saved", U32.is_eq(W.ask_n(W.ask(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Spin"}), after(W.f_new{"script"}, after(W.h_make{0}, opened())))))), 0)},
    Check{"a folder does not wait for Save", U32.is_eq(W.ask_n(W.ask(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Art"}), after(W.f_new{"folder"}, after(W.h_make{0}, opened())))))), 1)},
    Check{"a scene opens when nothing waits for Save", String.eq(W.ask_what(W.ask(after(W.f_open{"Beach", False{}}, opened()))), "open")},
@@ -255,11 +256,11 @@ def checks() -> List<&2, Check>:
      Bool.not((W.dirty(after(Work.script_drop(1, "Missing"), with_offer())) ||
        W.dirty(after(Work.script_drop(2, "Mover"), with_offer())) ||
        W.dirty(after(Work.script_drop(1, "Mover"), after(W.p_play{}, with_offer())))))},
-   Check{"its text arriving fills the editor and asks for a check", (String.eq(Work.code_text(code_read()), "def x") && String.eq(W.ask_what(W.ask(code_read())), "check"))},
+   Check{"its text arriving fills the editor and asks for a check", (String.eq(Cd.text(W.code(code_read())), "def x") && String.eq(W.ask_what(W.ask(code_read())), "check"))},
    Check{"a keystroke while a check is on its way asks nothing new", U32.is_eq(W.ask_n(W.ask(code_typed())), W.ask_n(W.ask(code_read())))},
    Check{"an answer for an older text asks for the new one", U32.is_eq(W.ask_n(W.ask(after(W.k_checked{"def x", False{}, Cd.no_problem()}, code_typed()))), (W.ask_n(W.ask(code_typed())) + 1 : U32))},
    Check{"an answer for the text shown is the problem shown", Cd.failing(W.code(after(W.k_checked{"def x", True{}, bad()}, code_read())))},
    Check{"Save asks to write the script", String.eq(W.ask_what(W.ask(after(W.k_save{}, code_typed()))), "write")},
-   Check{"Save waits while the scene has changes not saved", Bool.not(String.eq(W.ask_what(W.ask(after(W.k_save{}, after(code_key("def y"), after(Work.text_event("scripts/Mover.bend", "def x"), after(W.k_open{"scripts/Mover.bend"}, after(W.h_make{0}, opened()))))))), "write"))},
+   Check{"Save waits while the scene has changes not saved", Bool.not(String.eq(W.ask_what(W.ask(after(W.k_save{}, after(code_key("def y"), after(W.f_text{"scripts/Mover.bend", "def x"}, after(W.k_open{"scripts/Mover.bend"}, after(W.h_make{0}, opened()))))))), "write"))},
    Check{"Close with changes not saved asks first", (Cd.is_open(W.code(after(W.k_close{False{}}, code_typed()))) && Cd.closing(W.code(after(W.k_close{False{}}, code_typed()))))},
    Check{"Discard and close closes", Bool.not(Cd.is_open(W.code(after(W.k_close{True{}}, code_typed()))))}]

@@ -7,8 +7,8 @@
 #             problem underlined and its line marked, character for character (editor/code/text.bend)
 #   foot      the problem in words: where (line and column) and what Bend said, or "No problems"
 #
-# The text is checked as it is typed (editor/code/code.bend says how): editor/app.js sends it to
-# the dev server, which checks it with Bend's own checker (tools/script/check.ts), as the script
+# The text is checked as it is typed (editor/code/code.bend says how): it is sent to the dev
+# server (editor/workspace/server.bend), which checks it with Bend's own checker (tools/script/check.ts), as the script
 # will be used in Play. A script is opened from the Inspector (Edit script) or by a double click
 # in the Project window. Save writes it (the dev server's /write); the engine restarts and checks
 # it again, and a script that does not compile stops Play and the build until it does

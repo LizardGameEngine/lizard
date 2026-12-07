@@ -15,27 +15,22 @@
 // playing, the copy that runs. What is drawn is the session's shown(); the toolbar's Play, Pause
 // and Step (editor/workspace/) change its mode; keys reach it only in Play.
 //
-// The workspace asks for what a page cannot do by itself, and this file does it with the dev
-// server (tools/dev.ts): Save writes the scene's places and rules, a script is checked as it is typed
-// and written when saved (editor/code/), a new folder is made in the
-// project, a project file is read for the Inspector. How it went is a line in the Console.
+// What the workspace asks of the dev server (tools/dev.ts) and of the page's address is not
+// here: Bend says it (editor/workspace/server.bend) and Bend-UI's driver sends it and brings the
+// answer back (Web.bend's post, address and load).
 //
 // What is JavaScript here, and why:
 // - Mounting the three pages and handing values between them and the renderer: Bend has no
 //   browser backend of its own, so a page's state is kept by Bend-UI's driver, and this file is
 //   where the three drivers and the graphics driver meet.
-// - Asking the dev server and changing the page's address (post, create, removeFile, check,
-//   write, link): Web.bend has no command for the network or for the address
-//   (docs/bend-ui-requests.txt). Bend says what to ask (effects.bend's Ask); the answers' texts
-//   and what follows them are still written here.
+// - Holding Play's session, and so handing Save the scene as it was before Play: the frames come
+//   from platform/web/loop.js, and each one is a Bend function of the session.
 // - The scene's own input (platform/web/input.js, and a drop on the canvas): the canvas is not a
 //   node of a Bend page.
 //
 // Limits now:
 // - The Inspector shows the running copy while playing: an edit there changes the copy, and Stop
 //   forgets it (as Unity does). A rule's change is kept.
-// - removeFile decides in JavaScript what follows a delete (a line in the Console when there is
-//   unsaved work, the page loaded again otherwise); it moves to Bend with the network command.
 
 import { theme } from "bend-ui";
 import { mount, DRAG } from "bend-ui/web";
@@ -117,11 +112,6 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // everything it shows and does. Here it is only mounted, and the scene goes back and forth.
   // What follows a change of its state (a shader to try, Play's mode, Save) is Bend's to say too:
   // editor/workspace/effects.bend.
-  const SERVER = "http://localhost:3101";
-  const post = (route, body) => fetch(SERVER + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder, ...body }) })
-    .then(async (r) => { const text = await r.text(); if (!r.ok) throw new Error(text); return text; });
-  const say = (tone, text) => work.dispatch(Work.log_event(tone, text));
-  const offline = (what) => (e) => say("error", `${what} needs \`bun run dev\` (${e.message}).`);
 
   const work = mount(document.body, {
     init: () => Work.start(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers),
@@ -140,14 +130,9 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
   const carry = {
     Redraw: () => redraw(),
-    // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text); the dev
-    // server writes it where Bend says (tools/dev.ts).
-    Save: (_, st) => post("/save", { scene: sceneName, text: Work.save_text(st, base, Play.edited(session)) }).then((path) => say("info", `Saved ${path}.`), offline("Saving")),
-    // What the page asked: a folder made, a file read, created or deleted, a scene opened, a
-    // script checked or written.
-    Ask: ({ what, path }, st) => asked[what]?.(path, st),
-    // The script open stays in the page's address, so a reload (after Save) opens it again.
-    Address: ({ code }) => history.replaceState(null, "", link({ code })),
+    // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text) from the
+    // scene as it was before Play, and the page sends it to the dev server (server.bend).
+    Save: (_, st) => work.dispatch(Work.save_event(Work.save_text(st, base, Play.edited(session)))),
     Rules: (_, st) => { session = Play.with_rules(session, Work.rules(st)); },
     // A project whose script does not compile stays in Edit (PROJECT.bend's to_mode).
     Mode: ({ step }, st) => {
@@ -165,66 +150,6 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     Refused: ({ i, problem }, st, before) => { renderer.edited(scene, i); work.set(Work.failed(before, Work.shader_of(st), problem)); },
     Edited: ({ i }, st) => take(Work.scene(st), i),
   };
-  const asked = {
-    folder: (path) => post("/folder", { path }).then((list) => { work.dispatch(Work.listed_event(list)); say("info", `Made the folder ${path}.`); }, offline("Making a folder")),
-    read: (path) => post("/read", { path }).then((text) => work.dispatch(Work.text_event(path, text)), () => {}),
-    create: (_, st) => create(st),
-    delete: (path) => removeFile(path),
-    open: (path) => location.assign(link({ scene: path })),
-    check: (path, st) => check(path, Work.code_text(st)),
-    write: (path, st) => write(path, Work.code_text(st)),
-  };
-
-  // This page's address with some of its parameters changed (an empty value drops one).
-  function link(change) {
-    const params = new URLSearchParams(location.search);
-    for (const [k, v] of Object.entries(change)) v ? params.set(k, v) : params.delete(k);
-    return `${location.pathname}?${params}`;
-  }
-
-  // These mutations answer after the new bundle is available at the same address.
-  // Create opens the new file in its folder.
-  function create(st) {
-    const files = [];
-    for (let l = Work.create_files(st); l.$ === "Con"; l = l.tail) files.push({ path: Work.file_path(l.head), text: Work.file_text(l.head) });
-    const shown = link({ at: Work.created_at(st), pick: Work.created_file(st) });
-    post("/create", { files }).then(() => { location.replace(shown); }, offline("Creating"));
-  }
-
-  let removingFile = false;
-  async function removeFile(path) {
-    if (removingFile) return;
-    removingFile = true;
-    try {
-      await post("/delete", { path });
-      const latest = work.state;
-      if (Work.unsaved(latest)) {
-        say("info", `Deleted ${path}. Reload the Project window after finishing your unsaved changes.`);
-        return;
-      }
-      const code = Work.code_path(latest);
-      location.replace(link({ at: Work.project_at(latest), pick: "", code: code === path ? "" : code }));
-    } catch (error) {
-      say("error", error.message);
-      work.dispatch(Work.console_event());
-    } finally {
-      removingFile = false;
-    }
-  }
-
-  // The script editor (editor/code/): the text goes to Bend's checker (the dev server's /check,
-  // tools/script/check.ts), and its answer back to Bend, with the text it was for. Without the
-  // dev server, the answer says so.
-  function check(path, text) {
-    const answer = (p) => work.dispatch(Work.checked_event(text, !!p, p?.kind ?? "type", p?.line ?? 0, p?.col ?? 0, p?.len ?? 0, p?.text ?? "", p?.where ?? "", work.state));
-    post("/check", { path, text }).then((t) => answer(JSON.parse(t)), (e) => answer({ text: `Checking needs \`bun run dev\` (${e.message}).` }));
-  }
-
-  // Save opens the script again after the compiler has checked it.
-  function write(path, text) {
-    post("/write", { path, text }).then(() => { location.replace(link({ code: path })); }, offline("Saving the script"));
-  }
-
   // A script dragged from the Project window and let go on the scene: the canvas is not a node of
   // a Bend page, so its drop is read here, as its pointer is (platform/web/input.js), and Bend says
   // what was under it. A drop on a thing's row or on the Inspector is the workspace's own event.

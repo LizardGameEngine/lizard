@@ -98,11 +98,9 @@ the engine uses the closest Bend-UI piece, and each place says so in its
   sets them, would let a Bend page indent, and a code field in Bend-UI would let every page share it.
 
 - A command for the network and for the page's address (requested by the engine, 2026-12-07).
-  The editor asks the dev server to save a scene, make a folder, read, create, delete, check and
-  write a file, and then changes the page's address or loads it again (editor/app.js: post,
-  create, removeFile, check, write, link). Bend says what is asked (editor/workspace/effects.bend's
-  Ask) and JavaScript asks it, because Web.bend's Cmd has a delay and the browser's storage only.
-  With a request command (method, address, text; an event for the answer and one for the
-  failure) and commands for the address (go, replace, and replace the address without loading),
-  those functions become Bend's. The engine would also need to write and read JSON in Bend, or
-  the dev server to answer in a form Bend already reads.
+  ANSWERED on 2026-12-07 by Bend-UI's pull request 4 (Web.bend's post, address and load), merged
+  the same day: the engine is pinned to the merge's commit. What the workspace asks of
+  the dev server and of the address is editor/workspace/server.bend; the request's bodies are
+  JSON written in Bend (json.bend), and the answers are plain text (wire.bend), so nothing reads
+  JSON in Bend. Still open: only POST, a text body and a text answer (no other method, no
+  headers, no status code, no cancelling).

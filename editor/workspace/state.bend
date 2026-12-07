@@ -58,7 +58,8 @@ type Line is Data:
 type Files is Data:
   Files{folder: String, paths: List<&2, String>, open: List<&2, String>, at: String, picked: String, query: String, naming: Bool, name: String, text: String}
 
-# What the page asks editor/app.js to do: the n-th ask, the operation, and its project path.
+# What the page asks of the dev server or of the browser (server.bend sends it): the n-th ask,
+# the operation, and its project path.
 type Ask is Data:
   Ask{n: U32, what: String, path: String}
 
@@ -67,6 +68,7 @@ type ProjectMenu is Data:
   ProjectMenu.Closed{}
   ProjectMenu.At{x: F32, y: F32, height: F32, path: String}
   ProjectMenu.ConfirmDelete{path: String}
+  ProjectMenu.Removing{}   # the dev server was asked to remove a file and has not answered
 
 # The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
 # things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
@@ -130,9 +132,9 @@ type Ev is Data:
   f_naming{on: Bool}                 # New folder pressed, or the field closed
   f_name{text: String}               # a keystroke in the New folder field
   f_make{}                           # Create pressed
-  f_listed{text: String}             # the project's files again, one per line (editor/app.js)
-  f_text{path: String, text: String} # a file's text, as the dev server read it (editor/app.js)
-  c_log{tone: String, text: String}  # a line for the Console (editor/app.js)
+  f_listed{text: String}             # the project's files again, one per line
+  f_text{path: String, text: String} # a file's text, as the dev server read it (server.bend)
+  c_log{tone: String, text: String}  # a line for the Console
   c_clear{}                          # Clear pressed
   h_make{n: U32}                     # the Hierarchy's Create: index in the prefab catalog
   h_delete{}                         # the thing selected deleted
@@ -146,7 +148,7 @@ type Ev is Data:
   k_open{path: String}               # open a script in the script editor ("scripts/Mover.bend")
   k_typed{text: String}              # a keystroke in the script editor: its whole text now
   k_complete{before: String}         # text before the code editor's caret
-  k_checked{text: String, found: Bool, problem: Pb.Problem}   # Bend's checker answered for text (editor/app.js)
+  k_checked{text: String, found: Bool, problem: Pb.Problem}   # Bend's checker answered for text (server.bend)
   k_save{}                           # Save the script (its button)
   k_close{force: Bool}               # Close the script editor; force: drop what is not saved
   x_add{name: String}                # Add Component > Script: this script, on the thing selected
@@ -158,6 +160,13 @@ type Ev is Data:
   x_text{k: U32, field: String, text: String}  # a text typed in a field of script k
   x_vec{k: U32, field: String, axis: U32, text: String}   # an axis of a V3 field of script k
   x_ref{k: U32, field: String, n: U32}         # a reference of script k set to the scene's thing n
+  n_save{text: String}               # Save's text is ready (editor/app.js hands it): send it to the dev server
+  n_saved{path: String}              # the dev server wrote the scene's saved file there
+  n_made{path: String, list: String} # the dev server made the folder; the project's files again
+  n_failed{what: String, text: String}   # the dev server did not do `what`, and why
+  n_removed{path: String}            # the dev server removed the file
+  n_kept{text: String}               # the dev server did not remove the file, and why
+  n_load{url: String}                # the page opens again at this address (after a create or a write)
 
 def no_ask() -> Ask:
   Ask{0, "", ""}
@@ -332,13 +341,37 @@ def rebuilt(+c: Cut, +m: List<&2, Pre.Made>, +r: List<&2, String>) -> Cut:
   Cut{n, _, _, b, menu, w} = c
   Cut{n, m, r, (b + 1 : U32), menu, w}
 
+# While a file is being removed the menu stays as it is: no other menu opens, and no second
+# file is asked to be removed, until the dev server answers (settled).
+def Cut.menu_after(now: ProjectMenu, +next: ProjectMenu) -> ProjectMenu:
+  match now:
+    case ProjectMenu.Removing{}:
+      ProjectMenu.Removing{}
+    case _:
+      next
+
+def Cut.is_removing(menu: ProjectMenu) -> Bool:
+  match menu:
+    case ProjectMenu.Removing{}:
+      True{}
+    case _:
+      False{}
+
+def removing(+c: Cut) -> Bool:
+  Cut.is_removing(project_menu(c))
+
 # The right click's menu: open or closed, where it was asked (x, y) and how tall the page is (h).
 def with_menu(+c: Cut, +menu: ProjectMenu) -> Cut:
-  Cut{n, m, r, b, _, w} = c
-  Cut{n, m, r, b, menu, w}
+  Cut{n, m, r, b, now, w} = c
+  Cut{n, m, r, b, Cut.menu_after(now, menu), w}
 
 def with_making(+c: Cut, +w: String) -> Cut:
-  Cut{n, m, r, b, _, _} = c
+  Cut{n, m, r, b, now, _} = c
+  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w}
+
+# The dev server answered about the file being removed.
+def settled(+c: Cut) -> Cut:
+  Cut{n, m, r, b, _, w} = c
   Cut{n, m, r, b, ProjectMenu.Closed{}, w}
 
 def with_dock.of(+d: Desk, +n: U32) -> Desk:
