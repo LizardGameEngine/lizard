@@ -149,6 +149,41 @@ def merged(+defaults: Value, +saved: Value) -> Value:
     case _:
       defaults
 
+# ---------- What a field may be ----------
+# tools/script/shape.js reads a script's `State{name: Type, ...}` as text (Bend has no
+# reflection) and writes the code between that State and a Value. Which types a field may have,
+# and which kind and constructor keeps each, are said here; the tool asks.
+
+def Val.pick_text(c: Bool, +a: String, +b: String) -> String:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+# The kind of a field whose type's name ends in `ty` (V.V3 ends in V3, Id.Id in Id), or "" when
+# a field cannot be of that type.
+def field_kind(+ty: String) -> String:
+  Val.pick_text(String.eq(ty, "F32"), "num",
+  Val.pick_text(String.eq(ty, "U32"), "int",
+  Val.pick_text(String.eq(ty, "Bool"), "flag",
+  Val.pick_text(String.eq(ty, "String"), "text",
+  Val.pick_text(String.eq(ty, "V3"), "vec",
+  Val.pick_text(String.eq(ty, "Id"), "ref", ""))))))
+
+# The Value constructor that keeps a field of that kind (Value.<this>{...}).
+def field_ctor(+kind: String) -> String:
+  Val.pick_text(String.eq(kind, "num"), "Num",
+  Val.pick_text(String.eq(kind, "int"), "Int",
+  Val.pick_text(String.eq(kind, "flag"), "Flag",
+  Val.pick_text(String.eq(kind, "text"), "Text",
+  Val.pick_text(String.eq(kind, "vec"), "Vec",
+  Val.pick_text(String.eq(kind, "ref"), "Ref", ""))))))
+
+# The types a field may have, as an error says them.
+def field_types() -> String:
+  "F32, U32, Bool, String, V.V3 or Id.Id"
+
 # ---------- What kind a value is (the Inspector draws one field for each) ----------
 
 def kind(+v: Value) -> String:

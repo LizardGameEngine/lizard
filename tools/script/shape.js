@@ -20,10 +20,12 @@
 // - The declarations are read as text: the State and each Message constructor on one line, fields
 //   as `name: Type`. A State written over several lines is not read.
 
-// A field's kind, from the last part of its type's name (V.V3 -> V3, Id.Id -> Id).
-const KINDS = { F32: "num", U32: "int", Bool: "flag", String: "text", V3: "vec", Id: "ref" };
-const CTOR = { num: "Num", int: "Int", flag: "Flag", text: "Text", vec: "Vec", ref: "Ref" };
-export const ALLOWED = "F32, U32, Bool, String, V.V3 or Id.Id";
+// Which types a field may have, and the kind and the Value constructor of each, are Bend's to say
+// (engine/script/value.bend's field_kind, field_ctor and field_types). This file loads Bend's
+// plugin for that, as every tool that imports a .bend file does (tools/layers.ts).
+import { join } from "node:path";
+Bun.plugin((await import(join(import.meta.dir, "..", "..", "..", "bend", "bend2", "main.ts"))).default);
+const Val = (await import(join(import.meta.dir, "..", "..", "engine", "script", "value.bend"))).default;
 
 // The parts of a list of fields, split at the commas outside any <...> (List<&2, F32> is one type).
 function parts(body) {
@@ -44,8 +46,9 @@ function fieldsIn(inner, where) {
   for (const part of parts(body)) {
     const m = /^\s*([a-z_][A-Za-z0-9_]*)\s*:\s*(.+?)\s*$/.exec(part);
     if (!m) return { error: `${where}: a field is written name: Type, and "${part.trim()}" is not` };
-    const kind = /^[A-Za-z0-9_.]+$/.test(m[2]) ? KINDS[m[2].split(".").pop()] : undefined;
-    if (!kind) return { error: `${where}: the field ${m[1]} is a ${m[2]}, and a field is ${ALLOWED}` };
+    // A field's kind, from the last part of its type's name (V.V3 -> V3, Id.Id -> Id).
+    const kind = /^[A-Za-z0-9_.]+$/.test(m[2]) ? Val.field_kind(m[2].split(".").pop()) : "";
+    if (!kind) return { error: `${where}: the field ${m[1]} is a ${m[2]}, and a field is ${Val.field_types()}` };
     fields.push({ name: m[1], kind });
   }
   return { fields };
@@ -85,7 +88,7 @@ export function messagesOf(text) {
 
 const str = (s) => JSON.stringify(s);
 const list = (xs) => `[${xs.join(", ")}]`;
-const valueOf = (f, x) => `Val.Value.${CTOR[f.kind]}{${x}}`;
+const valueOf = (f, x) => `Val.Value.${Val.field_ctor(f.kind)}{${x}}`;
 const readOf = (f, v) => `Val.${f.kind}(Val.at(${v}, ${str(f.name)}))`;
 
 // Script k (imported as `alias`): its State to a Value and back, its defaults, where it runs, and
