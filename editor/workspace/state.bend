@@ -16,6 +16,8 @@
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/id.bend as Id
+import ../../engine/scene/spatial.bend as Sp
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/render/shader/asset.bend as A
@@ -70,13 +72,40 @@ type ProjectMenu is Data:
   ProjectMenu.ConfirmDelete{path: String}
   ProjectMenu.Removing{}   # the dev server was asked to remove a file and has not answered
 
+type HierarchyMenu is Data:
+  HierarchyMenu.Closed{}
+  HierarchyMenu.At{x: F32, y: F32, height: F32, parent: Id.Id}
+
+type DropPosition is Data:
+  DropPosition.Before{}
+  DropPosition.Child{}
+  DropPosition.After{}
+
+type Rename is Data:
+  Rename.Closed{}
+  Rename.Draft{id: Id.Id, text: String, error: String}
+
+# Session-only view settings. Generation-bearing ids keep recycled objects independent.
+type Selection is Data:
+  Selection{others: List<&2, Id.Id>, anchor: Id.Id}
+
+type Hierarchy is Data:
+  Hierarchy{folded: List<&2, Id.Id>, hidden: List<&2, Id.Id>, locked: List<&2, Id.Id>, menu: HierarchyMenu, visibility: U32, rename: Rename, selection: Selection}
+
+# A session clipboard holds scene data as it was copied, including the recipe used by Save.
+type ClipItem is Data:
+  ClipItem{thing: S.Thing, root: Id.Id, recipe: Pre.Made, rules: List<&2, R.Rule>, pose: Maybe<&2, Sp.Pose>}
+
+type Clipboard is Data:
+  Clipboard{items: List<&2, ClipItem>, active: Id.Id}
+
 # The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
 # things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
 # things changed (editor/app.js uploads them again: platform/web/gpu-driver.js's rebuild), the Project
 # window's menu opened by a right click (and where), and what New is making ("folder",
-# "scene", "script" or "shader").
+# "scene", "script" or "shader"). The authored scene identifies renamed objects by their ids.
 type Cut is Data:
-  Cut{scene: String, made: List<&2, Pre.Made>, removed: List<&2, String>, built: U32, menu: ProjectMenu, what: String}
+  Cut{scene: String, made: List<&2, Pre.Made>, removed: List<&2, String>, built: U32, menu: ProjectMenu, what: String, hierarchy: Hierarchy, authored: S.Scene, clipboard: Clipboard}
 
 # The desk: the dock's tab (0 Project, 1 Console, 2 Animation), the Project window, the Console's
 # lines, the scene's rules (engine/script/rule.bend), whether they are the editor's own (saved in
@@ -119,6 +148,21 @@ type Ev is Data:
   d_visible{}                       # toggle the object's own visibility
   d_tags{text: String}               # the Tags of the thing selected, typed in the Inspector
   h_key{name: String}                # a key on the Hierarchy
+  h_extend{name: String}             # extend the range with the keyboard
+  h_select{index: U32, toggle: Bool, range: Bool}
+  h_fold{id: Id.Id}
+  h_view{id: Id.Id}
+  h_lock{id: Id.Id}
+  h_menu{x: F32, y: F32, height: F32, parent: Id.Id}
+  h_close{}
+  h_menu_key{}
+  h_drop{anchor: Id.Id, position: DropPosition, data: String}
+  h_rename{id: Id.Id}
+  h_duplicate{id: Id.Id}
+  h_copy{id: Id.Id}
+  h_paste{anchor: Id.Id}
+  h_name{text: String}
+  h_rename_key{name: String}
   r_add{}                            # Add Component: a Rule
   r_drop{k: U32}                     # rule k removed
   r_when{k: U32, n: U32}             # rule k's trigger: Clicked (0) or Started (1)
@@ -137,7 +181,9 @@ type Ev is Data:
   c_log{tone: String, text: String}  # a line for the Console
   c_clear{}                          # Clear pressed
   h_make{n: U32}                     # the Hierarchy's Create: index in the prefab catalog
-  h_delete{}                         # the thing selected deleted
+  h_child{n: U32, parent: Id.Id}
+  h_delete{}                         # remove the Hierarchy selection
+  h_delete_at{id: Id.Id}             # remove the object or selection targeted by the menu
   f_new{what: String}                # Create: "folder", "scene", "script" or "shader"
   f_menu{x: F32, y: F32, h: F32, path: String}  # a right click in the Project window
   f_menu_close{}                     # the right click's menu closed
@@ -200,8 +246,9 @@ def first_tab(broken: Bool) -> U32:
 # shader catalog and files, the scene's rules and whether they are the editor's own, the project's
 # name and folder, the scene's name, what the editor made and deleted in it, and the project's
 # scripts that do not compile.
-def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>) -> Web.Update<St, Ev>:
-  Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, False{}, False{}, no_ask(), name, Cut{sc, made, removed, 0, ProjectMenu.Closed{}, ""}}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
+def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +authored: S.Scene) -> Web.Update<St, Ev>:
+  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored, Clipboard{[], Id.none()}}
+  Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, False{}, False{}, no_ask(), name, c}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
 
 # ---------- The state's parts ----------
 
@@ -313,33 +360,57 @@ def with_cut(+st: St, +c: Cut) -> St:
 # ----- The scene being edited (Cut)
 
 def scene_name(+c: Cut) -> String:
-  Cut{n, _, _, _, _, _} = c
+  Cut{n, _, _, _, _, _, _, _, _} = c
   n
 
 def made(+c: Cut) -> List<&2, Pre.Made>:
-  Cut{_, m, _, _, _, _} = c
+  Cut{_, m, _, _, _, _, _, _, _} = c
   m
 
 def removed(+c: Cut) -> List<&2, String>:
-  Cut{_, _, r, _, _, _} = c
+  Cut{_, _, r, _, _, _, _, _, _} = c
   r
 
 def built(+c: Cut) -> U32:
-  Cut{_, _, _, b, _, _} = c
+  Cut{_, _, _, b, _, _, _, _, _} = c
   b
 
 def project_menu(+c: Cut) -> ProjectMenu:
-  Cut{_, _, _, _, menu, _} = c
+  Cut{_, _, _, _, menu, _, _, _, _} = c
   menu
 
 def making(+c: Cut) -> String:
-  Cut{_, _, _, _, _, w} = c
+  Cut{_, _, _, _, _, w, _, _, _} = c
   w
+
+def authored(+c: Cut) -> S.Scene:
+  Cut{_, _, _, _, _, _, _, base, _} = c
+  base
+
+def clipboard(+c: Cut) -> Clipboard:
+  Cut{_, _, _, _, _, _, _, _, clip} = c
+  clip
+
+def with_clipboard(+c: Cut, +clip: Clipboard) -> Cut:
+  Cut{n, m, r, b, menu, w, h, base, _} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
+
+def has_clipboard(clip: Clipboard) -> Bool:
+  Clipboard{items, _} = clip
+  Bool.not(List.is_empty(&2, ClipItem, items))
+
+def with_made(+c: Cut, +m: List<&2, Pre.Made>) -> Cut:
+  Cut{n, _, r, b, menu, w, h, base, clip} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
+
+def with_removed(+c: Cut, +r: List<&2, String>) -> Cut:
+  Cut{n, m, _, b, menu, w, h, base, clip} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
 
 # The list of things changed: what was made and deleted now, and one more change to upload.
 def rebuilt(+c: Cut, +m: List<&2, Pre.Made>, +r: List<&2, String>) -> Cut:
-  Cut{n, _, _, b, menu, w} = c
-  Cut{n, m, r, (b + 1 : U32), menu, w}
+  Cut{n, _, _, b, menu, w, h, base, clip} = c
+  Cut{n, m, r, (b + 1 : U32), menu, w, h, base, clip}
 
 # While a file is being removed the menu stays as it is: no other menu opens, and no second
 # file is asked to be removed, until the dev server answers (settled).
@@ -362,17 +433,172 @@ def removing(+c: Cut) -> Bool:
 
 # The right click's menu: open or closed, where it was asked (x, y) and how tall the page is (h).
 def with_menu(+c: Cut, +menu: ProjectMenu) -> Cut:
-  Cut{n, m, r, b, now, w} = c
-  Cut{n, m, r, b, Cut.menu_after(now, menu), w}
+  Cut{n, m, r, b, now, w, h, base, clip} = c
+  Cut{n, m, r, b, Cut.menu_after(now, menu), w, h, base, clip}
 
 def with_making(+c: Cut, +w: String) -> Cut:
-  Cut{n, m, r, b, now, _} = c
-  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w}
+  Cut{n, m, r, b, now, _, h, base, clip} = c
+  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w, h, base, clip}
 
 # The dev server answered about the file being removed.
 def settled(+c: Cut) -> Cut:
-  Cut{n, m, r, b, _, w} = c
-  Cut{n, m, r, b, ProjectMenu.Closed{}, w}
+  Cut{n, m, r, b, _, w, h, base, clip} = c
+  Cut{n, m, r, b, ProjectMenu.Closed{}, w, h, base, clip}
+
+def hierarchy.of(c: Cut) -> Hierarchy:
+  Cut{_, _, _, _, _, _, h, _, _} = c
+  h
+
+def hierarchy(+st: St) -> Hierarchy:
+  hierarchy.of(cut(st))
+
+def with_hierarchy.of(c: Cut, +h: Hierarchy) -> Cut:
+  Cut{n, m, r, b, menu, w, _, base, clip} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
+
+def with_hierarchy(+st: St, +h: Hierarchy) -> St:
+  with_cut(st, with_hierarchy.of(cut(st), h))
+
+def hierarchy_menu.of(h: Hierarchy) -> HierarchyMenu:
+  Hierarchy{_, _, _, menu, _, _, _} = h
+  menu
+
+def hierarchy_menu(+st: St) -> HierarchyMenu:
+  hierarchy_menu.of(hierarchy(st))
+
+def with_hierarchy_menu.of(panel: Hierarchy, +menu: HierarchyMenu) -> Hierarchy:
+  Hierarchy{f, h, l, _, v, r, s} = panel
+  Hierarchy{f, h, l, menu, v, r, s}
+
+def with_hierarchy_menu(+st: St, +menu: HierarchyMenu) -> St:
+  with_hierarchy(st, with_hierarchy_menu.of(hierarchy(st), menu))
+
+def viewport_version.of(h: Hierarchy) -> U32:
+  Hierarchy{_, _, _, _, v, _, _} = h
+  v
+
+def viewport_version(+st: St) -> U32:
+  viewport_version.of(hierarchy(st))
+
+def rename.of(h: Hierarchy) -> Rename:
+  Hierarchy{_, _, _, _, _, r, _} = h
+  r
+
+def rename(+st: St) -> Rename:
+  rename.of(hierarchy(st))
+
+def with_rename.of(panel: Hierarchy, +rename: Rename) -> Hierarchy:
+  Hierarchy{f, h, l, m, v, _, s} = panel
+  Hierarchy{f, h, l, m, v, rename, s}
+
+def with_rename(+st: St, +rename: Rename) -> St:
+  with_hierarchy(st, with_rename.of(hierarchy(st), rename))
+
+def renaming(r: Rename) -> Bool:
+  match r:
+    case Rename.Closed{}:
+      False{}
+    case Rename.Draft{_, _, _}:
+      True{}
+
+def rename_field_id() -> String:
+  "editor-hierarchy-rename"
+
+def hierarchy_tree_id() -> String:
+  "editor-hierarchy-tree"
+
+def W.selection_of(panel: Hierarchy) -> Selection:
+  Hierarchy{_, _, _, _, _, _, s} = panel
+  s
+
+def selection(+st: St) -> Selection:
+  W.selection_of(hierarchy(st))
+
+def W.with_selection_of(panel: Hierarchy, +selection: Selection) -> Hierarchy:
+  Hierarchy{f, h, l, m, v, r, _} = panel
+  Hierarchy{f, h, l, m, v, r, selection}
+
+def with_selection(+st: St, +selection: Selection) -> St:
+  with_hierarchy(st, W.with_selection_of(hierarchy(st), selection))
+
+def W.others_of(sel: Selection) -> List<&2, Id.Id>:
+  Selection{xs, _} = sel
+  xs
+
+def other_selected(+st: St) -> List<&2, Id.Id>:
+  W.others_of(selection(st))
+
+def W.anchor_of(sel: Selection) -> Id.Id:
+  Selection{_, id} = sel
+  id
+
+def anchor(+st: St) -> Id.Id:
+  W.anchor_of(selection(st))
+
+def W.toggle_id(was: Bool, +xs: List<&2, Id.Id>, +i: Id.Id) -> List<&2, Id.Id>:
+  match was:
+    case True{}:
+      Id.without(xs, i)
+    case False{}:
+      i <> xs
+
+def folded.of(panel: Hierarchy, +i: Id.Id) -> Bool:
+  Hierarchy{f, _, _, _, _, _, _} = panel
+  Id.contains(f, i)
+
+def folded(+st: St, +i: Id.Id) -> Bool:
+  folded.of(hierarchy(st), i)
+
+def hidden.of(panel: Hierarchy, +i: Id.Id) -> Bool:
+  Hierarchy{_, h, _, _, _, _, _} = panel
+  Id.contains(h, i)
+
+def hidden(+st: St, +i: Id.Id) -> Bool:
+  hidden.of(hierarchy(st), i)
+
+def locked.of(panel: Hierarchy, +i: Id.Id) -> Bool:
+  Hierarchy{_, _, l, _, _, _, _} = panel
+  Id.contains(l, i)
+
+def locked(+st: St, +i: Id.Id) -> Bool:
+  locked.of(hierarchy(st), i)
+
+def toggle_fold.of(panel: Hierarchy, +i: Id.Id) -> Hierarchy:
+  Hierarchy{+f, h, l, menu, v, r, s} = panel
+  Hierarchy{W.toggle_id(Id.contains(f, i), f, i), h, l, menu, v, r, s}
+
+def toggle_fold(+st: St, +i: Id.Id) -> St:
+  with_hierarchy(st, toggle_fold.of(hierarchy(st), i))
+
+def W.reveal_ancestors(xs: List<&2, Id.Id>, +s: S.Scene, +i: Id.Id) -> List<&2, Id.Id>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+p, t}:
+      +rest = W.reveal_ancestors(t, s, i)
+      +ancestor = (Bool.not(Id.same(p, i)) && S.includes_ancestor(s, p, i))
+      Bool.pick(List<&2, Id.Id>, ancestor, rest, p <> rest)
+
+def reveal.of(panel: Hierarchy, +s: S.Scene, +i: Id.Id) -> Hierarchy:
+  Hierarchy{f, h, l, menu, v, r, sel} = panel
+  Hierarchy{W.reveal_ancestors(f, s, i), h, l, menu, v, r, sel}
+
+def reveal(+st: St, +i: Id.Id) -> St:
+  with_hierarchy(st, reveal.of(hierarchy(st), scene(st), i))
+
+def toggle_view.of(panel: Hierarchy, +i: Id.Id) -> Hierarchy:
+  Hierarchy{f, +h, l, menu, v, r, s} = panel
+  Hierarchy{f, W.toggle_id(Id.contains(h, i), h, i), l, menu, (v + 1 : U32), r, s}
+
+def toggle_view(+st: St, +i: Id.Id) -> St:
+  with_hierarchy(st, toggle_view.of(hierarchy(st), i))
+
+def toggle_lock.of(panel: Hierarchy, +i: Id.Id) -> Hierarchy:
+  Hierarchy{f, h, +l, menu, v, r, s} = panel
+  Hierarchy{f, h, W.toggle_id(Id.contains(l, i), l, i), menu, v, r, s}
+
+def toggle_lock(+st: St, +i: Id.Id) -> St:
+  with_hierarchy(st, toggle_lock.of(hierarchy(st), i))
 
 def with_dock.of(+d: Desk, +n: U32) -> Desk:
   Desk{_, f, g, rs, o, y, a, k, nm, c} = d
@@ -584,6 +810,19 @@ def motion_event(+still: Bool) -> Ev:
 def in_scene(+st: St) -> Bool:
   U32.is_lt(selected(st), U32.from_nat(S.count(scene(st))))
 
+def W.active_when(in_scene: Bool, +st: St) -> Id.Id:
+  match in_scene:
+    case True{}:
+      S.id(S.at(scene(st), selected(st)))
+    case False{}:
+      Id.none()
+
+def active_id(+st: St) -> Id.Id:
+  W.active_when(in_scene(st), st)
+
+def selected_ids(+st: St) -> List<&2, Id.Id>:
+  Bool.pick(List<&2, Id.Id>, in_scene(st), active_id(st) <> other_selected(st), other_selected(st))
+
 # Is a character selected? The screen works on it.
 def has_character(+st: St) -> Bool:
   (in_scene(st) && S.is_rigged(S.at(scene(st), selected(st))))
@@ -633,7 +872,8 @@ def stilled(+st: St, +b: Bool) -> St:
 def chosen(+st: St, +i: U32) -> St:
   match st:
     case Screen{s, _, b, o, l, h, r, c}:
-      with_asset(Screen{s, i, b, o, unpicked(l), h, r, c}, False{})
+      +active = with_asset(Screen{s, i, b, o, unpicked(l), h, r, c}, False{})
+      with_selection(with_rename(active, Rename.Closed{}), Selection{[], Id.none()})
 
 # ---------- The script editor ----------
 
@@ -733,7 +973,10 @@ def saved(+st: St) -> St:
 # ---------- Transform gizmo ----------
 
 def gizmo_enabled(+st: St) -> Bool:
-  (U32.is_eq(play_mode(st), 0) && in_scene(st) && Bool.not(shows_asset(st)))
+  +s = scene(st)
+  +t = S.at(s, selected(st))
+  (U32.is_eq(play_mode(st), 0) && in_scene(st) && Bool.not(shows_asset(st))
+    && Bool.not(hidden(st, S.id(t))) && Bool.not(locked(st, S.id(t))))
 
 def W.target_if(enabled: Bool, +st: St) -> Maybe<&2, GizmoTarget>:
   match enabled:

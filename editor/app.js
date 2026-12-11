@@ -48,7 +48,6 @@ import Catalog from "./shaders/catalog_generated.bend";
 import Defaults from "./defaults/defaults.bend";
 import Play from "../engine/play/play.bend";
 import Project from "../PROJECT.bend";
-import Select from "./viewport/select.bend";
 import Save from "../engine/scene/save.bend";
 import { createRenderer, flat } from "../platform/web/gpu-driver.js";
 import { createInput } from "../platform/web/input.js";
@@ -76,7 +75,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The frames: Bend says whether a frame changes what is drawn (runs) and what the session
   // becomes (frame): the editor's clock while editing, fixed ticks while playing.
   const loop = createLoop({
-    draw: () => { renderer.draw(scene, view()); see(); },
+    draw: () => { renderer.draw(Work.viewport_scene(work.state, scene), view()); see(); },
     tick: (dt) => {
       if (Info.flying(defaults.state)) defaults.dispatch(Info.frame_event(dt));
       const reduce = Defaults.reduce_motion(still.matches);
@@ -114,7 +113,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // editor/workspace/effects.bend.
 
   const work = mount(document.body, {
-    init: () => Work.start(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers),
+    init: () => Work.start_with_base(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers, base),
     render: Work.render, on_event: Work.on_event, on_input: Work.on_input,
   }, {
     adopt: true,
@@ -123,12 +122,41 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     changed: (st, before) => run(Effects.after(st, before, Work.scene(st) === scene, Work.rules(st) === Work.rules(before)), st, before),
   });
 
+  // Bend-UI's click event carries no modifiers. Forward them for the Hierarchy's row buttons.
+  document.body.addEventListener("click", (e) => {
+    const label = e.target.closest("[data-hierarchy-index]");
+    if (!label) return;
+    document.getElementById(Work.hierarchy_tree_id())?.focus({ preventScroll: true });
+    const action = Work.modified_pick(label.dataset.hierarchyIndex, e.ctrlKey || e.metaKey, e.shiftKey);
+    if (action.$ !== "Some") return;
+    e.preventDefault();
+    e.stopPropagation();
+    work.dispatch(action.value);
+  }, true);
+
+  // Bend-UI sends key events to Bend. This bridge also cancels the browser's default action
+  // when Bend consumes a shortcut in the Hierarchy.
+  document.body.addEventListener("keydown", (e) => {
+    const tree = document.getElementById(Work.hierarchy_tree_id());
+    if (!tree?.contains(e.target) || e.isComposing) return;
+    const action = Work.hierarchy_shortcut(work.state, e.key, e.ctrlKey, e.metaKey, e.shiftKey, e.altKey);
+    if (action.$ !== "Some") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) work.dispatch(action.value);
+  }, true);
+
   function run(effects, st, before) {
     for (let l = effects; l.$ === "Con"; l = l.tail) carry[l.head.$](l.head, st, before);
   }
   // The scene `next` is the one Play edits and the renderer draws: thing i of it changed.
   const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
   const carry = {
+    HierarchyFocus: ({ id, select }) => {
+      const control = document.getElementById(id);
+      control?.focus();
+      if (select) control?.select();
+    },
     Redraw: () => redraw(),
     // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text) from the
     // scene as it was before Play, and the page sends it to the dev server (server.bend).
@@ -223,7 +251,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!Play.is_editing(session)) { session = Play.click(session, view(), x0, y0, x, y, w, h); return; }
       const now = Work.selected(work.state);
-      const i = Select.picked(scene, view(), x0, y0, x, y, w, h, now);
+      const i = Work.viewport_picked(work.state, view(), x0, y0, x, y, w, h);
       if (i === now) return;
       follow(scene, i, true);
     },

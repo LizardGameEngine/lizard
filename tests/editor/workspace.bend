@@ -12,10 +12,12 @@ import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/core/vec.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/id.bend as Id
 import ../../engine/script/rule.bend as R
 import ../../engine/render/shader/asset.bend as A
 import ../../editor/scene/panels.bend as O
 import ../../editor/hierarchy/make.bend as Mk
+import ../../editor/hierarchy/tree.bend as Tree
 import ../../editor/viewport/transform-gizmo.bend as G
 import ../../editor/workspace/number.bend as Num
 import ../../editor/workspace/state.bend as W
@@ -153,7 +155,36 @@ def two_cubes() -> W.St:
 def drag_box() -> W.Ev:
   Work.gizmo_event(0, "Box", G.TransformTool.Move{}, Tr.at(V.V3{3.0, 0.0, 0.0}))
 
+def box_id() -> Id.Id:
+  Id.Id{0, 0}
+
+def lamp_id() -> Id.Id:
+  Id.Id{1, 0}
+
+def drop(+st: W.St, +from: Id.Id, +onto: Id.Id, +position: W.DropPosition) -> W.St:
+  after(Work.on_input(W.h_drop{onto, position, ""}, Web.dropped{Tree.payload(from), 0.0, 0.0}), st)
+
+def first_id(ids: List<&2, Id.Id>) -> Id.Id:
+  match ids:
+    case Nil{}:
+      Id.none()
+    case Con{h, _}:
+      h
+
+def row_count(+st: W.St) -> Nat:
+  List.length(&2, Tree.Row, Tree.rows(st))
+
 def checks() -> List<&2, Check>:
+  +child = after(W.h_child{3, box_id()}, opened())
+  +folded = after(W.h_fold{box_id()}, child)
+  +nested = drop(opened(), lamp_id(), box_id(), W.DropPosition.Child{})
+  +cycle = drop(nested, box_id(), lamp_id(), W.DropPosition.Child{})
+  +before = drop(nested, lamp_id(), box_id(), W.DropPosition.Before{})
+  +after_box = drop(before, lamp_id(), box_id(), W.DropPosition.After{})
+  +plane = after(W.h_make{1}, opened())
+  +plane_id = S.id(S.at(W.scene(plane), 2))
+  +hidden = after(W.h_view{plane_id}, plane)
+  +locked = after(W.h_lock{plane_id}, plane)
   [Check{"2.5 with two decimals is 2.50", String.eq(Num.fixed(2.5, 2), "2.50")},
    Check{"0 with two decimals is 0.00", String.eq(Num.fixed(0.0, 2), "0.00")},
    Check{"1 with one decimal is 1.0", String.eq(Num.fixed(1.0, 1), "1.0")},
@@ -183,6 +214,22 @@ def checks() -> List<&2, Check>:
    Check{"Down on the last thing stays on it", U32.is_eq(W.selected(after(key("arrowdown"), after(W.a_thing{1}, opened()))), 1)},
    Check{"Up on the first thing stays on it", U32.is_eq(W.selected(after(key("arrowup"), opened())), 0)},
    Check{"End selects the last thing", U32.is_eq(W.selected(after(key("end"), opened())), 1)},
+   Check{"a context-created object is attached and selected",
+     (Id.same(S.parent(S.at(W.scene(child), 2)), box_id()) && U32.is_eq(W.selected(child), 2))},
+   Check{"folding hides descendants and leaves keyboard navigation on visible rows",
+     (Nat.is_eq(row_count(folded), 2n) && U32.is_eq(W.selected(folded), 0) &&
+       U32.is_eq(W.selected(after(key("arrowdown"), folded)), 1) && Id.same(S.parent(S.at(W.scene(folded), 2)), box_id()))},
+   Check{"a drop on an object changes its parent and rejects cycles",
+     (Id.same(S.parent(S.at(W.scene(nested), 1)), box_id()) && Id.is_none(S.parent(S.at(W.scene(cycle), 0))))},
+   Check{"a drop before a root detaches and reorders without changing storage indices",
+     (Id.is_none(S.parent(S.at(W.scene(before), 1))) && Id.same(first_id(S.order(W.scene(before))), lamp_id()) &&
+       Id.same(S.id(S.at(W.scene(before), 1)), lamp_id()))},
+   Check{"a drop after a sibling moves down", Id.same(first_id(S.order(W.scene(after_box))), box_id())},
+   Check{"the viewport eye hides one look while preserving the scene for Play and Save",
+     (S.is_shown(S.at(W.scene(hidden), 2)) && S.is_shown(S.at(Work.viewport_scene(after(W.p_play{}, hidden), W.scene(hidden)), 2)) &&
+       Bool.not(S.is_shown(S.at(Work.viewport_scene(hidden, W.scene(hidden)), 2))))},
+   Check{"a locked object remains selectable in the hierarchy with no viewport handle",
+     (W.locked(locked, plane_id) && U32.is_eq(W.selected(after(W.a_thing{2}, locked)), 2) && Bool.not(W.gizmo_enabled(locked)))},
    Check{"Add Component > Rule adds a rule", U32.is_eq(count(with_rule()), 1)},
    Check{"a new rule names the thing selected", String.eq(first_thing(W.rules(with_rule())), "Box")},
    Check{"a rule added makes the rules the editor's own", W.own_rules(with_rule())},

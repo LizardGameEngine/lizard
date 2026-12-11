@@ -64,6 +64,13 @@ def writes() -> S.Scene:
 def readback(+s: S.Scene) -> F32:
   Val.num(At.fields(At.nth(S.scripts(S.at(s, 1)), 0)))
 
+def first_id(xs: List<&2, Id.Id>) -> Id.Id:
+  match xs:
+    case Nil{}:
+      Id.none()
+    case Con{h, _}:
+      h
+
 def checks() -> List<&2, Check>:
   +orig = base()
   +s = bound(orig)
@@ -76,6 +83,9 @@ def checks() -> List<&2, Check>:
   +hidden = S.put(s, 0, S.with_enabled(parent, False{}))
   +written = writes()
   +saved = Save.restore_spatial([Save.SpatialRow{1, "Child", 0, "Parent", S.root_position(child), False{}}], S.put(orig, 1, S.with_place(S.at(orig, 1), S.place(child))))
+  +reordered = Save.restore_spatial(
+    [Save.SpatialRow{1, "Child", 0, "Parent", S.root_position(child), True{}},
+     Save.SpatialRow{0, "Parent", Id.index(Id.none()), "", S.root_position(parent), True{}}], orig)
   [Check{"parenting leaves the world pose and converts local scale", (Id.same(S.parent(child), S.id(parent)) && close(Tr.scale(S.place(child)), V.V3{0.01, 0.01, 0.01}) && close(meters(s, 1), meters(orig, 1)))},
    Check{"detaching recovers world position and scale", (close(meters(detached, 1), meters(orig, 1)) && close(Tr.scale(S.place(S.at(detached, 1))), V.V3{1.0, 1.0, 1.0}))},
    Check{"rotating the parent moves the child in world space", close(meters(transformed, 1), V.V3{0.0, 0.0, (0.0 - 10.0 : F32)})},
@@ -84,6 +94,11 @@ def checks() -> List<&2, Check>:
    Check{"a hidden parent's child is inactive", Bool.not(H.enabled(hidden, S.at(hidden, 1)))},
    Check{"an unrepresentable relative pose falls back to the root", Id.is_none(S.parent(S.at(uneven(), 1)))},
    Check{"save restores parent, local values and visibility", (Id.same(S.parent(S.at(saved, 1)), S.id(S.at(saved, 0))) && close(meters(saved, 1), meters(s, 1)) && Bool.not(S.enabled(S.at(saved, 1))))},
+   Check{"spatial rows restore display order without changing storage indices",
+     (Id.same(first_id(S.order(reordered)), S.id(S.at(reordered, 1))) && String.eq(S.name(S.at(reordered, 0)), "Parent") &&
+       Id.same(S.parent(S.at(reordered, 1)), S.id(S.at(reordered, 0))))},
+   Check{"spatial rows are written in display order with their original indices",
+     String.contains(Save.spatial_text(reordered), "[Save.SpatialRow{1, \"Child\"")},
    Check{"the writer reads the tick snapshot and moves a scriptless target after the tick", (F32.is_eq(readback(written), 0.0) && close(meters(written, 0), V.V3{2.0, 0.0, 0.0}))},
    Check{"world coordinates retain sub-meter precision across distant cells", close(Pl.delta(large(), transform.position(context)), V.V3{0.5, 0.0, 0.0})},
    Check{"forward stays a unit vector under scale", close(transform.forward(context), V.V3{0.0, 0.0, 1.0})}]
