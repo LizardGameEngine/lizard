@@ -38,6 +38,7 @@ import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/id.bend as Id
 import ../../engine/scene/pick.bend as Pick
 import ../../engine/scene/camera.bend as Cam
 import ../../engine/core/transform.bend as Tr
@@ -48,6 +49,8 @@ import ./state.bend as W
 import ./pieces.bend as P
 import ../scene/view.bend as Sc
 import ../hierarchy/view.bend as H
+import ../hierarchy/tree.bend as Tree
+import ../viewport/select.bend as Select
 import ../inspector/view.bend as I
 import ../inspector/rules.bend as Ru
 import ../project/view.bend as Pj
@@ -118,9 +121,49 @@ def Work.on_script_hit(hit: Pick.Hit, +name: String) -> W.Ev:
     case Pick.Hit.At{i, _}:
       script_drop(i, name)
 
+def Work.excluded(hierarchy: W.Hierarchy) -> List<&2, Id.Id>:
+  W.Hierarchy{_, hidden, locked, _, _} = hierarchy
+  List.append(&2, Id.Id, hidden, locked)
+
+def Work.script_dropped(move: Bool, +st: W.St, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32, +name: String) -> W.Ev:
+  match move:
+    case True{}:
+      W.a_left{}
+    case False{}:
+      Work.on_script_hit(Pick.at_except(W.scene(st), cam, x, y, w, h, Work.excluded(W.hierarchy(st))), name)
+
 # Use the viewport's pick without the click fallback to the previous selection.
 def script_drop_at(+st: W.St, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32, +name: String) -> W.Ev:
-  Work.on_script_hit(Pick.at(W.scene(st), cam, x, y, w, h), name)
+  Work.script_dropped(Tree.is_move(name), st, cam, x, y, w, h, name)
+
+def viewport_picked(+st: W.St, +cam: Cam.Cam, +x0: F32, +y0: F32, +x: F32, +y: F32, +w: F32, +h: F32) -> U32:
+  Select.picked(W.scene(st), cam, x0, y0, x, y, w, h, W.selected(st), Work.excluded(W.hierarchy(st)))
+
+def Work.preview_things(xs: List<&2, S.Thing>, +st: W.St) -> List<&2, S.Thing>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      +rest = Work.preview_things(t, st)
+      Bool.pick(S.Thing, W.hidden(st, S.id(h)), S.with_look(h, S.Hidden{}), h) <> rest
+
+def Work.preview(filtered: Bool, +st: W.St, +s: S.Scene) -> S.Scene:
+  match filtered:
+    case True{}:
+      S.with_things(s, Work.preview_things(S.things(s), st))
+    case False{}:
+      s
+
+# The renderer reads the viewport copy. Play and Save read the original scene.
+def Work.preview_hierarchy(+st: W.St, +s: S.Scene, h: W.Hierarchy) -> S.Scene:
+  W.Hierarchy{_, hidden, _, _, _} = h
+  Work.preview((U32.is_eq(W.play_mode(st), 0) && Bool.not(List.is_empty(&2, Id.Id, hidden))), st, s)
+
+def viewport_scene(+st: W.St, +s: S.Scene) -> S.Scene:
+  Work.preview_hierarchy(st, s, W.hierarchy(st))
+
+def viewport_version(+st: W.St) -> U32:
+  W.viewport_version(st)
 
 def scene(+st: W.St) -> S.Scene:
   W.scene(st)
@@ -167,9 +210,16 @@ def shader_of(+st: W.St) -> String:
 def failed(+before: W.St, +id: String, +message: String) -> W.St:
   W.logged(Sh.failed(before, id, message), "error", "The shader " ++ id ++ " could not be used: " ++ message)
 
+def Work.follow_selected(changed: Bool, +st: W.St, +s: S.Scene, +i: U32) -> W.St:
+  match changed:
+    case True{}:
+      W.reveal(W.chosen(W.follow_to(st, s, i), i), S.id(S.at(s, i)))
+    case False{}:
+      W.follow_to(st, s, i)
+
 # The scene and the selection as the viewport left them (editor/app.js).
 def follow(+st: W.St, +s: S.Scene, +i: U32) -> W.St:
-  Sh.remembered(W.follow_to(st, s, i))
+  Sh.remembered(Work.follow_selected(Bool.not(U32.is_eq(i, W.selected(st))), st, s, i))
 
 # What editor/app.js tells the script editor when the page opens on a script: open it.
 def code_event(+path: String) -> W.Ev:
@@ -329,13 +379,21 @@ def styles() -> String:
   ".editor-menu-layer { position: fixed; inset: 0; z-index: var(--layer-menu); }" ++
   ".editor-context-menu { position: fixed; top: auto; z-index: var(--layer-menu); }" ++
   ".editor-inspector__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
-  Ic.styles() ++ Ce.styles()
+  Ic.styles() ++ Ce.styles() ++ H.styles()
+
+def Work.menu_keys(menu: W.HierarchyMenu) -> List<&2, Web.Attr<W.Ev>>:
+  match menu:
+    case W.HierarchyMenu.Closed{}:
+      []
+    case W.HierarchyMenu.At{_, _, _, _}:
+      [Web.on{Web.key_down{W.h_menu_key{}}}]
 
 # The windows, as children of the page's body, around the editor's window.
 def render(+st: W.St) -> Web.HTML<W.Ev>:
-  Web.node{"body", [Web.attr{"data-editor", ""}, Web.attr{"data-motion", P.pick_text(D.reduce_motion(W.still(st)), "reduce", "")}], List.append(&2, Web.HTML<W.Ev>, [
+  +menu = W.hierarchy_menu(st)
+  Web.node{"body", Web.attr{"data-editor", ""} <> Web.attr{"data-motion", P.pick_text(D.reduce_motion(W.still(st)), "reduce", "")} <> Work.menu_keys(menu), List.append(&2, Web.HTML<W.Ev>, [
     Web.node{"style", [], [Web.text{styles()}]},
-    toolbar(st), H.panel(st), showing(st), I.panel(st), dock(st)], List.append(&2, Web.HTML<W.Ev>, Ce.panel(st), Pj.context_menu(W.project_menu(W.cut(st)), st)))}
+    toolbar(st), H.panel(st), showing(st), I.panel(st), dock(st)], List.concat(&2, Web.HTML<W.Ev>, [Ce.panel(st), Pj.context_menu(W.project_menu(W.cut(st)), st), H.context_menu(menu, st)]))}
 
 # Is the page showing a time that moves by itself now? Then it is drawn every frame (editor/app.js
 # asks before drawing it again): the Animation tab's time bar, while a character is selected.
@@ -375,6 +433,12 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.f_name{v}
     case W.h_key{_} Web.key{name, _, _}:
       W.h_key{name}
+    case W.h_menu_key{} Web.key{name, _, _}:
+      Bool.pick(W.Ev, String.eq(name, "escape"), W.h_close{}, W.a_left{})
+    case W.h_menu{_, _, _, parent} Web.spot{x, y, _, h}:
+      W.h_menu{x, y, h, parent}
+    case W.h_drop{anchor, pos, _} Web.dropped{data, _, _}:
+      W.h_drop{anchor, pos, data}
     case W.f_key{path, _} Web.key{name, _, _}:
       W.f_key{path, name}
     case W.f_menu{_, _, _, path} Web.spot{x, y, _, h}:
@@ -393,6 +457,13 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
 # events of any page mounted inside it (Editor Defaults, in the editor's window;
 # docs/bend-ui-requests.txt), and Bend's JS takes a constructor it does not know as the last case
 # of a match. a_left changes nothing, so a foreign event changes nothing.
+def Work.hierarchy_drop(move: Bool, +st: W.St, +anchor: Id.Id, +pos: W.DropPosition, +data: String) -> W.St:
+  match move:
+    case True{}:
+      Tree.moved(st, anchor, pos, data)
+    case False{}:
+      P.pick_st(Id.is_none(anchor), st, Xs.added_to(st, S.index_of(W.scene(st), anchor), data))
+
 def step(+ev: W.Ev, +st: W.St) -> W.St:
   match ev:
     case W.a_tab{n}:
@@ -445,6 +516,20 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Sc.visibility(st)
     case W.h_key{name}:
       H.key(st, name)
+    case W.h_fold{id}:
+      H.fold(st, id)
+    case W.h_view{id}:
+      P.pick_st(Mk.is_editing(st), W.toggle_view(st, id), st)
+    case W.h_lock{id}:
+      P.pick_st(Mk.is_editing(st), W.toggle_lock(st, id), st)
+    case W.h_menu{x, y, h, parent}:
+      P.pick_st(Mk.is_editing(st), W.with_hierarchy_menu(st, W.HierarchyMenu.At{x, y, h, parent}), st)
+    case W.h_close{}:
+      W.with_hierarchy_menu(st, W.HierarchyMenu.Closed{})
+    case W.h_menu_key{}:
+      st
+    case W.h_drop{anchor, pos, data}:
+      Work.hierarchy_drop(Tree.is_move(data), st, anchor, pos, data)
     case W.r_add{}:
       I.rule_added(st)
     case W.r_drop{k}:
@@ -480,7 +565,9 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
     case W.c_clear{}:
       W.with_log(st, Nil{})
     case W.h_make{n}:
-      Mk.made(st, n)
+      Mk.made(W.with_hierarchy_menu(st, W.HierarchyMenu.Closed{}), n)
+    case W.h_child{n, parent}:
+      Mk.made_under(W.with_hierarchy_menu(st, W.HierarchyMenu.Closed{}), n, parent)
     case W.h_delete{}:
       Mk.deleted(st)
     case W.f_new{what}:

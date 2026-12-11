@@ -14,6 +14,7 @@ import ../../engine/scene/scene.bend as S
 import ../../engine/scene/camera.bend as Cam
 import ../../engine/scene/pick.bend as Pick
 import ../../engine/input/pointer.bend as Ptr
+import ../../engine/scene/id.bend as Id
 
 def Sel.of(+hit: Pick.Hit, +now: U32) -> U32:
   match hit:
@@ -22,13 +23,13 @@ def Sel.of(+hit: Pick.Hit, +now: U32) -> U32:
     case Pick.Hit.Nothing{}:
       now
 
-def Sel.if_click(c: Bool, +s: S.Scene, +cam: Cam.Cam, +px: F32, +py: F32, +w: F32, +h: F32, +now: U32) -> U32:
+def Sel.if_click(c: Bool, +s: S.Scene, +cam: Cam.Cam, +px: F32, +py: F32, +w: F32, +h: F32, +now: U32, +excluded: List<&2, Id.Id>) -> U32:
   match c:
     case True{}:
-      Sel.of(Pick.at(s, cam, px, py, w, h), now)
+      Sel.of(Pick.at_except(s, cam, px, py, w, h, excluded), now)
     case False{}:
       now
 
 # The thing selected after the main button was pressed at (x0, y0) and let go at (px, py).
-def picked(+s: S.Scene, +cam: Cam.Cam, +x0: F32, +y0: F32, +px: F32, +py: F32, +w: F32, +h: F32, +now: U32) -> U32:
-  Sel.if_click(Ptr.is_click(x0, y0, px, py), s, cam, px, py, w, h, now)
+def picked(+s: S.Scene, +cam: Cam.Cam, +x0: F32, +y0: F32, +px: F32, +py: F32, +w: F32, +h: F32, +now: U32, +excluded: List<&2, Id.Id>) -> U32:
+  Sel.if_click(Ptr.is_click(x0, y0, px, py), s, cam, px, py, w, h, now, excluded)

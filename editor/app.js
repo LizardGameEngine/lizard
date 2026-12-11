@@ -48,7 +48,6 @@ import Catalog from "./shaders/catalog_generated.bend";
 import Defaults from "./defaults/defaults.bend";
 import Play from "../engine/play/play.bend";
 import Project from "../PROJECT.bend";
-import Select from "./viewport/select.bend";
 import Save from "../engine/scene/save.bend";
 import { createRenderer, flat } from "../platform/web/gpu-driver.js";
 import { createInput } from "../platform/web/input.js";
@@ -76,7 +75,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The frames: Bend says whether a frame changes what is drawn (runs) and what the session
   // becomes (frame): the editor's clock while editing, fixed ticks while playing.
   const loop = createLoop({
-    draw: () => { renderer.draw(scene, view()); see(); },
+    draw: () => { renderer.draw(Work.viewport_scene(work.state, scene), view()); see(); },
     tick: (dt) => {
       if (Info.flying(defaults.state)) defaults.dispatch(Info.frame_event(dt));
       const reduce = Defaults.reduce_motion(still.matches);
@@ -223,7 +222,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!Play.is_editing(session)) { session = Play.click(session, view(), x0, y0, x, y, w, h); return; }
       const now = Work.selected(work.state);
-      const i = Select.picked(scene, view(), x0, y0, x, y, w, h, now);
+      const i = Work.viewport_picked(work.state, view(), x0, y0, x, y, w, h);
       if (i === now) return;
       follow(scene, i, true);
     },

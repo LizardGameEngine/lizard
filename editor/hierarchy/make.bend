@@ -5,12 +5,13 @@
 #
 #   made(st, k)   a thing of kind k (Pre.kinds()'s place k) at the World's origin, with a name no
 #                 other thing has ("Plane", then "Plane 2"), selected
+#   made_under    the same creation at a parent's local origin
 #   deleted(st)   the thing selected, gone, with the rules that name it (its components)
 #
 # Neither works in Play: what changes in Play is the running copy, which Stop drops.
 #
 # Limits now:
-# - A thing cannot be renamed, duplicated or put under another thing (no parent and child yet).
+# - A thing cannot be renamed or duplicated here.
 # - Deleting a thing of the code deletes every thing with its name: things are found by name.
 
 import Base
@@ -68,14 +69,28 @@ def kind_at(ks: List<&2, Pre.Prefab>, +n: U32) -> Pre.Prefab:
 def is_editing(+st: W.St) -> Bool:
   U32.is_eq(W.play_mode(st), 0)
 
-def make_one(+st: W.St, +m: Pre.Made) -> W.St:
+def make_one_under(+st: W.St, +m: Pre.Made, +parent: Id.Id) -> W.St:
   +c = W.cut(st)
-  +s = Pre.add(W.scene(st), [m])
-  W.with_dirty(W.with_cut(W.chosen(W.with_scene(st, s), (U32.from_nat(S.count(s)) - 1 : U32)), W.rebuilt(c, List.append(&2, Pre.Made, W.made(c), [m]), W.removed(c))), True{})
+  +s = W.scene(st)
+  +i = S.next_id(s)
+  +t = Pre.thing(m)
+  +p = S.with_spatial(t, S.place(t), S.Spatial{parent, S.root_position(t), S.enabled(t)})
+  +next = W.with_cut(W.with_scene(st, S.add(s, p)), W.rebuilt(c, List.append(&2, Pre.Made, W.made(c), [m]), W.removed(c)))
+  W.with_dirty(W.reveal(W.chosen(next, U32.from_nat(S.count(s))), i), True{})
+
+def Mk.made_if(valid: Bool, +st: W.St, +n: U32, +parent: Id.Id) -> W.St:
+  match valid:
+    case True{}:
+      +k = kind_at(Pre.kinds(), n)
+      make_one_under(st, Pre.Made{free(names(W.scene(st)), Pre.kind_name(k)), k, Tr.identity()}, parent)
+    case False{}:
+      st
+
+def made_under(+st: W.St, +n: U32, +parent: Id.Id) -> W.St:
+  Mk.made_if((is_editing(st) && (Id.is_none(parent) || Id.alive(S.ids(W.scene(st)), parent))), st, n, parent)
 
 def made(+st: W.St, +n: U32) -> W.St:
-  +k = kind_at(Pre.kinds(), n)
-  P.pick_st(is_editing(st), make_one(st, Pre.Made{free(names(W.scene(st)), Pre.kind_name(k)), k, Tr.identity()}), st)
+  made_under(st, n, Id.none())
 
 # ---------- Deleting ----------
 

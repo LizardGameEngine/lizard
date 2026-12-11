@@ -58,8 +58,8 @@ def frozen_things(xs: List<&2, S.Thing>, dt: F32) -> {xs == S.advance_go(xs, dt,
 
 def Laws.reduce_motion_freezes_scenes(s, dt):
   match s:
-    case S.Scene{xs, k}:
-      %frozen_things(xs, dt) : {S.Scene{_, k} == S.Scene{xs, k} : S.Scene}
+    case S.Scene{xs, k, os}:
+      %frozen_things(xs, dt) : {S.Scene{_, k, os} == S.Scene{xs, k, os} : S.Scene}
       {==}
 
 def Laws.weights_that_sum_to_the_whole_hold():

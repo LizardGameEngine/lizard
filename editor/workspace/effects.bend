@@ -102,7 +102,8 @@ def Effects.saved(saved: Bool, +st: W.St, +before: W.St, same: Bool, same_rules:
       Effects.rest(st, before, same, same_rules)
 
 def after(+st: W.St, +before: W.St, +same_scene: Bool, +same_rules: Bool) -> List<&2, Effect>:
-  List.append(&2, Effect, Effects.when(Effects.handles_changed(st, before), Redraw{}),
+  +preview = Bool.not(U32.is_eq(Work.viewport_version(st), Work.viewport_version(before)))
+  List.append(&2, Effect, Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
     Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules))
 
 # The renderer tried thing i's new shader and said what is wrong with it ("" when nothing is).

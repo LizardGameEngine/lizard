@@ -37,8 +37,8 @@ def unsaved(xs: List<&2, S.Thing>) -> {xs == Save.Save.things(xs, []) : List<&2,
 
 def Laws.nothing_saved_changes_nothing(s):
   match s:
-    case S.Scene{xs, k}:
-      %unsaved(xs) : {S.Scene{_, k} == S.Scene{xs, k} : S.Scene}
+    case S.Scene{xs, k, os}:
+      %unsaved(xs) : {S.Scene{_, k, os} == S.Scene{xs, k, os} : S.Scene}
       {==}
 
 def Laws.a_save_goes_beside_its_scene():

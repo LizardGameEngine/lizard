@@ -66,21 +66,30 @@ type Thing is Data:
   Thing{id: Id.Id, name: String, place: Tr.Transform, look: Look, tags: List<&2, String>, scripts: List<&2, At.Attached>, inbox: List<&2, Msg.Mail>, spatial: Spatial}
 
 type Scene is Data:
-  Scene{things: List<&2, Thing>, ids: Id.Ids}
+  Scene{things: List<&2, Thing>, ids: Id.Ids, order: List<&2, Id.Id>}
 
 def things(+s: Scene) -> List<&2, Thing>:
-  Scene{xs, _} = s
+  Scene{xs, _, _} = s
   xs
 
 def ids(+s: Scene) -> Id.Ids:
-  Scene{_, k} = s
+  Scene{_, k, _} = s
   k
+
+# Hierarchy order can change without changing runtime indices or script iteration.
+def order(+s: Scene) -> List<&2, Id.Id>:
+  Scene{_, _, os} = s
+  os
+
+def with_order(+s: Scene, +os: List<&2, Id.Id>) -> Scene:
+  Scene{xs, k, _} = s
+  Scene{xs, k, os}
 
 # The same scene with other things (the same book of ids): for a step that changes things but
 # makes none and removes none.
 def with_things(+s: Scene, xs: List<&2, Thing>) -> Scene:
-  Scene{_, k} = s
-  Scene{xs, k}
+  Scene{_, k, os} = s
+  Scene{xs, k, os}
 
 # A thing as a project writes it: no id yet (scene() and add() give it one), no tags, no scripts,
 # nothing received.
@@ -200,10 +209,18 @@ def S.numbered(xs: List<&2, Thing>, +n: U32) -> List<&2, Thing>:
     case Con{+h, t}:
       with_id(h, Id.Id{n, 0}) <> S.numbered(t, (n + 1 : U32))
 
+def S.order_of(xs: List<&2, Thing>) -> List<&2, Id.Id>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      id(h) <> S.order_of(t)
+
 # A scene as a project writes it: its things, each given an id in the order of the list.
 def scene(+xs: List<&2, Thing>) -> Scene:
   +n = List.length(&2, Thing, xs)
-  Scene{S.numbered(xs, 0), Id.first(n)}
+  +numbered = S.numbered(xs, 0)
+  Scene{numbered, Id.first(n), S.order_of(numbered)}
 
 # The id the next thing added will have.
 def next_id(+s: Scene) -> Id.Id:
@@ -211,8 +228,9 @@ def next_id(+s: Scene) -> Id.Id:
 
 # A thing added at the end, with a new id from the book.
 def add(+s: Scene, +t: Thing) -> Scene:
-  Scene{xs, k} = s
-  Scene{List.append(&2, Thing, xs, [with_id(t, Id.next(k))]), Id.given(k)}
+  Scene{xs, k, os} = s
+  +i = Id.next(k)
+  Scene{List.append(&2, Thing, xs, [with_id(t, i)]), Id.given(k), List.append(&2, Id.Id, os, [i])}
 
 def S.keep_unless(gone: Bool, +h: Thing, rest: List<&2, Thing>) -> List<&2, Thing>:
   match gone:
@@ -230,8 +248,8 @@ def S.without_id(xs: List<&2, Thing>, +i: Id.Id) -> List<&2, Thing>:
 
 # The thing with id i removed; its id is given back to the book (a new generation).
 def S.remove_one(+s: Scene, +i: Id.Id) -> Scene:
-  Scene{xs, k} = s
-  Scene{S.without_id(xs, i), Id.taken(k, i)}
+  Scene{xs, k, os} = s
+  Scene{S.without_id(xs, i), Id.taken(k, i), Id.without(os, i)}
 
 def S.pick_found(c: Bool, +a: Maybe<&2, Thing>, +b: Maybe<&2, Thing>) -> Maybe<&2, Thing>:
   match c:

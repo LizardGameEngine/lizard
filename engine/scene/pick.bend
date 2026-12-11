@@ -27,6 +27,7 @@ import ./camera.bend as Cam
 import ./hierarchy.bend as H
 import ./spatial.bend as Sp
 import ./place.bend as Pl
+import ./id.bend as Id
 import ../anim/pose.bend as P
 
 def Pick.placed(vs: List<&2, F32>, +t: Tr.Transform, +b: R.Box) -> R.Box:
@@ -75,35 +76,43 @@ def Pick.placed_matrix(vs: List<&2, F32>, +m: V.M4, +b: R.Box) -> R.Box:
     case _:
       b
 
-def Pick.world_box(active: Bool, l: S.Look, +m: V.M4) -> R.Box:
-  match active:
-    case False{}:
+def Pick.world_box(l: S.Look, +m: V.M4) -> R.Box:
+  match l:
+    case S.Shown{sh, _}:
+      Pick.placed_matrix(M.vertices(sh), m, R.nothing())
+    case S.Rigged{f}:
+      R.around6(Fig.lines_matrix(f, m))
+    case S.Hidden{}:
       R.nothing()
-    case True{}:
-      match l:
-        case S.Shown{sh, _}:
-          Pick.placed_matrix(M.vertices(sh), m, R.nothing())
-        case S.Rigged{f}:
-          R.around6(Fig.lines_matrix(f, m))
-        case S.Hidden{}:
-          R.nothing()
 
-def Pick.go(xs: List<&2, S.Thing>, +s: S.Scene, +r: R.Ray, +origin: Pl.Place, +i: U32, best: Hit) -> Hit:
+def Pick.test(eligible: Bool, +s: S.Scene, +h: S.Thing, +r: R.Ray, +origin: Pl.Place, +i: U32, +best: Hit) -> Hit:
+  match eligible:
+    case True{}:
+      +b = Pick.world_box(S.look(h), Sp.matrix(H.world(s, h), origin))
+      Pick.nearer(i, R.hit(r, b), best)
+    case False{}:
+      best
+
+def Pick.go(xs: List<&2, S.Thing>, +s: S.Scene, +r: R.Ray, +origin: Pl.Place, +i: U32, +best: Hit, +excluded: List<&2, Id.Id>) -> Hit:
   match xs:
     case Nil{}:
       best
     case Con{+h, t}:
-      +b = Pick.world_box(H.enabled(s, h), S.look(h), Sp.matrix(H.world(s, h), origin))
-      Pick.go(t, s, r, origin, (i + 1 : U32), Pick.nearer(i, R.hit(r, b), best))
+      +eligible = (Bool.not(Id.contains(excluded, S.id(h))) && H.enabled(s, h))
+      Pick.go(t, s, r, origin, (i + 1 : U32), Pick.test(eligible, s, h, r, origin, i, best), excluded)
 
 # The nearest thing the ray meets.
 def along(+s: S.Scene, +r: R.Ray) -> Hit:
-  Pick.go(S.things(s), s, r, Pl.origin(), 0, Hit.Nothing{})
+  Pick.go(S.things(s), s, r, Pl.origin(), 0, Hit.Nothing{}, [])
+
+# The editor can omit objects from a ray without losing the indices of the other hits.
+def at_except(+s: S.Scene, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32, +excluded: List<&2, Id.Id>) -> Hit:
+  +origin = Cam.render_origin(cam)
+  Pick.go(S.things(s), s, Cam.ray(Cam.relative(cam, origin), x, y, w, h), origin, 0, Hit.Nothing{}, excluded)
 
 # The thing under the pixel (x, y) of a canvas w × h, seen by `cam`.
 def at(+s: S.Scene, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32) -> Hit:
-  +origin = Cam.render_origin(cam)
-  Pick.go(S.things(s), s, Cam.ray(Cam.relative(cam, origin), x, y, w, h), origin, 0, Hit.Nothing{})
+  at_except(s, cam, x, y, w, h, [])
 
 def found(+h: Hit) -> Bool:
   match h:

@@ -39,6 +39,30 @@ def same(+a: Id, +b: Id) -> Bool:
 def is_none(+i: Id) -> Bool:
   same(i, none())
 
+def key(+i: Id) -> String:
+  U32.show(index(i)) ++ ":" ++ U32.show(generation(i))
+
+def contains(xs: List<&2, Id>, +i: Id) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case Con{+h, t}:
+      (same(h, i) || contains(t, i))
+
+def Id.keep(keep: Bool, +i: Id, +xs: List<&2, Id>) -> List<&2, Id>:
+  match keep:
+    case True{}:
+      i <> xs
+    case False{}:
+      xs
+
+def without(xs: List<&2, Id>, +i: Id) -> List<&2, Id>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      Id.keep(Bool.not(same(h, i)), h, without(t, i))
+
 def fresh() -> Ids:
   Ids{[], []}
 

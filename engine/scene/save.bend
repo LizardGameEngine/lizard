@@ -30,12 +30,12 @@
 # (settled).
 #
 # Limits now:
-# - Places, rules, tags and attached scripts are saved. A material's values, a shader picked for a
-#   thing and a clip added to a character are not yet.
+# - Places, hierarchy, rules, tags and attached scripts are saved. Material values, shader
+#   choices and clips added to characters still need save support.
 # - Rules and attached scripts are saved whole, not as a difference from the code's: after the
 #   editor saved them, one changed in the project's code is not seen.
-# - A thing is found by its name: renaming a thing in the code loses what was saved for it, and of
-#   two things with one name, the first gets it (a reference too).
+# - Places, tags and scripts are found by name (the first match). Hierarchy rows use the
+#   restored storage index guarded by the object's name.
 # - Saving needs `bun run dev`: a built copy (dist/) has no server to write the file.
 
 import Base
@@ -587,12 +587,42 @@ def Save.restore_row(+s: S.Scene, r: SpatialRow) -> S.Scene:
   +ok = (U32.is_lt(i, U32.from_nat(S.count(s))) && String.eq(n, S.name(t)) && Bool.not(S.includes_ancestor(s, S.id(t), parent)))
   Save.restore_if(ok, s, i, S.with_spatial(t, S.place(t), S.Spatial{parent, Pl.settle(point), enabled}))
 
-def restore_spatial(rows: List<&2, SpatialRow>, +s: S.Scene) -> S.Scene:
+def Save.restore_rows(rows: List<&2, SpatialRow>, +s: S.Scene) -> S.Scene:
   match rows:
     case Nil{}:
       s
     case Con{h, t}:
-      restore_spatial(t, Save.restore_row(s, h))
+      Save.restore_rows(t, Save.restore_row(s, h))
+
+# Row indices address the storage list. Row sequence is the display order.
+def Save.unlisted(+i: Id.Id, +seen: Map<&2, Bool>) -> Bool:
+  Bool.not(Pair.snd(Map<&2, Bool>, Bool, Map.get(Bool, False{}, seen, Id.key(i))))
+
+def Save.remaining(ids: List<&2, Id.Id>, +seen: Map<&2, Bool>) -> List<&2, Id.Id>:
+  match ids:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      +rest = Save.remaining(t, seen)
+      Bool.pick(List<&2, Id.Id>, Save.unlisted(h, seen), h <> rest, rest)
+
+def Save.restore_order(rows: List<&2, SpatialRow>, +s: S.Scene, +seen: Map<&2, Bool>, +rev: List<&2, Id.Id>) -> List<&2, Id.Id>:
+  match rows:
+    case Nil{}:
+      List.append(&2, Id.Id, List.reverse(&2, Id.Id, rev), Save.remaining(S.order(s), seen))
+    case Con{SpatialRow{i, n, _, _, _, _}, t}:
+      +id = Save.parent_at(s, i, n)
+      +keep = (Bool.not(Id.is_none(id)) && Save.unlisted(id, seen))
+      +marked = Bool.pick(Map<&2, Bool>, keep, Map.set(&2, Bool, seen, Id.key(id), True{}), seen)
+      Save.restore_order(t, s, marked, Bool.pick(List<&2, Id.Id>, keep, id <> rev, rev))
+
+def restore_spatial(rows: List<&2, SpatialRow>, +s: S.Scene) -> S.Scene:
+  match rows:
+    case Nil{}:
+      s
+    case Con{+h, +t}:
+      +all : List<&2, SpatialRow> = h <> t
+      S.with_order(Save.restore_rows(all, s), Save.restore_order(all, s, Map.new(&2, Bool), []))
 
 def Save.parent_name(t: Maybe<&2, S.Thing>) -> String:
   match t:
@@ -604,16 +634,23 @@ def Save.parent_name(t: Maybe<&2, S.Thing>) -> String:
 def Save.point(+p: Pl.Place) -> String:
   "Pl.Place{" ++ U32.show(Pl.cell_x(p)) ++ ", " ++ U32.show(Pl.cell_z(p)) ++ ", " ++ Save.v3(Pl.local(p)) ++ "}"
 
-def Save.spatial_lines(xs: List<&2, S.Thing>, +s: S.Scene, +i: U32) -> String:
+def Save.spatial_line(t: Maybe<&2, S.Thing>, +s: S.Scene, +i: Id.Id) -> String:
+  match t:
+    case None{}:
+      ""
+    case Some{+h}:
+      +p = S.parent(h)
+      ",\n   Save.SpatialRow{" ++ U32.show(S.index_of(s, i)) ++ ", " ++ String.quote(S.name(h)) ++ ", " ++ U32.show(S.index_of(s, p)) ++ ", " ++ String.quote(Save.parent_name(S.find(s, p))) ++ ", " ++ Save.point(S.root_position(h)) ++ ", " ++ Save.bool(S.enabled(h)) ++ "}"
+
+def Save.spatial_lines(xs: List<&2, Id.Id>, +s: S.Scene) -> String:
   match xs:
     case Nil{}:
       ""
     case Con{+h, t}:
-      +p = S.parent(h)
-      ",\n   Save.SpatialRow{" ++ U32.show(i) ++ ", \"" ++ S.name(h) ++ "\", " ++ U32.show(S.index_of(s, p)) ++ ", \"" ++ Save.parent_name(S.find(s, p)) ++ "\", " ++ Save.point(S.root_position(h)) ++ ", " ++ Save.bool(S.enabled(h)) ++ "}" ++ Save.spatial_lines(t, s, (i + 1 : U32))
+      Save.spatial_line(S.find(s, h), s, h) ++ Save.spatial_lines(t, s)
 
 def spatial_text(+s: S.Scene) -> String:
-  "\ndef spatial() -> List<&2, Save.SpatialRow>:\n  [" ++ String.drop(Save.spatial_lines(S.things(s), s, 0), 5n) ++ "]\n"
+  "\ndef spatial() -> List<&2, Save.SpatialRow>:\n  [" ++ String.drop(Save.spatial_lines(S.order(s), s), 5n) ++ "]\n"
 
 # ---------- Deleting ----------
 
