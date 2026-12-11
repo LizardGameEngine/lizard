@@ -113,7 +113,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // editor/workspace/effects.bend.
 
   const work = mount(document.body, {
-    init: () => Work.start(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers),
+    init: () => Work.start_with_base(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers, base),
     render: Work.render, on_event: Work.on_event, on_input: Work.on_input,
   }, {
     adopt: true,
@@ -128,6 +128,11 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The scene `next` is the one Play edits and the renderer draws: thing i of it changed.
   const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
   const carry = {
+    RenameFocus: ({ id, select }) => {
+      const control = document.getElementById(id);
+      control?.focus();
+      if (select) control?.select();
+    },
     Redraw: () => redraw(),
     // Save: Bend writes the scene's saved file (editor/hierarchy/make.bend's save_text) from the
     // scene as it was before Play, and the page sends it to the dev server (server.bend).

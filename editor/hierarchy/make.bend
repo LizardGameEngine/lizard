@@ -11,7 +11,7 @@
 # Neither works in Play: what changes in Play is the running copy, which Stop drops.
 #
 # Limits now:
-# - A thing cannot be renamed or duplicated here.
+# - Duplication is not available.
 # - Deleting a thing of the code deletes every thing with its name: things are found by name.
 
 import Base
@@ -137,17 +137,26 @@ def names_rule(rs: List<&2, R.Rule>, +name: String) -> Bool:
       (String.eq(R.thing(h), name) || names_rule(t, name))
 
 # A thing made in the editor leaves the made list; a thing of the code is written as removed.
-def cut_after(+c: W.Cut, +name: String) -> W.Cut:
-  P.pick_cut(made_has(W.made(c), name), W.rebuilt(c, without_made(W.made(c), name), W.removed(c)), W.rebuilt(c, W.made(c), List.append(&2, String, W.removed(c), [name])))
+def Mk.source_name(source: Maybe<&2, S.Thing>, +fallback: String) -> String:
+  match source:
+    case None{}:
+      fallback
+    case Some{t}:
+      S.name(t)
+
+def cut_after(+c: W.Cut, +t: S.Thing) -> W.Cut:
+  +name = S.name(t)
+  +source = Mk.source_name(S.find(W.authored(c), S.id(t)), name)
+  P.pick_cut(made_has(W.made(c), name), W.rebuilt(c, without_made(W.made(c), name), W.removed(c)), W.rebuilt(c, W.made(c), List.append(&2, String, W.removed(c), [source])))
 
 # The rules that name a thing go with it (they are its components); the rest stay as they are.
 def ruled_after(+st: W.St, +name: String) -> W.St:
   P.pick_st(names_rule(W.rules(st), name), W.with_rules(st, rules_without(W.rules(st), name)), st)
 
-def Mk.cut_one(gone: Bool, +st: W.St, +name: String) -> W.St:
+def Mk.cut_one(gone: Bool, +st: W.St, +t: S.Thing) -> W.St:
   match gone:
     case True{}:
-      W.with_cut(ruled_after(st, name), cut_after(W.cut(st), name))
+      W.with_cut(ruled_after(st, S.name(t)), cut_after(W.cut(st), t))
     case False{}:
       st
 
@@ -156,7 +165,7 @@ def Mk.cut_tree(xs: List<&2, S.Thing>, +st: W.St, +i: Id.Id) -> W.St:
     case Nil{}:
       st
     case Con{+h, t}:
-      Mk.cut_tree(t, Mk.cut_one(S.includes_ancestor(W.scene(st), i, S.id(h)), st, S.name(h)), i)
+      Mk.cut_tree(t, Mk.cut_one(S.includes_ancestor(W.scene(st), i, S.id(h)), st, h), i)
 
 def delete_one(+st: W.St, +i: Id.Id) -> W.St:
   +marked = Mk.cut_tree(S.things(W.scene(st)), st, i)
@@ -187,7 +196,9 @@ def made_now(ms: List<&2, Pre.Made>, +s: S.Scene) -> List<&2, Pre.Made>:
 # the things deleted, and the rules when they are the editor's own.
 def save_text(+st: W.St, +base: S.Scene, +now: S.Scene) -> String:
   +c = W.cut(st)
-  Save.text(W.project_folder(W.files(st)), W.scene_name(c), Save.changed(base, now), Pre.lines(made_now(W.made(c), now)), W.removed(c), W.own_rules(st), W.rules(st), Save.tags_changed(base, now), Save.attachments(now)) ++ Save.spatial_text(now)
+  +names = Save.names_changed(base, now)
+  +named = Save.renamed(names, Save.without(base, W.removed(c)))
+  Save.text(W.project_folder(W.files(st)), W.scene_name(c), Save.changed(named, now), Pre.lines(made_now(W.made(c), now)), W.removed(c), W.own_rules(st), W.rules(st), Save.tags_changed(named, now), Save.attachments(now)) ++ Save.renamed_text(names) ++ Save.spatial_text(now)
 
 # Where the scene's saved file goes.
 def save_path(+st: W.St) -> String:

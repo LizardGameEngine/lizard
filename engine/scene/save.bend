@@ -30,7 +30,7 @@
 # (settled).
 #
 # Limits now:
-# - Places, hierarchy, rules, tags and attached scripts are saved. Material values, shader
+# - Places, object names, hierarchy, rules, tags and attached scripts are saved. Material values, shader
 #   choices and clips added to characters still need save support.
 # - Rules and attached scripts are saved whole, not as a difference from the code's: after the
 #   editor saved them, one changed in the project's code is not seen.
@@ -561,6 +561,62 @@ def file(+folder: String, +scene: String) -> String:
 # A transform as Bend reads it back (projects/prefabs.bend writes the things made with it).
 def place_text(+t: Tr.Transform) -> String:
   Save.place(t)
+
+# ---------- Renaming ----------
+
+# An authored object keeps the id it had before any edits. The source name guards against
+# applying an override to a different object if the scene code changes its id assignments.
+type Renamed is Data:
+  Renamed{index: U32, generation: U32, source: String, name: String}
+
+def Save.rename_diff(original: Maybe<&2, S.Thing>, +t: S.Thing, +rest: List<&2, Renamed>) -> List<&2, Renamed>:
+  match original:
+    case None{}:
+      rest
+    case Some{+source}:
+      +id = S.id(t)
+      +from = S.name(source)
+      +to = S.name(t)
+      Bool.pick(List<&2, Renamed>, String.eq(from, to), rest, Renamed{Id.index(id), Id.generation(id), from, to} <> rest)
+
+def Save.names_changed(xs: List<&2, S.Thing>, +base: S.Scene) -> List<&2, Renamed>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      Save.rename_diff(S.find(base, S.id(h)), h, Save.names_changed(t, base))
+
+def names_changed(+base: S.Scene, +now: S.Scene) -> List<&2, Renamed>:
+  Save.names_changed(S.things(now), base)
+
+def Save.renamed_thing(found: Maybe<&2, S.Thing>, +s: S.Scene, +i: Id.Id, +source: String, +name: String) -> S.Scene:
+  match found:
+    case None{}:
+      s
+    case Some{+t}:
+      Bool.pick(S.Scene, String.eq(S.name(t), source), S.put(s, S.index_of(s, i), S.with_name(t, name)), s)
+
+def renamed(rows: List<&2, Renamed>, +s: S.Scene) -> S.Scene:
+  match rows:
+    case Nil{}:
+      s
+    case Con{Renamed{index, generation, source, name}, t}:
+      +i : Id.Id = Id.Id{index, generation}
+      renamed(t, Save.renamed_thing(S.find(s, i), s, i, source, name))
+
+def Save.renamed_lines(rows: List<&2, Renamed>) -> String:
+  match rows:
+    case Nil{}:
+      ""
+    case Con{Renamed{i, g, source, name}, t}:
+      ",\n   Save.Renamed{" ++ U32.show(i) ++ ", " ++ U32.show(g) ++ ", " ++ String.quote(source) ++ ", " ++ String.quote(name) ++ "}" ++ Save.renamed_lines(t)
+
+def renamed_text(rows: List<&2, Renamed>) -> String:
+  match rows:
+    case Nil{}:
+      ""
+    case Con{+h, +t}:
+      "\ndef renamed() -> List<&2, Save.Renamed>:\n  [" ++ String.drop(Save.renamed_lines(h <> t), 5n) ++ "]\n"
 
 # ---------- Hierarchy ----------
 

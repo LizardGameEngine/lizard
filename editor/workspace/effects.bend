@@ -21,6 +21,7 @@ import ./state.bend as W
 import ./view.bend as Work
 
 type Effect is Data:
+  RenameFocus{id: String, select: Bool}   # focus the inline field or return focus to the tree
   Redraw{}                          # draw the scene again
   Save{}                            # make the scene's saved file's text (Work.save_text) and hand it to the page (Work.save_event)
   Rules{}                           # Play gets the state's rules
@@ -101,10 +102,21 @@ def Effects.saved(saved: Bool, +st: W.St, +before: W.St, same: Bool, same_rules:
     case False{}:
       Effects.rest(st, before, same, same_rules)
 
+def Effects.rename_focus(open: Bool, was_open: Bool) -> List<&2, Effect>:
+  match open was_open:
+    case True{} False{}:
+      [RenameFocus{W.rename_field_id(), True{}}]
+    case False{} True{}:
+      [RenameFocus{W.hierarchy_tree_id(), False{}}]
+    case _ _:
+      []
+
 def after(+st: W.St, +before: W.St, +same_scene: Bool, +same_rules: Bool) -> List<&2, Effect>:
   +preview = Bool.not(U32.is_eq(Work.viewport_version(st), Work.viewport_version(before)))
-  List.append(&2, Effect, Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
-    Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules))
+  List.concat(&2, Effect, [
+    Effects.rename_focus(W.renaming(W.rename(st)), W.renaming(W.rename(before))),
+    Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
+    Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules)])
 
 # The renderer tried thing i's new shader and said what is wrong with it ("" when nothing is).
 def Effects.tried(fine: Bool, +i: U32, +problem: String) -> List<&2, Effect>:

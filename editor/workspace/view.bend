@@ -60,6 +60,7 @@ import ../shaders/view.bend as Sh
 import ../icons/view.bend as Ic
 import ../defaults/defaults.bend as D
 import ../hierarchy/make.bend as Mk
+import ../hierarchy/rename.bend as Rn
 import ../viewport/transform-gizmo.bend as G
 import ../project/templates.bend as Tp
 import ../../projects/prefabs.bend as Pre
@@ -75,8 +76,11 @@ import ./server.bend as Server
 # ---------- What editor/app.js asks ----------
 # A Bend module gives only its own defs, so what app.js asks of the state is named again here.
 
+def start_with_base(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +base: S.Scene) -> Web.Update<W.St, W.Ev>:
+  W.start(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers, base)
+
 def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>) -> Web.Update<W.St, W.Ev>:
-  W.start(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers)
+  start_with_base(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers, scene)
 
 # The scene being edited, and how many times its list of things changed (editor/app.js uploads
 # them again: platform/web/gpu-driver.js's rebuild).
@@ -122,7 +126,7 @@ def Work.on_script_hit(hit: Pick.Hit, +name: String) -> W.Ev:
       script_drop(i, name)
 
 def Work.excluded(hierarchy: W.Hierarchy) -> List<&2, Id.Id>:
-  W.Hierarchy{_, hidden, locked, _, _} = hierarchy
+  W.Hierarchy{_, hidden, locked, _, _, _} = hierarchy
   List.append(&2, Id.Id, hidden, locked)
 
 def Work.script_dropped(move: Bool, +st: W.St, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32, +name: String) -> W.Ev:
@@ -156,7 +160,7 @@ def Work.preview(filtered: Bool, +st: W.St, +s: S.Scene) -> S.Scene:
 
 # The renderer reads the viewport copy. Play and Save read the original scene.
 def Work.preview_hierarchy(+st: W.St, +s: S.Scene, h: W.Hierarchy) -> S.Scene:
-  W.Hierarchy{_, hidden, _, _, _} = h
+  W.Hierarchy{_, hidden, _, _, _, _} = h
   Work.preview((U32.is_eq(W.play_mode(st), 0) && Bool.not(List.is_empty(&2, Id.Id, hidden))), st, s)
 
 def viewport_scene(+st: W.St, +s: S.Scene) -> S.Scene:
@@ -433,6 +437,10 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.f_name{v}
     case W.h_key{_} Web.key{name, _, _}:
       W.h_key{name}
+    case W.h_name{_} Web.typed{text}:
+      W.h_name{text}
+    case W.h_rename_key{_} Web.key{name, _, _}:
+      W.h_rename_key{name}
     case W.h_menu_key{} Web.key{name, _, _}:
       Bool.pick(W.Ev, String.eq(name, "escape"), W.h_close{}, W.a_left{})
     case W.h_menu{_, _, _, parent} Web.spot{x, y, _, h}:
@@ -463,6 +471,15 @@ def Work.hierarchy_drop(move: Bool, +st: W.St, +anchor: Id.Id, +pos: W.DropPosit
       Tree.moved(st, anchor, pos, data)
     case False{}:
       P.pick_st(Id.is_none(anchor), st, Xs.added_to(st, S.index_of(W.scene(st), anchor), data))
+
+def Work.hierarchy_key(draft: Bool, f2: Bool, +st: W.St, +name: String) -> W.St:
+  match draft f2:
+    case True{} _:
+      st
+    case False{} True{}:
+      Rn.begin(st, S.id(S.at(W.scene(st), W.selected(st))))
+    case False{} False{}:
+      H.key(st, name)
 
 def step(+ev: W.Ev, +st: W.St) -> W.St:
   match ev:
@@ -495,7 +512,7 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
     case W.s_graph{name, k, text}:
       Sh.graphed(st, name, k, F32.read(text))
     case W.p_play{}:
-      W.played(st)
+      W.played(Rn.cancel(st))
     case W.p_pause{}:
       W.paused(st)
     case W.p_step{}:
@@ -515,7 +532,13 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
     case W.d_visible{}:
       Sc.visibility(st)
     case W.h_key{name}:
-      H.key(st, name)
+      Work.hierarchy_key(W.renaming(W.rename(st)), String.eq(name, "f2"), st, name)
+    case W.h_rename{id}:
+      Rn.begin(st, id)
+    case W.h_name{text}:
+      Rn.typed(W.rename(st), st, text)
+    case W.h_rename_key{name}:
+      Rn.key(String.eq(name, "escape"), String.eq(name, "enter"), st)
     case W.h_fold{id}:
       H.fold(st, id)
     case W.h_view{id}:
@@ -523,7 +546,7 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
     case W.h_lock{id}:
       P.pick_st(Mk.is_editing(st), W.toggle_lock(st, id), st)
     case W.h_menu{x, y, h, parent}:
-      P.pick_st(Mk.is_editing(st), W.with_hierarchy_menu(st, W.HierarchyMenu.At{x, y, h, parent}), st)
+      P.pick_st(Mk.is_editing(st), W.with_hierarchy_menu(Rn.cancel(st), W.HierarchyMenu.At{x, y, h, parent}), st)
     case W.h_close{}:
       W.with_hierarchy_menu(st, W.HierarchyMenu.Closed{})
     case W.h_menu_key{}:

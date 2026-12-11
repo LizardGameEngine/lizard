@@ -53,6 +53,32 @@ def edge(+i: Id.Id, +pos: W.DropPosition, +side: String) -> Web.HTML<W.Ev>:
   Ui.box(W.Ev, "span", "editor-hierarchy__edge editor-hierarchy__edge--" ++ side,
     [Web.attr{"aria-hidden", "true"}, target(i, pos)], [])
 
+def rename_field(+t: S.Thing, +text: String, +error: String) -> Web.HTML<W.Ev>:
+  +bad = Bool.not(String.is_empty(error))
+  +description = P.pick_attrs(bad, [Web.attr{"aria-describedby", "editor-hierarchy-rename-error"}], [])
+  +message = P.pick_html(bad, [
+    Ui.box(W.Ev, "div", "editor-hierarchy__rename-error",
+      [Web.attr{"id", "editor-hierarchy-rename-error"}, Web.attr{"role", "alert"}], [Web.text{error}])], [])
+  Ui.box(W.Ev, "div", "editor-hierarchy__rename", [], Ic.glyph(I.thing_glyph(t), I.thing_color(t)) <>
+    Ui.input_with(W.Ev, [Ui.input_sm{}], "editor-hierarchy__rename-input",
+      List.append(&2, Web.Attr<W.Ev>, [
+        Web.attr{"id", W.rename_field_id()}, Web.attr{"value", text}, Web.attr{"aria-label", "Object name"},
+        Web.attr{"aria-invalid", Ui.bool_text(bad)}, Web.on{Web.input{W.h_name{""}}}, Web.on{Web.key_down{W.h_rename_key{""}}}], description)) <> message)
+
+def rename_or_label(active: Bool, +t: S.Thing, +text: String, +error: String, +label: Web.HTML<W.Ev>) -> Web.HTML<W.Ev>:
+  match active:
+    case True{}:
+      rename_field(t, text, error)
+    case False{}:
+      label
+
+def name_field(draft: W.Rename, +t: S.Thing, +label: Web.HTML<W.Ev>) -> Web.HTML<W.Ev>:
+  match draft:
+    case W.Rename.Closed{}:
+      label
+    case W.Rename.Draft{id, text, error}:
+      rename_or_label(Id.same(id, S.id(t)), t, text, error, label)
+
 def row(+r: T.Row, +st: W.St) -> Web.HTML<W.Ev>:
   T.Row{T.Entry{+t, +i}, depth, pos, size, +branch} = r
   +id = S.id(t)
@@ -69,9 +95,9 @@ def row(+r: T.Row, +st: W.St) -> Web.HTML<W.Ev>:
     actions(st, id, name),
     Ui.box(W.Ev, "div", "editor-hierarchy__object", [Web.style{"--hierarchy-depth", U32.show(depth)}], [
       foldout(branch, st, id, name),
-      Web.node{"button", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "editor-hierarchy__label"},
+      name_field(W.rename(st), t, Web.node{"button", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "editor-hierarchy__label"},
         Web.attr{"type", "button"}, Web.attr{"tabindex", "-1"}, Web.attr{"title", name}, Web.on{Web.click{W.a_thing{i}}}], drag),
-        [Ic.glyph(I.thing_glyph(t), I.thing_color(t)), Ui.says(W.Ev, "span", "tree__name", name)]},
+        [Ic.glyph(I.thing_glyph(t), I.thing_color(t)), Ui.says(W.Ev, "span", "tree__name", name)]}),
       edge(id, W.DropPosition.Before{}, "before"), edge(id, W.DropPosition.After{}, "after")])]}
 
 def rows(rs: List<&2, T.Row>, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
@@ -89,7 +115,7 @@ def body(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
      Web.attr{"aria-label", "Scene: " ++ title}, target(root, W.DropPosition.Child{})], [
      Ic.glyph(I.scene_glyph(), I.color(F.Sort.Scene{})),
      Ui.says(W.Ev, "span", "tree__name", title ++ P.pick_text(W.dirty(st), "*", ""))]),
-   Web.node{"div", [Web.attr{"class", "tree editor-hierarchy__tree"}, Web.attr{"role", "tree"},
+   Web.node{"div", [Web.attr{"class", "tree editor-hierarchy__tree"}, Web.attr{"role", "tree"}, Web.attr{"id", W.hierarchy_tree_id()},
      Web.attr{"aria-label", "Scene objects"}, Web.attr{"tabindex", "0"},
      Web.attr{"aria-activedescendant", P.pick_text(W.in_scene(st), row_id(S.id(S.at(s, W.selected(st)))), "")},
      Web.on{Web.key_down{W.h_key{""}}}], rows(T.rows(st), st)},
@@ -125,10 +151,12 @@ def context_menu(menu: W.HierarchyMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
       []
     case W.HierarchyMenu.At{x, y, h, +parent}:
       +name = S.name(S.at(W.scene(st), S.index_of(W.scene(st), parent)))
+      +root = Id.is_none(parent)
+      +items = make_items(Pre.kinds(), 0, parent)
       [Ui.box(W.Ev, "div", "editor-menu-layer", [Web.on{Web.click{W.h_close{}}}, Web.on{Web.context_menu{W.h_close{}}}], []),
        Ui.box(W.Ev, "div", "menu editor-context-menu editor-hierarchy__context-menu",
-         List.append(&2, Web.Attr<W.Ev>, [Web.attr{"role", "menu"}, Web.attr{"aria-label", P.pick_text(Id.is_none(parent), "Create a root object", "Create a child of " ++ name)}], Pj.menu_place(x, y, h)),
-         make_items(Pre.kinds(), 0, parent))]
+         List.append(&2, Web.Attr<W.Ev>, [Web.attr{"role", "menu"}, Web.attr{"aria-label", P.pick_text(root, "Create a root object", "Object actions for " ++ name)}], Pj.menu_place(x, y, h)),
+         P.pick_html(root, items, Ui.menu_item(W.Ev, "pencil", "Rename", W.h_rename{parent}) <> items))]
 
 def panel(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.panel_as(W.Ev, "section", "editor-window editor-hierarchy", [Web.attr{"aria-labelledby", "editor-hierarchy-title"}], [
@@ -145,6 +173,9 @@ def styles() -> String:
   ".editor-hierarchy__object { display: flex; align-items: center; position: relative; flex: 1; min-width: 0; height: 100%; padding-inline-start: min(calc(var(--tree-indent) * var(--hierarchy-depth)), 45%); }" ++
   ".editor-hierarchy__label { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; height: 100%; text-align: start; border: 0; background: transparent; color: inherit; font: inherit; cursor: inherit; }" ++
   ".editor-hierarchy__label[draggable='true'] { cursor: grab; }" ++
+  ".editor-hierarchy__rename { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; position: relative; }" ++
+  ".editor-hierarchy__rename-input.input { flex: 1; min-width: 0; height: var(--tree-row); padding-inline: var(--space-1); border-radius: var(--radius-sm); }" ++
+  ".editor-hierarchy__rename-error { position: absolute; inset-block-start: 100%; inset-inline: 0; z-index: var(--layer-menu); white-space: normal; padding: var(--space-1); border-radius: var(--radius-sm); background: var(--surface); color: var(--danger-text); font-size: var(--text-xs); }" ++
   ".editor-hierarchy__row[data-hidden='true'] .editor-hierarchy__label { opacity: var(--disabled-opacity); }" ++
   ".editor-hierarchy__fold, .editor-hierarchy__button { flex: none; inline-size: var(--tree-row); }" ++
   ".editor-hierarchy__button.btn { min-height: 0; height: var(--tree-row); width: var(--tree-row); min-width: 0; padding: 0; }" ++
