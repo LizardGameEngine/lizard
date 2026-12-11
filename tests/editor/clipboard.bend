@@ -84,7 +84,7 @@ def checks() -> List<&2, Check>:
   +clipped_door = thing(by_key, 6)
   +clipped_sensor = thing(by_key, 7)
   +clipped_light = thing(by_key, 8)
-  +changed = send(send(copied, W.a_thing{2}), W.d_tags{"edited"})
+  +changed = send(send(copied, W.a_thing{2}), W.d_tag{id(2), "player"})
   +from_snapshot = send(changed, W.h_paste{Id.none()})
   +after_delete = send(send(send(copied, W.a_thing{1}), W.h_select{3, True{}, False{}}), W.h_delete{})
   +restored = key(after_delete, "v")

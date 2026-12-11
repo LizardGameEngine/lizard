@@ -99,13 +99,24 @@ type ClipItem is Data:
 type Clipboard is Data:
   Clipboard{items: List<&2, ClipItem>, active: Id.Id}
 
+# Which of the Inspector's inline tag controls is open.
+type TagForm is Data:
+  TagForm.Closed{}
+  TagForm.Create{text: String}
+  TagForm.ChooseDelete{}
+  TagForm.ConfirmDelete{name: String}
+
+# The Inspector's catalog for this scene, and its current field feedback.
+type ObjectFields is Data:
+  ObjectFields{tags: List<&2, String>, tag_form: TagForm, name_error: String}
+
 # The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
 # things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
 # things changed (editor/app.js uploads them again: platform/web/gpu-driver.js's rebuild), the Project
 # window's menu opened by a right click (and where), and what New is making ("folder",
 # "scene", "script" or "shader"). The authored scene identifies renamed objects by their ids.
 type Cut is Data:
-  Cut{scene: String, made: List<&2, Pre.Made>, removed: List<&2, String>, built: U32, menu: ProjectMenu, what: String, hierarchy: Hierarchy, authored: S.Scene, clipboard: Clipboard}
+  Cut{scene: String, made: List<&2, Pre.Made>, removed: List<&2, String>, built: U32, menu: ProjectMenu, what: String, hierarchy: Hierarchy, authored: S.Scene, clipboard: Clipboard, object_fields: ObjectFields}
 
 # The desk: the dock's tab (0 Project, 1 Console, 2 Animation), the Project window, the Console's
 # lines, the scene's rules (engine/script/rule.bend), whether they are the editor's own (saved in
@@ -144,9 +155,16 @@ type Ev is Data:
   d_typed{edit: O.Edit, text: String}   # a number typed in the Inspector (Transform, Animation)
   g_tool{tool: G.TransformTool}         # a Transform tool chosen
   g_place{index: U32, name: String, tool: G.TransformTool, place: Tr.Transform}
-  d_parent{index: U32}               # assign a parent, or the root
   d_visible{}                       # toggle the object's own visibility
-  d_tags{text: String}               # the Tags of the thing selected, typed in the Inspector
+  d_name{id: Id.Id, text: String}    # object name committed in the Inspector
+  d_tag{id: Id.Id, name: String}     # replace the object's tag, or clear it with an empty name
+  d_tag_open{deleting: Bool}         # show the create field or the custom-tag picker
+  d_tag_cancel{}                     # dismiss the inline tag control
+  d_tag_text{text: String}           # a keystroke in the new-tag field
+  d_tag_key{name: String}            # confirm or cancel the new-tag field from the keyboard
+  d_tag_add{}                        # create the new tag and apply it to the selected object
+  d_tag_delete_pick{name: String}    # show confirmation for the custom tag picked
+  d_tag_delete{}                     # delete the confirmed choice from the whole scene
   h_key{name: String}                # a key on the Hierarchy
   h_extend{name: String}             # extend the range with the keyboard
   h_select{index: U32, toggle: Bool, range: Bool}
@@ -246,9 +264,9 @@ def first_tab(broken: Bool) -> U32:
 # shader catalog and files, the scene's rules and whether they are the editor's own, the project's
 # name and folder, the scene's name, what the editor made and deleted in it, and the project's
 # scripts that do not compile.
-def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +authored: S.Scene) -> Web.Update<St, Ev>:
-  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored, Clipboard{[], Id.none()}}
-  Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, False{}, False{}, no_ask(), name, c}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
+def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +authored: S.Scene, +tags: List<&2, String>, +dirty: Bool) -> Web.Update<St, Ev>:
+  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored, Clipboard{[], Id.none()}, ObjectFields{tags, TagForm.Closed{}, ""}}
+  Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, dirty, False{}, no_ask(), name, c}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
 
 # ---------- The state's parts ----------
 
@@ -360,57 +378,118 @@ def with_cut(+st: St, +c: Cut) -> St:
 # ----- The scene being edited (Cut)
 
 def scene_name(+c: Cut) -> String:
-  Cut{n, _, _, _, _, _, _, _, _} = c
+  Cut{n, _, _, _, _, _, _, _, _, _} = c
   n
 
 def made(+c: Cut) -> List<&2, Pre.Made>:
-  Cut{_, m, _, _, _, _, _, _, _} = c
+  Cut{_, m, _, _, _, _, _, _, _, _} = c
   m
 
 def removed(+c: Cut) -> List<&2, String>:
-  Cut{_, _, r, _, _, _, _, _, _} = c
+  Cut{_, _, r, _, _, _, _, _, _, _} = c
   r
 
 def built(+c: Cut) -> U32:
-  Cut{_, _, _, b, _, _, _, _, _} = c
+  Cut{_, _, _, b, _, _, _, _, _, _} = c
   b
 
 def project_menu(+c: Cut) -> ProjectMenu:
-  Cut{_, _, _, _, menu, _, _, _, _} = c
+  Cut{_, _, _, _, menu, _, _, _, _, _} = c
   menu
 
 def making(+c: Cut) -> String:
-  Cut{_, _, _, _, _, w, _, _, _} = c
+  Cut{_, _, _, _, _, w, _, _, _, _} = c
   w
 
 def authored(+c: Cut) -> S.Scene:
-  Cut{_, _, _, _, _, _, _, base, _} = c
+  Cut{_, _, _, _, _, _, _, base, _, _} = c
   base
 
 def clipboard(+c: Cut) -> Clipboard:
-  Cut{_, _, _, _, _, _, _, _, clip} = c
+  Cut{_, _, _, _, _, _, _, _, clip, _} = c
   clip
 
+def object_fields.of(+c: Cut) -> ObjectFields:
+  Cut{_, _, _, _, _, _, _, _, _, fields} = c
+  fields
+
+def object_fields(+st: St) -> ObjectFields:
+  object_fields.of(cut(st))
+
+def with_object_fields.of(+c: Cut, +fields: ObjectFields) -> Cut:
+  Cut{n, m, r, b, menu, what, h, base, clip, _} = c
+  Cut{n, m, r, b, menu, what, h, base, clip, fields}
+
+def with_object_fields(+st: St, +fields: ObjectFields) -> St:
+  with_cut(st, with_object_fields.of(cut(st), fields))
+
+def custom_tags.of(+fields: ObjectFields) -> List<&2, String>:
+  ObjectFields{tags, _, _} = fields
+  tags
+
+def custom_tags(+st: St) -> List<&2, String>:
+  custom_tags.of(object_fields(st))
+
+def tag_form.of(+fields: ObjectFields) -> TagForm:
+  ObjectFields{_, form, _} = fields
+  form
+
+def tag_form(+st: St) -> TagForm:
+  tag_form.of(object_fields(st))
+
+def new_tag_field_id() -> String:
+  "inspector-new-tag"
+
+def tag_picker_id() -> String:
+  "inspector-tag-picker"
+
+def tag_delete_picker_id() -> String:
+  "inspector-delete-tag-picker"
+
+def tag_delete_cancel_id() -> String:
+  "inspector-delete-tag-cancel"
+
+def tag_form_focus(form: TagForm) -> String:
+  match form:
+    case TagForm.Closed{}:
+      tag_picker_id()
+    case TagForm.Create{_}:
+      new_tag_field_id()
+    case TagForm.ChooseDelete{}:
+      tag_delete_picker_id()
+    case TagForm.ConfirmDelete{_}:
+      tag_delete_cancel_id()
+
+def name_error.of(+fields: ObjectFields) -> String:
+  ObjectFields{_, _, error} = fields
+  error
+
+def name_error(+st: St) -> String:
+  name_error.of(object_fields(st))
+
+def clear_object_fields(+st: St) -> St:
+  with_object_fields(st, ObjectFields{custom_tags(st), TagForm.Closed{}, ""})
+
 def with_clipboard(+c: Cut, +clip: Clipboard) -> Cut:
-  Cut{n, m, r, b, menu, w, h, base, _} = c
-  Cut{n, m, r, b, menu, w, h, base, clip}
+  Cut{n, m, r, b, menu, w, h, base, _, fields} = c
+  Cut{n, m, r, b, menu, w, h, base, clip, fields}
 
 def has_clipboard(clip: Clipboard) -> Bool:
   Clipboard{items, _} = clip
   Bool.not(List.is_empty(&2, ClipItem, items))
 
 def with_made(+c: Cut, +m: List<&2, Pre.Made>) -> Cut:
-  Cut{n, _, r, b, menu, w, h, base, clip} = c
-  Cut{n, m, r, b, menu, w, h, base, clip}
+  Cut{n, _, r, b, menu, w, h, base, clip, fields} = c
+  Cut{n, m, r, b, menu, w, h, base, clip, fields}
 
 def with_removed(+c: Cut, +r: List<&2, String>) -> Cut:
-  Cut{n, m, _, b, menu, w, h, base, clip} = c
-  Cut{n, m, r, b, menu, w, h, base, clip}
+  Cut{n, m, _, b, menu, w, h, base, clip, fields} = c
+  Cut{n, m, r, b, menu, w, h, base, clip, fields}
 
 # The list of things changed: what was made and deleted now, and one more change to upload.
 def rebuilt(+c: Cut, +m: List<&2, Pre.Made>, +r: List<&2, String>) -> Cut:
-  Cut{n, _, _, b, menu, w, h, base, clip} = c
-  Cut{n, m, r, (b + 1 : U32), menu, w, h, base, clip}
+  Cut{n, _, _, b, menu, w, h, base, clip, fields} = c
+  Cut{n, m, r, (b + 1 : U32), menu, w, h, base, clip, fields}
 
 # While a file is being removed the menu stays as it is: no other menu opens, and no second
 # file is asked to be removed, until the dev server answers (settled).
@@ -433,28 +512,28 @@ def removing(+c: Cut) -> Bool:
 
 # The right click's menu: open or closed, where it was asked (x, y) and how tall the page is (h).
 def with_menu(+c: Cut, +menu: ProjectMenu) -> Cut:
-  Cut{n, m, r, b, now, w, h, base, clip} = c
-  Cut{n, m, r, b, Cut.menu_after(now, menu), w, h, base, clip}
+  Cut{n, m, r, b, now, w, h, base, clip, fields} = c
+  Cut{n, m, r, b, Cut.menu_after(now, menu), w, h, base, clip, fields}
 
 def with_making(+c: Cut, +w: String) -> Cut:
-  Cut{n, m, r, b, now, _, h, base, clip} = c
-  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w, h, base, clip}
+  Cut{n, m, r, b, now, _, h, base, clip, fields} = c
+  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w, h, base, clip, fields}
 
 # The dev server answered about the file being removed.
 def settled(+c: Cut) -> Cut:
-  Cut{n, m, r, b, _, w, h, base, clip} = c
-  Cut{n, m, r, b, ProjectMenu.Closed{}, w, h, base, clip}
+  Cut{n, m, r, b, _, w, h, base, clip, fields} = c
+  Cut{n, m, r, b, ProjectMenu.Closed{}, w, h, base, clip, fields}
 
 def hierarchy.of(c: Cut) -> Hierarchy:
-  Cut{_, _, _, _, _, _, h, _, _} = c
+  Cut{_, _, _, _, _, _, h, _, _, _} = c
   h
 
 def hierarchy(+st: St) -> Hierarchy:
   hierarchy.of(cut(st))
 
 def with_hierarchy.of(c: Cut, +h: Hierarchy) -> Cut:
-  Cut{n, m, r, b, menu, w, _, base, clip} = c
-  Cut{n, m, r, b, menu, w, h, base, clip}
+  Cut{n, m, r, b, menu, w, _, base, clip, fields} = c
+  Cut{n, m, r, b, menu, w, h, base, clip, fields}
 
 def with_hierarchy(+st: St, +h: Hierarchy) -> St:
   with_cut(st, with_hierarchy.of(cut(st), h))
@@ -873,7 +952,7 @@ def chosen(+st: St, +i: U32) -> St:
   match st:
     case Screen{s, _, b, o, l, h, r, c}:
       +active = with_asset(Screen{s, i, b, o, unpicked(l), h, r, c}, False{})
-      with_selection(with_rename(active, Rename.Closed{}), Selection{[], Id.none()})
+      with_selection(with_rename(clear_object_fields(active), Rename.Closed{}), Selection{[], Id.none()})
 
 # ---------- The script editor ----------
 

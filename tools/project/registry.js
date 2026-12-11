@@ -153,6 +153,7 @@ import ../prefabs.bend as Pre
   // A file saved before tags or attached scripts were saved has no tagged() or attached(): its
   // things keep the code's.
   t += byIndex("tagged_at", "List<&2, Save.Tagged>", scenes.map((_, i) => savedHas(i, "tagged") ? `Saved${i}.tagged()` : "[]"), "[]") + "\n";
+  t += byIndex("tag_options_at", "List<&2, String>", scenes.map((_, i) => savedHas(i, "tag_options") ? `Saved${i}.tag_options()` : "[]"), "[]") + "\n";
   t += byIndex("own_attached_at", "Bool", scenes.map((_, i) => savedHas(i, "attached") ? "True{}" : "False{}"), "False{}") + "\n";
   t += byIndex("attached_at", "List<&2, Save.Attachment>", scenes.map((_, i) => savedHas(i, "attached") ? `Saved${i}.attached()` : "[]"), "[]") + "\n";
   t += byIndex("spatial_at", "List<&2, Save.SpatialRow>", scenes.map((_, i) => savedHas(i, "spatial") ? `Saved${i}.spatial()` : "[]"), "[]") + "\n";
@@ -229,6 +230,9 @@ def made(+name: String) -> List<&2, Pre.Made>:
 
 def removed(+name: String) -> List<&2, String>:
   removed_at(index(name))
+
+def tag_options(+name: String) -> List<&2, String>:
+  tag_options_at(index(name))
 
 # ---------- Systems (systems/): over the whole scene, in file-name order ----------
 

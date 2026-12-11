@@ -36,35 +36,27 @@ def Xs.id(+k: U32, +field: String) -> String:
 
 # ---------- One field ----------
 
-def Xs.number(+k: U32, +field: String, +text: String, +step: String, +msg: W.Ev) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "editor-inspector__line", [], [
-    Web.node{"label", [Web.attr{"class", "field__label"}, Web.attr{"for", Xs.id(k, field)}], [Web.text{Xs.nice(field)}]},
-    Ui.input_with(W.Ev, [Ui.input_sm{}], "", [Web.attr{"id", Xs.id(k, field)}, Web.attr{"type", "number"}, Web.attr{"step", step},
-      Web.attr{"value", text}, Web.on{Web.input{msg}}, Web.on{Web.change{W.a_left{}}}])])
+def Xs.number(+k: U32, +field: String, +text: String, +exact: String, +step: String, +whole: Bool, +msg: W.Ev) -> Web.HTML<W.Ev>:
+  +id = Xs.id(k, field)
+  P.property_row(P.property_label(Xs.nice(field), id),
+    P.inspector_number(text, exact, step, whole, msg, [Web.attr{"id", id}]))
 
 def Xs.text(+k: U32, +field: String, +text: String) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "editor-inspector__line", [], [
-    Web.node{"label", [Web.attr{"class", "field__label"}, Web.attr{"for", Xs.id(k, field)}], [Web.text{Xs.nice(field)}]},
-    Ui.input_with(W.Ev, [Ui.input_sm{}], "", [Web.attr{"id", Xs.id(k, field)}, Web.attr{"value", text},
-      Web.on{Web.input{W.x_text{k, field, ""}}}, Web.on{Web.change{W.a_left{}}}])])
+  +id = Xs.id(k, field)
+  P.property_row(P.property_label(Xs.nice(field), id),
+    P.inspector_input(text, W.x_text{k, field, ""}, [Web.attr{"id", id}]))
 
 def Xs.flag(+k: U32, +field: String, +on: Bool) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "editor-inspector__line", [], [
-    Ui.says(W.Ev, "span", "field__label", Xs.nice(field)),
-    Ui.toggle(W.Ev, [Ui.btn_ghost{}, Ui.btn_toggle{}, Ui.btn_sm{}], "", P.pick_text(on, "On", "Off"), on, W.x_flag{k, field, Bool.not(on)})])
+  P.checkbox(Xs.nice(field), Xs.id(k, field), on, W.x_flag{k, field, Bool.not(on)}, [])
 
 def Xs.axis(+k: U32, +field: String, +a: U32, +name: String, +x: F32) -> Web.HTML<W.Ev>:
-  Ui.field_with(W.Ev, "editor-panels__field", [Web.attr{"for", Xs.id(k, field) ++ "-" ++ name}], [
-    Ui.field_label(W.Ev, name),
-    Ui.input_with(W.Ev, [Ui.input_sm{}], "", [Web.attr{"id", Xs.id(k, field) ++ "-" ++ name}, Web.attr{"type", "number"}, Web.attr{"step", "0.1"},
-      Web.attr{"value", Num.fixed(x, 2)}, Web.attr{"aria-label", Xs.nice(field) ++ " " ++ name},
-      Web.on{Web.input{W.x_vec{k, field, a, ""}}}, Web.on{Web.change{W.a_left{}}}])])
+  P.axis_field(name, P.inspector_number(Num.fixed(x, 2), F32.show(x), "0.1", False{}, W.x_vec{k, field, a, ""},
+    [Web.attr{"id", Xs.id(k, field) ++ "-" ++ name},
+     Web.attr{"aria-label", Xs.nice(field) ++ " " ++ name}]))
 
 def Xs.vec(+k: U32, +field: String, +v: V.V3) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "fieldset", "form__section editor-panels__row", [], [
-    Ui.says(W.Ev, "legend", "field__label", Xs.nice(field)),
-    Ui.box(W.Ev, "div", "editor-panels__fields", [], [
-      Xs.axis(k, field, 0, "X", V.x(v)), Xs.axis(k, field, 1, "Y", V.y(v)), Xs.axis(k, field, 2, "Z", V.z(v))])])
+  P.vector_row(Xs.nice(field), [
+    Xs.axis(k, field, 0, "X", V.x(v)), Xs.axis(k, field, 1, "Y", V.y(v)), Xs.axis(k, field, 2, "Z", V.z(v))])
 
 def Xs.thing_items(xs: List<&2, S.Thing>, +k: U32, +field: String, +n: U32, +now: Id.Id) -> List<&2, Web.HTML<W.Ev>>:
   match xs:
@@ -86,23 +78,18 @@ def Xs.name_in(m: Maybe<&2, S.Thing>) -> String:
 def Xs.ref(+st: W.St, +k: U32, +field: String, +now: Id.Id) -> Web.HTML<W.Ev>:
   +label = Xs.nice(field)
   +shown = Xs.name_in(S.find(W.scene(st), now))
-  Ui.box(W.Ev, "div", "editor-inspector__line", [], [
-    Ui.says(W.Ev, "span", "field__label", label),
-    Ui.box(W.Ev, "div", "editor-material__dropdown", [], [
-      Ui.dropdown(W.Ev,
-        Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "", [Web.attr{"type", "button"}, Web.attr{"aria-label", label ++ ": " ++ shown}], [
-          Web.node{"span", [], [Web.text{shown}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "chevron-down")]),
-        Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", label}],
-          Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitemradio"}, Web.attr{"aria-checked", Ui.bool_text(Id.is_none(now))},
-            Web.on{Web.click{W.x_ref{k, field, U32.from_nat(S.count(W.scene(st)))}}}], [Web.node{"span", [], [Web.text{"None"}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "menu__check", [], "check")]} <>
-          Xs.thing_items(S.things(W.scene(st)), k, field, 0, now)))])])
+  P.property_menu(label, shown, label,
+    Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitemradio"}, Web.attr{"aria-checked", Ui.bool_text(Id.is_none(now))},
+      Web.on{Web.click{W.x_ref{k, field, U32.from_nat(S.count(W.scene(st)))}}}], [Web.node{"span", [], [Web.text{"None"}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "menu__check", [], "check")]} <>
+    Xs.thing_items(S.things(W.scene(st)), k, field, 0, now))
 
 def Xs.field(+st: W.St, +k: U32, +field: String, +v: Val.Value) -> Web.HTML<W.Ev>:
   match v:
-    case Val.Value.Num{n}:
-      Xs.number(k, field, Num.fixed(n, 2), "0.1", W.x_num{k, field, ""})
+    case Val.Value.Num{+n}:
+      Xs.number(k, field, Num.fixed(n, 2), F32.show(n), "0.1", False{}, W.x_num{k, field, ""})
     case Val.Value.Int{n}:
-      Xs.number(k, field, U32.show(n), "1", W.x_int{k, field, ""})
+      +exact = U32.show(n)
+      Xs.number(k, field, exact, exact, "1", True{}, W.x_int{k, field, ""})
     case Val.Value.Flag{b}:
       Xs.flag(k, field, b)
     case Val.Value.Text{t}:

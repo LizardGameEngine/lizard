@@ -52,6 +52,7 @@ import Save from "../engine/scene/save.bend";
 import { createRenderer, flat } from "../platform/web/gpu-driver.js";
 import { createInput } from "../platform/web/input.js";
 import { createLoop, fitCanvas } from "../platform/web/loop.js";
+import { installNumberDrag } from "./inspector/number-drag.js";
 
 // Opens the editor on a scene (a Bend value, engine/scene/scene.bend).
 //
@@ -59,18 +60,18 @@ import { createLoop, fitCanvas } from "../platform/web/loop.js";
 // start() when none). `skins` gives, for each figure's skin name, the files
 // to draw it with (platform/web/gpu-driver.js says their shape).
 export function startEditor(opening, { skins = {}, camera = null, shaders = {}, folder = "", name = "", rules = [], ownRules = false, base = opening,
-  project = null, scene: sceneName = "", made = { $: "Nil" }, removed = { $: "Nil" }, at = "", pick = "", problems = { $: "Nil" }, code = "", offers = { $: "Nil" } } = {}) {
+  project = null, scene: sceneName = "", made = { $: "Nil" }, removed = { $: "Nil" }, at = "", pick = "", problems = { $: "Nil" }, code = "", offers = { $: "Nil" }, tagOptions = { $: "Nil" } } = {}) {
   theme({ mode: "dark", radius: "pill" });   // every button and segmented in the layout is a pill
-
-  const canvas = document.getElementById("scene");
-  let session = Play.with_rules(Play.edit(opening), rules);
-  let scene = opening;
-  // The camera drawn: the person's (Editor Defaults keeps it) while editing; in Play it follows
-  // the character (Bend's rule).
-  const view = () => Play.camera(session, Info.cam(defaults.state));
 
   // The system asking for reduced motion (ACCESSIBILITY.bend decides what it means, through Editor Defaults).
   const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const initial = Work.start_with_tags(opening, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers, base, tagOptions);
+  let scene = Work.scene(initial.state);
+  const canvas = document.getElementById("scene");
+  let session = Play.with_rules(Play.edit(scene), rules);
+  // The camera drawn: the person's (Editor Defaults keeps it) while editing; in Play it follows
+  // the character (Bend's rule).
+  const view = () => Play.camera(session, Info.cam(defaults.state));
 
   // The frames: Bend says whether a frame changes what is drawn (runs) and what the session
   // becomes (frame): the editor's clock while editing, fixed ticks while playing.
@@ -90,7 +91,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   });
   const redraw = loop.redraw;
 
-  const renderer = createRenderer(canvas, opening, { skins, redraw, shaders });
+  const renderer = createRenderer(canvas, scene, { skins, redraw, shaders });
   // Every shown thing gets its place and values again (after Play starts or stops).
   const redrawAll = () => flat(Scene.things(scene)).forEach((_, i) => renderer.edited(scene, i));
 
@@ -112,14 +113,35 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // What follows a change of its state (a shader to try, Play's mode, Save) is Bend's to say too:
   // editor/workspace/effects.bend.
 
+  let numberDragOrigin = null;
   const work = mount(document.body, {
-    init: () => Work.start_with_base(scene, still.matches, Catalog.of(folder), Files.of(folder), rules, ownRules, name, folder, sceneName, made, removed, problems, offers, base),
-    render: Work.render, on_event: Work.on_event, on_input: Work.on_input,
+    init: () => initial,
+    render: Work.render,
+    on_event: (event, state) => numberDragOrigin ? Work.inspector_drag_event(event, state, numberDragOrigin) : Work.on_event(event, state),
+    on_input: Work.on_input,
   }, {
     adopt: true,
     // What an event's change of state asks of the page is Bend's to say
     // (editor/workspace/effects.bend): here each effect is carried out, in the order given.
-    changed: (st, before) => run(Effects.after(st, before, Work.scene(st) === scene, Work.rules(st) === Work.rules(before)), st, before),
+    changed: updateWorkspace,
+  });
+
+  function updateWorkspace(st, before) {
+    run(Effects.after(st, before, Work.scene(st) === scene, Work.rules(st) === Work.rules(before)), st, before);
+  }
+
+  const numberDrag = installNumberDrag(work, (input, value, origin) => {
+    numberDragOrigin = origin;
+    try {
+      input.value = value;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    } finally {
+      numberDragOrigin = null;
+    }
+  }, (origin) => {
+    const before = work.state;
+    work.set(origin);
+    updateWorkspace(origin, before);
   });
 
   // Bend-UI's click event carries no modifiers. Forward them for the Hierarchy's row buttons.
@@ -134,11 +156,30 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     work.dispatch(action.value);
   }, true);
 
-  // Bend-UI sends key events to Bend. This bridge also cancels the browser's default action
-  // when Bend consumes a shortcut in the Hierarchy.
+  // Carry out Bend's field commands and cancel the browser's default action for editor shortcuts.
   document.body.addEventListener("keydown", (e) => {
+    if (!e.isComposing && numberDrag.cancel(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.target.matches?.("[data-inspector-tag-input]")) {
+      if (e.isComposing) e.stopPropagation();
+      else if (Work.inspector_key(e.key)) e.preventDefault();
+      return;
+    }
+    if (e.isComposing) return;
+    if (e.target.matches?.("[data-inspector-edit]")) {
+      const action = Work.inspector_key(e.key);
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (action === "cancel") e.target.value = e.target.defaultValue;
+      e.target.blur();
+      return;
+    }
     const tree = document.getElementById(Work.hierarchy_tree_id());
-    if (!tree?.contains(e.target) || e.isComposing) return;
+    if (!tree?.contains(e.target)) return;
     const action = Work.hierarchy_shortcut(work.state, e.key, e.ctrlKey, e.metaKey, e.shiftKey, e.altKey);
     if (action.$ !== "Some") return;
     e.preventDefault();
@@ -152,7 +193,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The scene `next` is the one Play edits and the renderer draws: thing i of it changed.
   const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
   const carry = {
-    HierarchyFocus: ({ id, select }) => {
+    FocusControl: ({ id, select }) => {
       const control = document.getElementById(id);
       control?.focus();
       if (select) control?.select();

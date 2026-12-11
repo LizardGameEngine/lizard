@@ -13,8 +13,6 @@
 # Limits now:
 # - Root shows In place only: the library's clips have no root track, and reading root motion is
 #   not built (engine/anim/motion.bend).
-# - A clip on the character is a pressed toggle button: Bend-UI has no selectable list yet (a
-#   request for Bend-UI).
 # - The time bar is the browser's own range input: Bend-UI has no slider (a request for Bend-UI).
 # - There is no pause icon in Bend-UI's set: while a clip plays, the Play button is tinted and
 #   its name is Stop.
@@ -158,23 +156,9 @@ def clip_facts(has: Bool, +l: W.Lib) -> List<&2, Web.HTML<W.Ev>>:
        P.fact("Category", L.entry_category(e)),
        P.fact("Length", P.seconds_text(L.entry_seconds(e))),
        P.fact("Plays", P.plays_text(L.entry_loops(e))),
-       P.labeled("Root", "editor-anim-root",
-         Ui.segmented_with(W.Ev, [], "editor-anim__wide", [Web.attr{"role", "group"}, Web.attr{"aria-labelledby", "editor-anim-root"}], [
-           Ui.choice_with(W.Ev, True{}, [Web.attr{"type", "button"}], [Web.text{"In place"}]),
-           Ui.choice_with(W.Ev, False{}, [Web.attr{"type", "button"}, Web.attr{"disabled", ""}], [Web.text{"Root motion"}])]),
-         "The clip stays where it is: code moves the character (engine/anim/locomotion.bend). This clip has no root track, and reading root motion is not built."),
-       P.labeled("Mirror", "editor-anim-mirror",
-         Ui.segmented_with(W.Ev, [], "editor-anim__wide", [Web.attr{"role", "group"}, Web.attr{"aria-labelledby", "editor-anim-mirror"}], [
-           Ui.choice_with(W.Ev, Bool.not(W.mirror(l)), Web.on{Web.click{W.a_mirror{False{}}}} <> P.disabled(Bool.not(Cat.mirrors(W.folder(l)))), [Web.text{"Off"}]),
-           Ui.choice_with(W.Ev, W.mirror(l), Web.on{Web.click{W.a_mirror{True{}}}} <> P.disabled(Bool.not(Cat.mirrors(W.folder(l)))), [Web.text{"On"}])]),
-         P.pick_text(Cat.mirrors(W.folder(l)), "On: left and right trade places.", "A clip made by code cannot be mirrored."))]
-
-def clip_toggles(+names: List<&2, String>, +n: U32, +shown: U32) -> List<&2, Web.HTML<W.Ev>>:
-  match names:
-    case Nil{}:
-      Nil{}
-    case Con{h, t}:
-      Ui.toggle(W.Ev, [Ui.btn_ghost{}, Ui.btn_toggle{}], "editor-panels__item", h, U32.is_eq(n, shown), W.a_show{n}) <> clip_toggles(t, (n + 1 : U32), shown)
+       P.fact("Root", "In place"),
+       P.checkbox("Mirror", "editor-anim-mirror", W.mirror(l), W.a_mirror{Bool.not(W.mirror(l))},
+         P.disabled(Bool.not(Cat.mirrors(W.folder(l)))))]
 
 # The picked clip, made for the character and tried on it.
 def tried(go: Bool, +st: W.St) -> W.St:
