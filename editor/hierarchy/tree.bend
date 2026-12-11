@@ -88,6 +88,47 @@ def branch(+s: S.Scene, +root: S.Thing) -> List<&2, S.Thing>:
   +groups = Tree.groups(s)
   root <> Tree.collect(S.count(s), children(groups, S.id(root)), groups, [])
 
+def contains(+set: Map<&2, Bool>, +id: Id.Id) -> Bool:
+  Pair.snd(Map<&2, Bool>, Bool, Map.get(Bool, False{}, set, Id.key(id)))
+
+def add_ids(ids: List<&2, Id.Id>, +set: Map<&2, Bool>) -> Map<&2, Bool>:
+  match ids:
+    case Nil{}:
+      set
+    case Con{h, t}:
+      add_ids(t, Map.set(&2, Bool, set, Id.key(h), True{}))
+
+def Tree.mark_if(hit: Bool, +id: Id.Id, +set: Map<&2, Bool>) -> Map<&2, Bool>:
+  match hit:
+    case True{}:
+      Map.set(&2, Bool, set, Id.key(id), True{})
+    case False{}:
+      set
+
+def Tree.mark(fuel: Nat, xs: List<&2, Entry>, +groups: Map<&2, List<&2, Entry>>, +roots: Map<&2, Bool>, +inside: Bool, +set: Map<&2, Bool>) -> Map<&2, Bool>:
+  match fuel xs:
+    case 1n++rest Con{Entry{h, _}, t}:
+      +id = S.id(h)
+      +hit = (inside || contains(roots, id))
+      +next = Tree.mark_if(hit, id, set)
+      +with_children = Tree.mark(rest, children(groups, id), groups, roots, hit, next)
+      Tree.mark(rest, t, groups, roots, inside, with_children)
+    case _ _:
+      set
+
+# Each descendant is marked once, including folded descendants and overlapping selected branches.
+def marked(+s: S.Scene, +roots: List<&2, Id.Id>) -> Map<&2, Bool>:
+  +groups = Tree.groups(s)
+  Tree.mark(S.count(s), children(groups, Id.none()), groups, add_ids(roots, Map.new(&2, Bool)), False{}, Map.new(&2, Bool))
+
+def without(ids: List<&2, Id.Id>, +gone: Map<&2, Bool>) -> List<&2, Id.Id>:
+  match ids:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      +rest = without(t, gone)
+      Bool.pick(List<&2, Id.Id>, contains(gone, h), rest, h <> rest)
+
 def payload(+i: Id.Id) -> String:
   "hierarchy:" ++ Id.key(i)
 

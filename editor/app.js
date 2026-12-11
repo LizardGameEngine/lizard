@@ -122,6 +122,18 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     changed: (st, before) => run(Effects.after(st, before, Work.scene(st) === scene, Work.rules(st) === Work.rules(before)), st, before),
   });
 
+  // Bend-UI's click event carries no modifiers. Forward them for the Hierarchy's row buttons.
+  document.body.addEventListener("click", (e) => {
+    const label = e.target.closest("[data-hierarchy-index]");
+    if (!label) return;
+    document.getElementById(Work.hierarchy_tree_id())?.focus({ preventScroll: true });
+    const action = Work.modified_pick(label.dataset.hierarchyIndex, e.ctrlKey || e.metaKey, e.shiftKey);
+    if (action.$ !== "Some") return;
+    e.preventDefault();
+    e.stopPropagation();
+    work.dispatch(action.value);
+  }, true);
+
   // Bend-UI sends key events to Bend. This bridge also cancels the browser's default action
   // when Bend consumes a shortcut in the Hierarchy.
   document.body.addEventListener("keydown", (e) => {

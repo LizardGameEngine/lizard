@@ -85,8 +85,11 @@ type Rename is Data:
   Rename.Draft{id: Id.Id, text: String, error: String}
 
 # Session-only view settings. Generation-bearing ids keep recycled objects independent.
+type Selection is Data:
+  Selection{others: List<&2, Id.Id>, anchor: Id.Id}
+
 type Hierarchy is Data:
-  Hierarchy{folded: List<&2, Id.Id>, hidden: List<&2, Id.Id>, locked: List<&2, Id.Id>, menu: HierarchyMenu, visibility: U32, rename: Rename}
+  Hierarchy{folded: List<&2, Id.Id>, hidden: List<&2, Id.Id>, locked: List<&2, Id.Id>, menu: HierarchyMenu, visibility: U32, rename: Rename, selection: Selection}
 
 # The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
 # things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
@@ -137,6 +140,8 @@ type Ev is Data:
   d_visible{}                       # toggle the object's own visibility
   d_tags{text: String}               # the Tags of the thing selected, typed in the Inspector
   h_key{name: String}                # a key on the Hierarchy
+  h_extend{name: String}             # extend the range with the keyboard
+  h_select{index: U32, toggle: Bool, range: Bool}
   h_fold{id: Id.Id}
   h_view{id: Id.Id}
   h_lock{id: Id.Id}
@@ -167,7 +172,8 @@ type Ev is Data:
   c_clear{}                          # Clear pressed
   h_make{n: U32}                     # the Hierarchy's Create: index in the prefab catalog
   h_child{n: U32, parent: Id.Id}
-  h_delete{}                         # the thing selected deleted
+  h_delete{}                         # remove the Hierarchy selection
+  h_delete_at{id: Id.Id}             # remove the object or selection targeted by the menu
   f_new{what: String}                # Create: "folder", "scene", "script" or "shader"
   f_menu{x: F32, y: F32, h: F32, path: String}  # a right click in the Project window
   f_menu_close{}                     # the right click's menu closed
@@ -231,7 +237,7 @@ def first_tab(broken: Bool) -> U32:
 # name and folder, the scene's name, what the editor made and deleted in it, and the project's
 # scripts that do not compile.
 def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +authored: S.Scene) -> Web.Update<St, Ev>:
-  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}}, authored}
+  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored}
   Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, False{}, False{}, no_ask(), name, c}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
 
 # ---------- The state's parts ----------
@@ -375,6 +381,10 @@ def with_made(+c: Cut, +m: List<&2, Pre.Made>) -> Cut:
   Cut{n, _, r, b, menu, w, h, base} = c
   Cut{n, m, r, b, menu, w, h, base}
 
+def with_removed(+c: Cut, +r: List<&2, String>) -> Cut:
+  Cut{n, m, _, b, menu, w, h, base} = c
+  Cut{n, m, r, b, menu, w, h, base}
+
 # The list of things changed: what was made and deleted now, and one more change to upload.
 def rebuilt(+c: Cut, +m: List<&2, Pre.Made>, +r: List<&2, String>) -> Cut:
   Cut{n, _, _, b, menu, w, h, base} = c
@@ -428,36 +438,36 @@ def with_hierarchy(+st: St, +h: Hierarchy) -> St:
   with_cut(st, with_hierarchy.of(cut(st), h))
 
 def hierarchy_menu.of(h: Hierarchy) -> HierarchyMenu:
-  Hierarchy{_, _, _, menu, _, _} = h
+  Hierarchy{_, _, _, menu, _, _, _} = h
   menu
 
 def hierarchy_menu(+st: St) -> HierarchyMenu:
   hierarchy_menu.of(hierarchy(st))
 
 def with_hierarchy_menu.of(panel: Hierarchy, +menu: HierarchyMenu) -> Hierarchy:
-  Hierarchy{f, h, l, _, v, r} = panel
-  Hierarchy{f, h, l, menu, v, r}
+  Hierarchy{f, h, l, _, v, r, s} = panel
+  Hierarchy{f, h, l, menu, v, r, s}
 
 def with_hierarchy_menu(+st: St, +menu: HierarchyMenu) -> St:
   with_hierarchy(st, with_hierarchy_menu.of(hierarchy(st), menu))
 
 def viewport_version.of(h: Hierarchy) -> U32:
-  Hierarchy{_, _, _, _, v, _} = h
+  Hierarchy{_, _, _, _, v, _, _} = h
   v
 
 def viewport_version(+st: St) -> U32:
   viewport_version.of(hierarchy(st))
 
 def rename.of(h: Hierarchy) -> Rename:
-  Hierarchy{_, _, _, _, _, r} = h
+  Hierarchy{_, _, _, _, _, r, _} = h
   r
 
 def rename(+st: St) -> Rename:
   rename.of(hierarchy(st))
 
 def with_rename.of(panel: Hierarchy, +rename: Rename) -> Hierarchy:
-  Hierarchy{f, h, l, m, v, _} = panel
-  Hierarchy{f, h, l, m, v, rename}
+  Hierarchy{f, h, l, m, v, _, s} = panel
+  Hierarchy{f, h, l, m, v, rename, s}
 
 def with_rename(+st: St, +rename: Rename) -> St:
   with_hierarchy(st, with_rename.of(hierarchy(st), rename))
@@ -475,6 +485,34 @@ def rename_field_id() -> String:
 def hierarchy_tree_id() -> String:
   "editor-hierarchy-tree"
 
+def W.selection_of(panel: Hierarchy) -> Selection:
+  Hierarchy{_, _, _, _, _, _, s} = panel
+  s
+
+def selection(+st: St) -> Selection:
+  W.selection_of(hierarchy(st))
+
+def W.with_selection_of(panel: Hierarchy, +selection: Selection) -> Hierarchy:
+  Hierarchy{f, h, l, m, v, r, _} = panel
+  Hierarchy{f, h, l, m, v, r, selection}
+
+def with_selection(+st: St, +selection: Selection) -> St:
+  with_hierarchy(st, W.with_selection_of(hierarchy(st), selection))
+
+def W.others_of(sel: Selection) -> List<&2, Id.Id>:
+  Selection{xs, _} = sel
+  xs
+
+def other_selected(+st: St) -> List<&2, Id.Id>:
+  W.others_of(selection(st))
+
+def W.anchor_of(sel: Selection) -> Id.Id:
+  Selection{_, id} = sel
+  id
+
+def anchor(+st: St) -> Id.Id:
+  W.anchor_of(selection(st))
+
 def W.toggle_id(was: Bool, +xs: List<&2, Id.Id>, +i: Id.Id) -> List<&2, Id.Id>:
   match was:
     case True{}:
@@ -483,29 +521,29 @@ def W.toggle_id(was: Bool, +xs: List<&2, Id.Id>, +i: Id.Id) -> List<&2, Id.Id>:
       i <> xs
 
 def folded.of(panel: Hierarchy, +i: Id.Id) -> Bool:
-  Hierarchy{f, _, _, _, _, _} = panel
+  Hierarchy{f, _, _, _, _, _, _} = panel
   Id.contains(f, i)
 
 def folded(+st: St, +i: Id.Id) -> Bool:
   folded.of(hierarchy(st), i)
 
 def hidden.of(panel: Hierarchy, +i: Id.Id) -> Bool:
-  Hierarchy{_, h, _, _, _, _} = panel
+  Hierarchy{_, h, _, _, _, _, _} = panel
   Id.contains(h, i)
 
 def hidden(+st: St, +i: Id.Id) -> Bool:
   hidden.of(hierarchy(st), i)
 
 def locked.of(panel: Hierarchy, +i: Id.Id) -> Bool:
-  Hierarchy{_, _, l, _, _, _} = panel
+  Hierarchy{_, _, l, _, _, _, _} = panel
   Id.contains(l, i)
 
 def locked(+st: St, +i: Id.Id) -> Bool:
   locked.of(hierarchy(st), i)
 
 def toggle_fold.of(panel: Hierarchy, +i: Id.Id) -> Hierarchy:
-  Hierarchy{+f, h, l, menu, v, r} = panel
-  Hierarchy{W.toggle_id(Id.contains(f, i), f, i), h, l, menu, v, r}
+  Hierarchy{+f, h, l, menu, v, r, s} = panel
+  Hierarchy{W.toggle_id(Id.contains(f, i), f, i), h, l, menu, v, r, s}
 
 def toggle_fold(+st: St, +i: Id.Id) -> St:
   with_hierarchy(st, toggle_fold.of(hierarchy(st), i))
@@ -520,22 +558,22 @@ def W.reveal_ancestors(xs: List<&2, Id.Id>, +s: S.Scene, +i: Id.Id) -> List<&2, 
       Bool.pick(List<&2, Id.Id>, ancestor, rest, p <> rest)
 
 def reveal.of(panel: Hierarchy, +s: S.Scene, +i: Id.Id) -> Hierarchy:
-  Hierarchy{f, h, l, menu, v, r} = panel
-  Hierarchy{W.reveal_ancestors(f, s, i), h, l, menu, v, r}
+  Hierarchy{f, h, l, menu, v, r, sel} = panel
+  Hierarchy{W.reveal_ancestors(f, s, i), h, l, menu, v, r, sel}
 
 def reveal(+st: St, +i: Id.Id) -> St:
   with_hierarchy(st, reveal.of(hierarchy(st), scene(st), i))
 
 def toggle_view.of(panel: Hierarchy, +i: Id.Id) -> Hierarchy:
-  Hierarchy{f, +h, l, menu, v, r} = panel
-  Hierarchy{f, W.toggle_id(Id.contains(h, i), h, i), l, menu, (v + 1 : U32), r}
+  Hierarchy{f, +h, l, menu, v, r, s} = panel
+  Hierarchy{f, W.toggle_id(Id.contains(h, i), h, i), l, menu, (v + 1 : U32), r, s}
 
 def toggle_view(+st: St, +i: Id.Id) -> St:
   with_hierarchy(st, toggle_view.of(hierarchy(st), i))
 
 def toggle_lock.of(panel: Hierarchy, +i: Id.Id) -> Hierarchy:
-  Hierarchy{f, h, +l, menu, v, r} = panel
-  Hierarchy{f, h, W.toggle_id(Id.contains(l, i), l, i), menu, v, r}
+  Hierarchy{f, h, +l, menu, v, r, s} = panel
+  Hierarchy{f, h, W.toggle_id(Id.contains(l, i), l, i), menu, v, r, s}
 
 def toggle_lock(+st: St, +i: Id.Id) -> St:
   with_hierarchy(st, toggle_lock.of(hierarchy(st), i))
@@ -750,6 +788,19 @@ def motion_event(+still: Bool) -> Ev:
 def in_scene(+st: St) -> Bool:
   U32.is_lt(selected(st), U32.from_nat(S.count(scene(st))))
 
+def W.active_when(in_scene: Bool, +st: St) -> Id.Id:
+  match in_scene:
+    case True{}:
+      S.id(S.at(scene(st), selected(st)))
+    case False{}:
+      Id.none()
+
+def active_id(+st: St) -> Id.Id:
+  W.active_when(in_scene(st), st)
+
+def selected_ids(+st: St) -> List<&2, Id.Id>:
+  Bool.pick(List<&2, Id.Id>, in_scene(st), active_id(st) <> other_selected(st), other_selected(st))
+
 # Is a character selected? The screen works on it.
 def has_character(+st: St) -> Bool:
   (in_scene(st) && S.is_rigged(S.at(scene(st), selected(st))))
@@ -799,7 +850,8 @@ def stilled(+st: St, +b: Bool) -> St:
 def chosen(+st: St, +i: U32) -> St:
   match st:
     case Screen{s, _, b, o, l, h, r, c}:
-      with_rename(with_asset(Screen{s, i, b, o, unpicked(l), h, r, c}, False{}), Rename.Closed{})
+      +active = with_asset(Screen{s, i, b, o, unpicked(l), h, r, c}, False{})
+      with_selection(with_rename(active, Rename.Closed{}), Selection{[], Id.none()})
 
 # ---------- The script editor ----------
 

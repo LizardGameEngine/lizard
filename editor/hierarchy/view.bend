@@ -18,6 +18,7 @@ import ../icons/view.bend as Ic
 import ../../projects/prefabs.bend as Pre
 import ./make.bend as Mk
 import ./tree.bend as T
+import ./select.bend as Sel
 
 def row_id(+i: Id.Id) -> String:
   "editor-hierarchy-" ++ Id.key(i)
@@ -79,46 +80,51 @@ def name_field(draft: W.Rename, +t: S.Thing, +label: Web.HTML<W.Ev>) -> Web.HTML
     case W.Rename.Draft{id, text, error}:
       rename_or_label(Id.same(id, S.id(t)), t, text, error, label)
 
-def row(+r: T.Row, +st: W.St) -> Web.HTML<W.Ev>:
+def row(+r: T.Row, +st: W.St, +selection: Map<&2, Bool>) -> Web.HTML<W.Ev>:
   T.Row{T.Entry{+t, +i}, depth, pos, size, +branch} = r
   +id = S.id(t)
   +name = S.name(t)
-  +selected = Ui.bool_text(U32.is_eq(i, W.selected(st)))
+  +selected = Ui.bool_text(T.contains(selection, id))
   +expanded = P.pick_attrs(branch, [Web.attr{"aria-expanded", Ui.bool_text(Bool.not(W.folded(st, id)))}], [])
   +drag = P.pick_attrs(Mk.is_editing(st), [Web.on{Web.drag{T.payload(id)}}], [])
   Web.node{"div", List.append(&2, Web.Attr<W.Ev>, [
     Web.attr{"class", "tree__row editor-hierarchy__row"}, Web.attr{"role", "treeitem"}, Web.attr{"id", row_id(id)},
     Web.attr{"aria-label", name}, Web.attr{"aria-level", U32.show((depth + 1 : U32))}, Web.attr{"aria-posinset", U32.show(pos)},
-    Web.attr{"aria-setsize", U32.show(size)}, Web.attr{"aria-selected", selected}, Web.attr{"aria-current", selected},
+    Web.attr{"aria-setsize", U32.show(size)}, Web.attr{"aria-selected", selected},
+    Web.attr{"aria-current", Ui.bool_text(U32.is_eq(i, W.selected(st)))},
     Web.attr{"data-hidden", Ui.bool_text(W.hidden(st, id))},
     Web.on{Web.context_menu{W.h_menu{0.0, 0.0, 0.0, id}}}, target(id, W.DropPosition.Child{})], expanded), [
     actions(st, id, name),
     Ui.box(W.Ev, "div", "editor-hierarchy__object", [Web.style{"--hierarchy-depth", U32.show(depth)}], [
       foldout(branch, st, id, name),
       name_field(W.rename(st), t, Web.node{"button", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "editor-hierarchy__label"},
-        Web.attr{"type", "button"}, Web.attr{"tabindex", "-1"}, Web.attr{"title", name}, Web.on{Web.click{W.a_thing{i}}}], drag),
+        Web.attr{"type", "button"}, Web.attr{"tabindex", "-1"}, Web.attr{"title", name},
+        Web.attr{"data-hierarchy-index", U32.show(i)}, Web.on{Web.click{W.a_thing{i}}}], drag),
         [Ic.glyph(I.thing_glyph(t), I.thing_color(t)), Ui.says(W.Ev, "span", "tree__name", name)]}),
       edge(id, W.DropPosition.Before{}, "before"), edge(id, W.DropPosition.After{}, "after")])]}
 
-def rows(rs: List<&2, T.Row>, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+def rows(rs: List<&2, T.Row>, +st: W.St, +selection: Map<&2, Bool>) -> List<&2, Web.HTML<W.Ev>>:
   match rs:
     case Nil{}:
       []
     case Con{+h, t}:
-      row(h, st) <> rows(t, st)
+      row(h, st, selection) <> rows(t, st, selection)
 
 def body(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   +title = W.scene_name(W.cut(st))
   +s = W.scene(st)
   +root = Id.none()
+  +visible = T.rows(st)
+  +active = W.active_id(st)
+  +selection = T.add_ids(W.selected_ids(st), Map.new(&2, Bool))
   [Ui.box(W.Ev, "div", "editor-hierarchy__scene", [
      Web.attr{"aria-label", "Scene: " ++ title}, target(root, W.DropPosition.Child{})], [
      Ic.glyph(I.scene_glyph(), I.color(F.Sort.Scene{})),
      Ui.says(W.Ev, "span", "tree__name", title ++ P.pick_text(W.dirty(st), "*", ""))]),
    Web.node{"div", [Web.attr{"class", "tree editor-hierarchy__tree"}, Web.attr{"role", "tree"}, Web.attr{"id", W.hierarchy_tree_id()},
-     Web.attr{"aria-label", "Scene objects"}, Web.attr{"tabindex", "0"},
-     Web.attr{"aria-activedescendant", P.pick_text(W.in_scene(st), row_id(S.id(S.at(s, W.selected(st)))), "")},
-     Web.on{Web.key_down{W.h_key{""}}}], rows(T.rows(st), st)},
+     Web.attr{"aria-label", "Scene objects"}, Web.attr{"tabindex", "0"}, Web.attr{"aria-multiselectable", "true"},
+     Web.attr{"aria-activedescendant", P.pick_text(Sel.visible(visible, active), row_id(active), "")},
+     Web.on{Web.key_down{W.h_key{""}}}], rows(visible, st, selection)},
    Ui.box(W.Ev, "div", "editor-hierarchy__space", [target(root, W.DropPosition.Child{})],
      P.pick_html(Nat.is_eq(S.count(s), 0n), [P.help("The scene is empty.")], []))]
 
@@ -157,7 +163,8 @@ def context_menu(menu: W.HierarchyMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
        Ui.box(W.Ev, "div", "menu editor-context-menu editor-hierarchy__context-menu",
          List.append(&2, Web.Attr<W.Ev>, [Web.attr{"role", "menu"}, Web.attr{"aria-label", P.pick_text(root, "Create a root object", "Object actions for " ++ name)}], Pj.menu_place(x, y, h)),
          P.pick_html(root, items, Ui.menu_item(W.Ev, "pencil", "Rename", W.h_rename{parent}) <>
-           Ui.menu_item(W.Ev, "copy", "Duplicate", W.h_duplicate{parent}) <> items))]
+           Ui.menu_item(W.Ev, "copy", "Duplicate", W.h_duplicate{parent}) <>
+           Ui.menu_item(W.Ev, "trash-2", "Delete", W.h_delete_at{parent}) <> items))]
 
 def panel(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.panel_as(W.Ev, "section", "editor-window editor-hierarchy", [Web.attr{"aria-labelledby", "editor-hierarchy-title"}], [
@@ -171,6 +178,7 @@ def styles() -> String:
   ".editor-hierarchy__scene { display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--tree-row); padding: var(--space-1) var(--space-2); border-bottom: var(--border-width) solid var(--border); color: var(--text-detail); font-size: var(--text-xs); }" ++
   ".editor-hierarchy__tree { flex: none; padding: var(--space-1); }" ++
   ".editor-hierarchy__row { gap: 0; padding: 0; }" ++
+  ".editor-hierarchy__row[aria-selected='true'] { background: var(--surface-2); color: var(--text); font-weight: var(--weight-medium); }" ++
   ".editor-hierarchy__object { display: flex; align-items: center; position: relative; flex: 1; min-width: 0; height: 100%; padding-inline-start: min(calc(var(--tree-indent) * var(--hierarchy-depth)), 45%); }" ++
   ".editor-hierarchy__label { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; height: 100%; text-align: start; border: 0; background: transparent; color: inherit; font: inherit; cursor: inherit; }" ++
   ".editor-hierarchy__label[draggable='true'] { cursor: grab; }" ++
@@ -221,7 +229,8 @@ def fold(+st: W.St, +id: Id.Id) -> W.St:
   +s = W.scene(st)
   +selected = S.id(S.at(s, W.selected(st)))
   +now = W.toggle_fold(st, id)
-  P.pick_st((Bool.not(W.folded(st, id)) && S.includes_ancestor(s, id, selected) && Bool.not(Id.same(id, selected))),
+  P.pick_st((Nat.is_eq(List.length(&2, Id.Id, W.other_selected(st)), 0n) && Bool.not(W.folded(st, id))
+    && S.includes_ancestor(s, id, selected) && Bool.not(Id.same(id, selected))),
     W.chosen(now, S.index_of(s, id)), now)
 
 def lateral_selected(right: Bool, +st: W.St, +t: S.Thing, +i: U32, +branch: Bool, +tail: List<&2, T.Row>) -> W.St:
@@ -242,14 +251,22 @@ def lateral(rs: List<&2, T.Row>, +st: W.St, +right: Bool) -> W.St:
         _ => lateral(tail, st, right))
       act(Unit{})
 
-def cursor(+st: W.St, +name: String) -> W.St:
+def cursor_index(+st: W.St, +name: String) -> U32:
   +rs = T.rows(st)
   +i = W.selected(st)
   +start = first(rs, i)
-  +next = P.pick_u(String.eq(name, "home"), start,
+  P.pick_u(String.eq(name, "home"), start,
     P.pick_u(String.eq(name, "end"), last(rs, i),
       neighbor(rs, i, start, String.eq(name, "arrowdown"), start)))
-  P.pick_st(U32.is_eq(i, next), st, W.chosen(st, next))
+
+def cursor(+st: W.St, +name: String) -> W.St:
+  Sel.pick(st, cursor_index(st, name), False{}, False{})
+
+def extend(+st: W.St, +name: String) -> W.St:
+  Sel.pick(st, cursor_index(st, name), False{}, True{})
+
+def range_key(+name: String) -> Bool:
+  (String.eq(name, "arrowdown") || String.eq(name, "arrowup") || String.eq(name, "home") || String.eq(name, "end"))
 
 def key_action(del: Bool, left: Bool, right: Bool, walk: Bool, close: Bool, +st: W.St, +name: String) -> W.St:
   match del left right walk close:
@@ -269,5 +286,5 @@ def key_action(del: Bool, left: Bool, right: Bool, walk: Bool, close: Bool, +st:
 def key(+st: W.St, +name: String) -> W.St:
   key_action((String.eq(name, "delete") || String.eq(name, "backspace")),
     String.eq(name, "arrowleft"), String.eq(name, "arrowright"),
-    (String.eq(name, "arrowdown") || String.eq(name, "arrowup") || String.eq(name, "home") || String.eq(name, "end")),
+    range_key(name),
     String.eq(name, "escape"), st, name)

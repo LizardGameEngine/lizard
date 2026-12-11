@@ -6,7 +6,7 @@
 #   made(st, k)   a thing of kind k (Pre.kinds()'s place k) at the World's origin, with a name no
 #                 other thing has ("Plane", then "Plane 2"), selected
 #   made_under    the same creation at a parent's local origin
-#   deleted(st)   the thing selected, gone, with the rules that name it (its components)
+#   deleted(st)   the selected branches, gone, with the rules that name their things
 #
 # Neither works in Play: what changes in Play is the running copy, which Stop drops.
 #
@@ -22,6 +22,7 @@ import ../../engine/script/rule.bend as R
 import ../../projects/prefabs.bend as Pre
 import ../workspace/state.bend as W
 import ../workspace/pieces.bend as P
+import ./tree.bend as Tree
 
 def names_go(xs: List<&2, S.Thing>) -> List<&2, String>:
   match xs:
@@ -146,32 +147,54 @@ def Mk.source_name(source: Maybe<&2, S.Thing>, +fallback: String) -> String:
 def cut_after(+c: W.Cut, +t: S.Thing) -> W.Cut:
   +name = S.name(t)
   +source = Mk.source_name(S.find(W.authored(c), S.id(t)), name)
-  P.pick_cut(made_has(W.made(c), name), W.rebuilt(c, without_made(W.made(c), name), W.removed(c)), W.rebuilt(c, W.made(c), List.append(&2, String, W.removed(c), [source])))
+  P.pick_cut(made_has(W.made(c), name), W.with_made(c, without_made(W.made(c), name)),
+    W.with_removed(c, List.append(&2, String, W.removed(c), [source])))
 
 # The rules that name a thing go with it (they are its components); the rest stay as they are.
 def ruled_after(+st: W.St, +name: String) -> W.St:
   P.pick_st(names_rule(W.rules(st), name), W.with_rules(st, rules_without(W.rules(st), name)), st)
 
-def Mk.cut_one(gone: Bool, +st: W.St, +t: S.Thing) -> W.St:
-  match gone:
-    case True{}:
-      W.with_cut(ruled_after(st, S.name(t)), cut_after(W.cut(st), t))
-    case False{}:
-      st
+type Remaining is Data:
+  Remaining{reversed: List<&2, S.Thing>, ids: Id.Ids, workspace: W.St}
 
-def Mk.cut_tree(xs: List<&2, S.Thing>, +st: W.St, +i: Id.Id) -> W.St:
+def Mk.cut_one(gone: Bool, +t: S.Thing, res: Remaining) -> Remaining:
+  match gone res:
+    case True{} Remaining{rev, ids, +st}:
+      Remaining{rev, Id.taken(ids, S.id(t)), W.with_cut(ruled_after(st, S.name(t)), cut_after(W.cut(st), t))}
+    case False{} Remaining{rev, ids, st}:
+      Remaining{t <> rev, ids, st}
+
+def Mk.cut_tree(xs: List<&2, S.Thing>, +gone: Map<&2, Bool>, +res: Remaining) -> Remaining:
   match xs:
     case Nil{}:
-      st
+      res
     case Con{+h, t}:
-      Mk.cut_tree(t, Mk.cut_one(S.includes_ancestor(W.scene(st), i, S.id(h)), st, h), i)
+      Mk.cut_tree(t, gone, Mk.cut_one(Tree.contains(gone, S.id(h)), h, res))
 
-def delete_one(+st: W.St, +i: Id.Id) -> W.St:
-  +marked = Mk.cut_tree(S.things(W.scene(st)), st, i)
-  W.with_dirty(W.chosen(W.with_scene(marked, S.remove(W.scene(st), i)), 0), True{})
+def Mk.finish(res: Remaining, +order: List<&2, Id.Id>) -> W.St:
+  Remaining{rev, ids, +st} = res
+  +scene : S.Scene = S.Scene{List.reverse(&2, S.Thing, rev), ids, order}
+  +c = W.cut(st)
+  +next = W.with_cut(W.with_scene(st, scene), W.rebuilt(c, W.made(c), W.removed(c)))
+  +cleared = W.chosen(next, U32.from_nat(S.count(scene)))
+  W.with_dirty(W.with_hierarchy_menu(cleared, W.HierarchyMenu.Closed{}), True{})
+
+def Mk.delete(editing: Bool, xs: List<&2, Id.Id>, +st: W.St) -> W.St:
+  match editing xs:
+    case True{} Con{h, t}:
+      +s = W.scene(st)
+      +gone = Tree.marked(s, h <> t)
+      Mk.finish(Mk.cut_tree(S.things(s), gone, Remaining{[], S.ids(s), st}), Tree.without(S.order(s), gone))
+    case _ _:
+      st
 
 def deleted(+st: W.St) -> W.St:
-  P.pick_st((is_editing(st) && W.in_scene(st)), delete_one(st, S.id(S.at(W.scene(st), W.selected(st)))), st)
+  Mk.delete((is_editing(st) && Bool.not(W.renaming(W.rename(st)))), W.selected_ids(st), st)
+
+def deleted_at(+st: W.St, +id: Id.Id) -> W.St:
+  +selection = W.selected_ids(st)
+  +valid = (is_editing(st) && Bool.not(W.renaming(W.rename(st))) && Id.alive(S.ids(W.scene(st)), id))
+  Mk.delete(valid, Bool.pick(List<&2, Id.Id>, Id.contains(selection, id), selection, [id]), st)
 
 # ---------- Saving ----------
 

@@ -37,6 +37,7 @@
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
+import ../../node_modules/bend-ui/SPEC.bend as Spec
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/pick.bend as Pick
@@ -50,6 +51,7 @@ import ./pieces.bend as P
 import ../scene/view.bend as Sc
 import ../hierarchy/view.bend as H
 import ../hierarchy/tree.bend as Tree
+import ../hierarchy/select.bend as Sel
 import ../viewport/select.bend as Select
 import ../inspector/view.bend as I
 import ../inspector/rules.bend as Ru
@@ -127,7 +129,7 @@ def Work.on_script_hit(hit: Pick.Hit, +name: String) -> W.Ev:
       script_drop(i, name)
 
 def Work.excluded(hierarchy: W.Hierarchy) -> List<&2, Id.Id>:
-  W.Hierarchy{_, hidden, locked, _, _, _} = hierarchy
+  W.Hierarchy{_, hidden, locked, _, _, _, _} = hierarchy
   List.append(&2, Id.Id, hidden, locked)
 
 def Work.script_dropped(move: Bool, +st: W.St, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32, +name: String) -> W.Ev:
@@ -161,7 +163,7 @@ def Work.preview(filtered: Bool, +st: W.St, +s: S.Scene) -> S.Scene:
 
 # The renderer reads the viewport copy. Play and Save read the original scene.
 def Work.preview_hierarchy(+st: W.St, +s: S.Scene, h: W.Hierarchy) -> S.Scene:
-  W.Hierarchy{_, hidden, _, _, _, _} = h
+  W.Hierarchy{_, hidden, _, _, _, _, _} = h
   Work.preview((U32.is_eq(W.play_mode(st), 0) && Bool.not(List.is_empty(&2, Id.Id, hidden))), st, s)
 
 def viewport_scene(+st: W.St, +s: S.Scene) -> S.Scene:
@@ -187,6 +189,16 @@ def gizmo_key(+st: W.St, +code: String) -> Maybe<&2, W.Ev>:
 
 def hierarchy_tree_id() -> String:
   W.hierarchy_tree_id()
+
+def Work.modified_row(i: Maybe<&2, U32>, +toggle: Bool, +range: Bool) -> Maybe<&2, W.Ev>:
+  match i:
+    case Some{n}:
+      Bool.pick(Maybe<&2, W.Ev>, (toggle || range), Some{W.h_select{n, toggle, range}}, None{})
+    case None{}:
+      None{}
+
+def modified_pick(+index: String, +toggle: Bool, +range: Bool) -> Maybe<&2, W.Ev>:
+  Work.modified_row(U32.read(index), toggle, range)
 
 def Work.duplicate_key(valid: Bool, +st: W.St) -> Maybe<&2, W.Ev>:
   match valid:
@@ -451,8 +463,9 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.k_typed{v}
     case W.f_name{_} Web.typed{v}:
       W.f_name{v}
-    case W.h_key{_} Web.key{name, _, _}:
-      W.h_key{name}
+    case W.h_key{_} Web.key{+name, mods, _}:
+      +shift = U32.is_eq((mods .&. Spec.shift() : U32), Spec.shift())
+      Bool.pick(W.Ev, (shift && H.range_key(name)), W.h_extend{name}, W.h_key{name})
     case W.h_name{_} Web.typed{text}:
       W.h_name{text}
     case W.h_rename_key{_} Web.key{name, _, _}:
@@ -549,6 +562,10 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Sc.visibility(st)
     case W.h_key{name}:
       Work.hierarchy_key(W.renaming(W.rename(st)), String.eq(name, "f2"), st, name)
+    case W.h_extend{name}:
+      P.pick_st(W.renaming(W.rename(st)), st, H.extend(st, name))
+    case W.h_select{i, toggle, range}:
+      Sel.pick(Rn.cancel(st), i, toggle, range)
     case W.h_rename{id}:
       Rn.begin(st, id)
     case W.h_duplicate{id}:
@@ -611,6 +628,8 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Mk.made_under(W.with_hierarchy_menu(st, W.HierarchyMenu.Closed{}), n, parent)
     case W.h_delete{}:
       Mk.deleted(st)
+    case W.h_delete_at{id}:
+      Mk.deleted_at(st, id)
     case W.f_new{what}:
       Pj.started(st, what)
     case W.f_menu{x, y, h, path}:
