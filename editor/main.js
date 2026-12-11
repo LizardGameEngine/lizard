@@ -23,6 +23,7 @@ startEditor(Project.opened(project, scene), {
   ownRules: Project.has_saved_rules(project, scene),
   made: Project.made(project, scene),
   removed: Project.removed(project, scene),
+  tagOptions: Project.tag_options(project, scene),
   base: Project.code(project, scene),
   camera: Project.camera(project),
   shaders: shaders[Project.folder(project)],

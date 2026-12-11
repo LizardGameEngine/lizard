@@ -133,16 +133,15 @@ def nothing_to_do(+st: W.St) -> String:
 def unit_range(rgb: Bool) -> List<&2, Web.Attr<W.Ev>>:
   match rgb:
     case True{}:
-      [Web.attr{"step", "0.01"}, Web.attr{"min", "0"}, Web.attr{"max", "1"}]
+      [Web.attr{"min", "0"}, Web.attr{"max", "1"}]
     case False{}:
-      [Web.attr{"step", "any"}]
+      []
 
-def number_field(+label: String, +id: String, +value: F32, +name: String, +k: U32, rgb: Bool) -> Web.HTML<W.Ev>:
-  Ui.field_with(W.Ev, "editor-panels__field", [Web.attr{"for", id}], [
-    Ui.field_label(W.Ev, label),
-    Ui.input_with(W.Ev, [Ui.input_sm{}], "", List.append(&2, Web.Attr<W.Ev>, [
-      Web.attr{"id", id}, Web.attr{"type", "number"}, Web.attr{"value", F32.show(value)}, Web.attr{"aria-label", label},
-      Web.on{Web.input{W.s_number{name, k, ""}}}, Web.on{Web.change{W.a_left{}}}], unit_range(rgb)))])
+def number_field(+label: String, +id: String, +value: F32, +name: String, +k: U32, +rgb: Bool) -> Web.HTML<W.Ev>:
+  +exact = F32.show(value)
+  +step = P.pick_text(rgb, F32.show(Num.fine_step()), "any")
+  P.inspector_number(exact, exact, step, False{}, W.s_number{name, k, ""},
+    Web.attr{"id", id} <> Web.attr{"aria-label", label} <> unit_range(rgb))
 
 def nth(xs: List<&2, F32>, +k: U32) -> F32:
   match xs:
@@ -154,13 +153,6 @@ def nth(xs: List<&2, F32>, +k: U32) -> F32:
           h
         case _:
           nth(t, (k - 1 : U32))
-
-def on_text(on: Bool) -> String:
-  match on:
-    case True{}:
-      "On"
-    case False{}:
-      "Off"
 
 def other(on: Bool) -> F32:
   match on:
@@ -182,32 +174,22 @@ def choice_items(cs: List<&2, A.Choice>, +name: String, +now: F32) -> List<&2, W
 def control_field(c: A.Control, +name: String, +label: String, +v: List<&2, F32>, +id: String) -> Web.HTML<W.Ev>:
   match c:
     case A.AsNumber{}:
-      number_field(label, id, nth(v, 0), name, 0, False{})
+      P.property_row(P.property_label(label, id), number_field(label, id, nth(v, 0), name, 0, False{}))
     case A.AsColor{}:
-      Ui.box(W.Ev, "fieldset", "form__section editor-material__group", [], [
-        Ui.says(W.Ev, "legend", "field__label", label),
-        Ui.box(W.Ev, "div", "editor-panels__fields", [], [
-          number_field("R", id ++ "-r", nth(v, 0), name, 0, True{}),
-          number_field("G", id ++ "-g", nth(v, 1), name, 1, True{}),
-          number_field("B", id ++ "-b", nth(v, 2), name, 2, True{})])])
+      P.vector_row(label, [
+        P.axis_field("R", number_field(label ++ " R", id ++ "-r", nth(v, 0), name, 0, True{})),
+        P.axis_field("G", number_field(label ++ " G", id ++ "-g", nth(v, 1), name, 1, True{})),
+        P.axis_field("B", number_field(label ++ " B", id ++ "-b", nth(v, 2), name, 2, True{}))])
     case A.AsToggle{}:
-      Ui.box(W.Ev, "div", "field editor-material__field", [], [
-        Ui.says(W.Ev, "span", "field__label", label),
-        Ui.button_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_toggle{}, Ui.btn_sm{}], "editor-material__toggle", [Web.attr{"type", "button"}, Web.attr{"aria-label", label}, Web.attr{"aria-pressed", Ui.bool_text(F32.is_eq(nth(v, 0), 1.0))}, Web.on{Web.click{W.s_set{name, other(F32.is_eq(nth(v, 0), 1.0))}}}], [Web.text{on_text(F32.is_eq(nth(v, 0), 1.0))}])])
+      +on = F32.is_eq(nth(v, 0), 1.0)
+      P.checkbox(label, id, on, W.s_set{name, other(on)}, [])
     case A.AsSlider{lo, hi, step}:
-      Ui.box(W.Ev, "label", "field editor-material__field", [], [
-        Ui.says(W.Ev, "span", "field__label", label),
+      P.property_row(P.property_label(label, id),
         Ui.box(W.Ev, "span", "editor-material__slider", [], [
           Web.node{"input", [Web.attr{"class", "editor-material__range"}, Web.attr{"id", id}, Web.attr{"type", "range"}, Web.attr{"aria-label", label}, Web.attr{"min", F32.show(lo)}, Web.attr{"max", F32.show(hi)}, Web.attr{"step", F32.show(step)}, Web.prop{"value", F32.show(nth(v, 0))}, Web.on{Web.input{W.s_number{name, 0, ""}}}], []},
-          Ui.says(W.Ev, "output", "meta mono", F32.show(nth(v, 0)))])])
+          Ui.says(W.Ev, "output", "meta mono", F32.show(nth(v, 0)))]))
     case A.AsDropdown{+cs}:
-      Ui.box(W.Ev, "div", "field editor-material__field", [], [
-        Ui.says(W.Ev, "span", "field__label", label),
-        Ui.box(W.Ev, "div", "editor-material__dropdown", [], [
-          Ui.dropdown(W.Ev,
-            Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "", [Web.attr{"type", "button"}, Web.attr{"aria-label", label ++ ": " ++ A.choice_label(cs, nth(v, 0))}], [
-              Web.node{"span", [], [Web.text{A.choice_label(cs, nth(v, 0))}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "chevron-down")]),
-            Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", label}], choice_items(cs, name, nth(v, 0))))])])
+      P.property_menu(label, A.choice_label(cs, nth(v, 0)), label, choice_items(cs, name, nth(v, 0)))
 
 def param_fields(ps: List<&2, A.Param>, +vs: List<&2, Mat.Value>) -> List<&2, Web.HTML<W.Ev>>:
   match ps:
@@ -217,14 +199,25 @@ def param_fields(ps: List<&2, A.Param>, +vs: List<&2, Mat.Value>) -> List<&2, We
       control_field(A.control(h), A.param_name(h), A.param_label(h), A.value(h, vs), "editor-shaders-" ++ A.param_name(h)) <> param_fields(t, vs)
 
 # A graph's values: a number, or R G B for three.
-def graph_value_fields(xs: List<&2, F32>, +name: String, +k: U32, +three: Bool) -> List<&2, Web.HTML<W.Ev>>:
+def graph_number(+name: String, +k: U32, +x: F32, +label: String) -> Web.HTML<W.Ev>:
+  P.inspector_number(Num.fixed(x, 2), F32.show(x), F32.show(Num.fine_step()), False{}, W.s_graph{name, k, ""},
+    [Web.attr{"aria-label", label}])
+
+def graph_value_fields(xs: List<&2, F32>, +name: String, +k: U32) -> List<&2, Web.HTML<W.Ev>>:
   match xs:
     case Nil{}:
       Nil{}
     case h <> t:
-      Ui.field_with(W.Ev, "editor-panels__field", [], [
-        Ui.field_label(W.Ev, O.label_for(three, name, k)),
-        Ui.input_with(W.Ev, [Ui.input_sm{}], "", [Web.attr{"type", "number"}, Web.attr{"step", "0.01"}, Web.attr{"value", Num.fixed(h, 2)}, Web.attr{"aria-label", O.label_for(three, name, k)}, Web.on{Web.input{W.s_graph{name, k, ""}}}, Web.on{Web.change{W.a_left{}}}])]) <> graph_value_fields(t, name, (k + 1 : U32), three)
+      +axis = O.label_for(True{}, name, k)
+      P.axis_field(axis, graph_number(name, k, h, name ++ " " ++ axis)) <>
+        graph_value_fields(t, name, (k + 1 : U32))
+
+def graph_row(xs: List<&2, F32>, +name: String) -> Web.HTML<W.Ev>:
+  match xs:
+    case Con{h, Nil{}}:
+      P.property(name, graph_number(name, 0, h, name))
+    case _:
+      P.vector_row(name, graph_value_fields(xs, name, 0))
 
 def graph_values(vs: List<&2, Mat.Value>) -> List<&2, Web.HTML<W.Ev>>:
   match vs:
@@ -232,9 +225,7 @@ def graph_values(vs: List<&2, Mat.Value>) -> List<&2, Web.HTML<W.Ev>>:
       Nil{}
     case h <> t:
       Mat.Value{+name, +xs} = h
-      Ui.box(W.Ev, "fieldset", "form__section editor-material__group", [], [
-        Ui.says(W.Ev, "legend", "field__label", name),
-        Ui.box(W.Ev, "div", "editor-panels__fields", [], graph_value_fields(xs, name, 0, Nat.is_eq(List.length(&2, F32, xs), 3n)))]) <> graph_values(t)
+      graph_row(xs, name) <> graph_values(t)
 
 # The preset applied, as its own settings describe it. The original graph
 # has no settings to show.
@@ -271,13 +262,8 @@ def shader_name(+st: W.St) -> String:
 # The Shader menu: the thing's original graph and the project's shaders; one that could not be
 # used cannot be chosen.
 def shader_menu(+st: W.St) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "field editor-material__field", [], [
-    Ui.says(W.Ev, "span", "field__label", "Shader"),
-    Ui.box(W.Ev, "div", "editor-material__dropdown", [], [
-      Ui.dropdown(W.Ev,
-        Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "", [Web.attr{"type", "button"}, Web.attr{"aria-label", "Shader: " ++ shader_name(st)}], [
-          Web.node{"span", [], [Web.text{shader_name(st)}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "chevron-down")]),
-        Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Shader"}], List.append(&2, Web.HTML<W.Ev>, graph_item(has_original(st), st), asset_items(A.assets(catalog(st)), st))))])])
+  P.property_menu("Shader", shader_name(st), "Shader",
+    List.append(&2, Web.HTML<W.Ev>, graph_item(has_original(st), st), asset_items(A.assets(catalog(st)), st)))
 
 def material_controls(graph: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   match graph:

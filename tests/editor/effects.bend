@@ -42,7 +42,7 @@ def after(+ev: W.Ev, +st: W.St) -> W.St:
 
 def name(e: E.Effect) -> String:
   match e:
-    case E.HierarchyFocus{id, select}:
+    case E.FocusControl{id, select}:
       Bool.pick(String, select, "Select ", "Focus ") ++ id
     case E.Redraw{}:
       "Redraw"

@@ -418,6 +418,10 @@ def Save.names(xs: List<&2, String>) -> String:
     case Con{+h, +t}:
       String.quote(h) ++ ", " ++ Save.names(t)
 
+# Editor-only choices for the scene, including tags no object currently uses.
+def tag_options_text(+tags: List<&2, String>) -> String:
+  Save.text_if(List.is_empty(&2, String, tags), "", "\ndef tag_options() -> List<&2, String>:\n  [" ++ Save.names(tags) ++ "]\n")
+
 def Save.bool(b: Bool) -> String:
   match b:
     case True{}:

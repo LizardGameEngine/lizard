@@ -225,6 +225,20 @@ def removed(+p: Project, +sc: String) -> List<&2, String>:
     case Arena{}:
       ArenaP.removed(sc)
 
+# Extra tag choices saved by the editor for this scene.
+def tag_options(+p: Project, +sc: String) -> List<&2, String>:
+  match p:
+    case Water{}:
+      WaterP.tag_options(sc)
+    case Character{}:
+      CharacterP.tag_options(sc)
+    case Mannequin{}:
+      MannequinP.tag_options(sc)
+    case Animation{}:
+      AnimationP.tag_options(sc)
+    case Arena{}:
+      ArenaP.tag_options(sc)
+
 # A project's main scene, as it opens, and its rules (what a published game plays).
 def start(+p: Project) -> S.Scene:
   opened(p, main(p))

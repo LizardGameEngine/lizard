@@ -16,12 +16,13 @@
 #   scenes thing by thing after every event would cost more than the event.
 
 import Base
+import ../../engine/scene/id.bend as Id
 import ../viewport/transform-gizmo.bend as G
 import ./state.bend as W
 import ./view.bend as Work
 
 type Effect is Data:
-  HierarchyFocus{id: String, select: Bool}   # focus the inline field or return focus to the tree
+  FocusControl{id: String, select: Bool}  # focus an editor control and optionally select its text
   Redraw{}                          # draw the scene again
   Save{}                            # make the scene's saved file's text (Work.save_text) and hand it to the page (Work.save_event)
   Rules{}                           # Play gets the state's rules
@@ -112,19 +113,30 @@ def Effects.menu_closed(before: W.HierarchyMenu, now: W.HierarchyMenu) -> Bool:
 def Effects.hierarchy_focus(open: Bool, was_open: Bool, menu_action: Bool) -> List<&2, Effect>:
   match open was_open menu_action:
     case True{} False{} _:
-      [HierarchyFocus{W.rename_field_id(), True{}}]
+      [FocusControl{W.rename_field_id(), True{}}]
     case False{} True{} _:
-      [HierarchyFocus{W.hierarchy_tree_id(), False{}}]
+      [FocusControl{W.hierarchy_tree_id(), False{}}]
     case False{} False{} True{}:
-      [HierarchyFocus{W.hierarchy_tree_id(), False{}}]
+      [FocusControl{W.hierarchy_tree_id(), False{}}]
     case _ _ _:
+      []
+
+def Effects.tag_focus(changed: Bool, +id: String, +st: W.St, +before: W.St) -> List<&2, Effect>:
+  match changed:
+    case True{}:
+      Effects.when((Bool.not(W.shows_asset(st)) && U32.is_eq(W.play_mode(st), 0) && Id.same(W.active_id(st), W.active_id(before))),
+        FocusControl{id, False{}})
+    case False{}:
       []
 
 def after(+st: W.St, +before: W.St, +same_scene: Bool, +same_rules: Bool) -> List<&2, Effect>:
   +preview = Bool.not(U32.is_eq(Work.viewport_version(st), Work.viewport_version(before)))
   +menu_closed = Effects.menu_closed(W.hierarchy_menu(before), W.hierarchy_menu(st))
+  +tag_focus = W.tag_form_focus(W.tag_form(st))
+  +prior_tag_focus = W.tag_form_focus(W.tag_form(before))
   List.concat(&2, Effect, [
     Effects.hierarchy_focus(W.renaming(W.rename(st)), W.renaming(W.rename(before)), menu_closed),
+    Effects.tag_focus(Bool.not(String.eq(tag_focus, prior_tag_focus)), tag_focus, st, before),
     Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
     Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules)])
 

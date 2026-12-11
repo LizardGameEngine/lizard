@@ -1,6 +1,6 @@
 # The Inspector: what was selected last, as Unity's Inspector shows it (Unreal: Details).
 #
-#   a thing (Hierarchy, viewport)   its components, one section each: Transform; Material for a
+#   a thing (Hierarchy, viewport)   its object properties, followed by its components, one section each: Transform; Material for a
 #                                   shown thing (editor/shaders/); Animation for a character
 #                                   (editor/scene/); one Rule for each rule that names it
 #                                   (engine/script/rule.bend, editor/inspector/rules.bend); one for
@@ -19,10 +19,9 @@
 # is always one the engine knows how to run.
 #
 # Limits now:
-# - Add Component offers Rule only: a thing's look (shown, character, hidden) is set in the
-#   project's code.
-# - A component cannot be removed, except a Rule; Delete removes the whole thing
-#   (editor/hierarchy/make.bend).
+# - Add Component offers rules and the project's scripts. A thing's built-in components follow
+#   its scene data.
+# - Rules and attached scripts can be removed. Built-in components have no remove action here.
 # - A file's text is shown as it is, without colors, and cannot be edited here (a script is
 #   edited in the script editor).
 
@@ -44,6 +43,7 @@ import ../project/files.bend as F
 import ./rules.bend as Ru
 import ./scripts.bend as Xs
 import ../hierarchy/make.bend as Mk
+import ./objects.bend as Ob
 
 # ---------- A rule ----------
 
@@ -74,55 +74,33 @@ def nth_name(names: List<&2, String>, +n: U32) -> String:
 
 # A field with a menu: its label, the choice shown, and the menu's items.
 def menu_field(+label: String, +now: String, +items: List<&2, Web.HTML<W.Ev>>) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "editor-inspector__line", [], [
-    Ui.says(W.Ev, "span", "field__label", label),
-    Ui.box(W.Ev, "div", "editor-material__dropdown", [], [
-      Ui.dropdown(W.Ev,
-        Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "", [Web.attr{"type", "button"}, Web.attr{"aria-label", label ++ ": " ++ now}], [
-          Web.node{"span", [], [Web.text{now}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "chevron-down")]),
-        Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", label}], items))])])
+  P.property_menu(label, now, label, items)
 
 def number_input(+id: String, +label: String, +x: F32, +step: String, +msg: W.Ev) -> Web.HTML<W.Ev>:
-  Ui.input_with(W.Ev, [Ui.input_sm{}], "", [Web.attr{"id", id}, Web.attr{"type", "number"}, Web.attr{"step", step}, Web.attr{"value", Num.fixed(x, 2)},
-    Web.attr{"aria-label", label}, Web.on{Web.input{msg}}, Web.on{Web.change{W.a_left{}}}])
+  P.inspector_number(Num.fixed(x, 2), F32.show(x), step, False{}, msg, [Web.attr{"id", id}, Web.attr{"aria-label", label}])
 
 def axis_field(+k: U32, +a: U32, +name: String, +x: F32) -> Web.HTML<W.Ev>:
-  Ui.field_with(W.Ev, "editor-panels__field", [Web.attr{"for", "rule-" ++ U32.show(k) ++ "-" ++ name}], [
-    Ui.field_label(W.Ev, name),
-    number_input("rule-" ++ U32.show(k) ++ "-" ++ name, "Move " ++ name ++ ", in meters", x, "0.1", W.r_num{k, a, ""})])
+  P.axis_field(name, number_input("rule-" ++ U32.show(k) ++ "-" ++ name, "Move " ++ name ++ ", in meters", x, "0.1", W.r_num{k, a, ""}))
 
 # What the response needs: Move's X Y Z, Turn's degrees, or the clip Play plays.
 def response_fields(+d: R.Response, +k: U32, +st: W.St, +rigged: Bool) -> List<&2, Web.HTML<W.Ev>>:
   match d:
     case R.Response.Move{v}:
-      [Ui.box(W.Ev, "fieldset", "form__section editor-panels__row", [], [
-        Ui.says(W.Ev, "legend", "field__label", "By (m)"),
-        Ui.box(W.Ev, "div", "editor-panels__fields", [], [
-          axis_field(k, 0, "X", V.x(Ru.move_of(d))),
-          axis_field(k, 1, "Y", V.y(Ru.move_of(d))),
-          axis_field(k, 2, "Z", V.z(Ru.move_of(d)))])])]
+      [P.vector_row("By (m)", [
+        axis_field(k, 0, "X", V.x(v)), axis_field(k, 1, "Y", V.y(v)), axis_field(k, 2, "Z", V.z(v))])]
     case R.Response.Turn{_}:
-      [Ui.box(W.Ev, "div", "editor-inspector__line", [], [
-        Web.node{"label", [Web.attr{"class", "field__label"}, Web.attr{"for", "rule-" ++ U32.show(k) ++ "-angle"}], [Web.text{"Angle (°)"}]},
-        number_input("rule-" ++ U32.show(k) ++ "-angle", "Turn, in degrees", Ru.degrees_of(d), "1", W.r_num{k, 0, ""})]),
-       P.help("Around the World's up. A positive angle turns +Z toward +X.")]
+      +id = "rule-" ++ U32.show(k) ++ "-angle"
+      [P.property_row(P.property_label("Angle (°)", id),
+        number_input(id, "Turn, in degrees", Ru.degrees_of(d), "1", W.r_num{k, 0, ""}))]
     case R.Response.Play{c}:
       P.pick_html(rigged,
         [menu_field("Clip", nth_name("Locomotion" <> Fig.clip_names(W.figure(st)), c), clip_items("Locomotion" <> Fig.clip_names(W.figure(st)), 0, c, k))],
         [P.help("Play needs a character: this thing has no clips.")])
 
-def trigger_help(+w: R.Trigger) -> String:
-  match w:
-    case R.Trigger.Clicked{}:
-      "In Play, when the thing is clicked."
-    case R.Trigger.Started{}:
-      "Once, when Play starts."
-
 def rule_section(+r: R.Rule, +k: U32, +st: W.St, +rigged: Bool) -> Web.HTML<W.Ev>:
   R.Rule{_, +w, +d} = r
   P.section("Rule", W.still(st), List.append(&2, Web.HTML<W.Ev>, [
     menu_field("When", nth_name(Ru.trigger_names(), Ru.trigger_n(w)), menu_items(Ru.trigger_names(), 0, Ru.trigger_n(w), k, True{})),
-    P.help(trigger_help(w)),
     menu_field("Do", nth_name(Ru.response_names(), Ru.response_n(d)), menu_items(Ru.response_names(), 0, Ru.response_n(d), k, False{}))],
     List.append(&2, Web.HTML<W.Ev>, response_fields(d, k, st, rigged), [
       Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_danger{}, Ui.btn_sm{}], "editor-inspector__remove", [Web.on{Web.click{W.r_drop{k}}}], [
@@ -138,23 +116,14 @@ def rule_sections(rs: List<&2, R.Rule>, +k: U32, +name: String, +st: W.St, +rigg
 
 # Add Component: a Rule, or one of the project's scripts (editor/inspector/scripts.bend). Off in Play.
 def add_component(+st: W.St) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "editor-inspector__add", [], [
-    Ui.dropdown(W.Ev,
-      Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}, Ui.btn_wide{}], "", Web.attr{"type", "button"} <> P.disabled(Bool.not(Mk.is_editing(st))), [
-        Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.node{"span", [], [Web.text{"Add Component"}]}]),
-      Ui.menu_with(W.Ev, [], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Add Component"}],
-        Ui.menu_item(W.Ev, "mouse-pointer-click", "Rule", W.r_add{}) <> Xs.menu_items(st)))])
+  Ui.dropdown(W.Ev,
+    Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "editor-inspector__add",
+      Web.attr{"type", "button"} <> P.disabled(Bool.not(Mk.is_editing(st))),
+      [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.text{"Add Component"}]),
+    Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Add Component"}],
+      Ui.menu_item(W.Ev, "mouse-pointer-click", "Rule", W.r_add{}) <> Xs.menu_items(st)))
 
 # ---------- A thing ----------
-
-# Delete: the thing and its rules (editor/hierarchy/make.bend). Off in Play.
-def delete_button(+st: W.St) -> Web.HTML<W.Ev>:
-  Ui.box(W.Ev, "div", "editor-inspector__add", [], [
-    Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_danger{}, Ui.btn_sm{}], "", Web.on{Web.click{W.h_delete{}}} <> P.disabled(Bool.not(Mk.is_editing(st))), [
-      Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "trash-2"), Web.text{"Delete thing"}])])
-
-def look_name(+t: S.Thing) -> String:
-  P.pick_text(S.is_rigged(t), "Character", P.pick_text(S.is_shown(t), "Shown", "Hidden"))
 
 def look_sections(+st: W.St, +t: S.Thing) -> List<&2, Web.HTML<W.Ev>>:
   P.pick_html(S.is_rigged(t), [Sc.animation(st)], P.pick_html(S.is_shown(t), [Sh.material_section(st)], Nil{}))
@@ -166,12 +135,11 @@ def thing_body(has: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
     case True{}:
       +t = Sc.thing(st)
       List.append(&2, Web.HTML<W.Ev>, [
-        Ui.box(W.Ev, "div", "editor-inspector__head", [], [
-          Ui.says(W.Ev, "span", "item-title", S.name(t)), Ui.says(W.Ev, "span", "tag", look_name(t))]),
-        Sc.transform(st), Sc.tags(st)],
+        Ui.box(W.Ev, "div", "editor-inspector__component-actions", [], [add_component(st)]),
+        Sc.transform(st)],
       List.append(&2, Web.HTML<W.Ev>, look_sections(st, t),
       List.append(&2, Web.HTML<W.Ev>, Xs.sections(st),
-      List.append(&2, Web.HTML<W.Ev>, rule_sections(W.rules(st), 0, S.name(t), st, S.is_rigged(t)), [add_component(st), delete_button(st)]))))
+        rule_sections(W.rules(st), 0, S.name(t), st, S.is_rigged(t)))))
 
 # ---------- An asset ----------
 
@@ -258,11 +226,65 @@ def panel(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.panel_as(W.Ev, "section", "editor-window editor-inspector",
     Web.attr{"aria-labelledby", "editor-inspector-title"} <>
       P.pick_attrs((Mk.is_editing(st) && W.in_scene(st) && Bool.not(W.shows_asset(st))),
-        [Web.on{Web.drop{W.x_add_to{W.selected(st), ""}}}], Nil{}), [
+        [Web.on{Web.drop{W.x_add_to{W.selected(st), ""}}}], Nil{}),
     Ui.panel_header(W.Ev, [
       Web.node{"span", [Web.attr{"id", "editor-inspector-title"}], [Web.text{"Inspector"}]},
-      Ui.says(W.Ev, "span", "meta", title(W.shows_asset(st), st))]),
-    Ui.panel_body_with(W.Ev, "editor-window__body editor-panels__body", [], body(W.shows_asset(st), st))])
+      Ui.says(W.Ev, "span", "meta", P.pick_text(W.shows_asset(st), title(True{}, st), ""))]) <>
+      List.append(&2, Web.HTML<W.Ev>, Ob.header(st),
+      [Ui.panel_body_with(W.Ev, "editor-window__body editor-inspector__body", [], body(W.shows_asset(st), st))]))
+
+def styles() -> String:
+  ".editor-inspector { grid-column: 3; grid-row: 2 / 4; border-left: var(--border-width) solid var(--border); }" ++
+  ".editor-inspector__body { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2); }" ++
+  ".editor-inspector__object { flex: none; min-width: 0; padding: var(--space-1) var(--space-2) var(--space-2); background: var(--bg); border-bottom: var(--border-width) solid var(--border); }" ++
+  ".editor-inspector__object-title { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding-inline: var(--space-2); }" ++
+  ".editor-inspector__object-title h3 { margin: 0; font-size: var(--text-sm); }" ++
+  ".editor-inspector__object .editor-inspector__line { border-top: 0; border-radius: var(--radius-sm); }" ++
+  ".editor-inspector__field-stack { display: grid; min-width: 0; gap: var(--space-1); }" ++
+  ".editor-inspector__error { margin: 0; font-size: var(--text-sm); color: var(--danger-text); overflow-wrap: anywhere; }" ++
+  ".editor-inspector__visibility, .editor-inspector__tag-actions { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }" ++
+  ".editor-inspector__visibility label { cursor: pointer; }" ++
+  ".editor-inspector__tag-menu { max-width: var(--inspector-width); max-height: calc(100dvh / 2); overflow: auto; }" ++
+  ".editor-inspector__tag-divider { border-bottom: var(--border-width) solid var(--border); }" ++
+  ".editor-inspector__component-actions { display: flex; justify-content: flex-end; }" ++
+  ".editor-inspector__add.btn { flex: none; border-radius: var(--radius-sm); }" ++
+  ".editor-inspector__section { min-width: 0; background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-md); }" ++
+  ".editor-inspector__section > summary { min-height: var(--control-md); padding: var(--space-1) var(--space-2); background: var(--surface-2); border-radius: var(--radius-md); }" ++
+  ".editor-inspector__section[open] > summary { border-bottom: var(--border-width) solid var(--border); border-radius: var(--radius-md) var(--radius-md) 0 0; }" ++
+  ".editor-inspector__section > summary:hover { background: color-mix(in srgb, var(--surface-2), var(--accent-soft)); }" ++
+  ".editor-inspector__section .disclosure__title { font-size: var(--text-sm); overflow-wrap: anywhere; }" ++
+  ".editor-inspector__properties { display: grid; grid-template-columns: minmax(0, 1fr); }" ++
+  ".editor-inspector__line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: var(--space-1) var(--space-2); }" ++
+  ".editor-inspector__line + .editor-inspector__line { border-top: var(--border-width) solid var(--border); }" ++
+  ".editor-inspector__line:focus-within { background: var(--surface-2); }" ++
+  ".editor-inspector__line > .field__label { overflow-wrap: anywhere; }" ++
+  ".editor-inspector__value { min-width: 0; }" ++
+  ".editor-inspector__read { font-size: var(--text-sm); overflow-wrap: anywhere; }" ++
+  ".editor-inspector__value .input { display: block; width: 100%; min-width: 0; padding-inline: var(--space-2); border-radius: var(--radius-sm); }" ++
+  ".editor-inspector__value input[type='number'] { appearance: textfield; padding-inline-end: var(--space-1); font-variant-numeric: tabular-nums; }" ++
+  ".editor-inspector__value input[type='number']::-webkit-inner-spin-button { appearance: none; margin: 0; }" ++
+  ".editor-inspector__value [data-inspector-number]:hover:not(:focus) { cursor: ew-resize; }" ++
+  "body[data-inspector-number-drag], body[data-inspector-number-drag] * { cursor: ew-resize !important; user-select: none; }" ++
+  ".editor-inspector__axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }" ++
+  ".editor-inspector__axis { position: relative; min-width: 0; color: var(--text-2); }" ++
+  ".editor-inspector__axis[data-axis='X'], .editor-inspector__axis[data-axis='R'] { color: var(--danger-text); }" ++
+  ".editor-inspector__axis[data-axis='Y'], .editor-inspector__axis[data-axis='G'] { color: var(--success-text); }" ++
+  ".editor-inspector__axis[data-axis='Z'], .editor-inspector__axis[data-axis='B'] { color: var(--accent); }" ++
+  ".editor-inspector__axis > span { position: absolute; inset-inline-start: var(--space-1); inset-block: 0; display: grid; place-items: center; pointer-events: none; font-size: var(--text-xs); font-weight: var(--weight-semibold); }" ++
+  ".editor-inspector__axis .input[type='number'] { padding-inline-start: calc(var(--icon-sm) + var(--space-1)); }" ++
+  ".editor-inspector__checkbox { display: block; margin: 0; inline-size: var(--icon-md); block-size: var(--icon-md); accent-color: var(--accent); cursor: pointer; }" ++
+  ".editor-inspector__checkbox:disabled { cursor: default; }" ++
+  ".editor-inspector__value .dropdown, .editor-inspector__value .dropdown > .btn { display: flex; width: 100%; min-width: 0; }" ++
+  ".editor-inspector__value .dropdown > .btn { justify-content: space-between; border-radius: var(--radius-sm); }" ++
+  ".editor-inspector__choice { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" ++
+  ".editor-inspector__value .dropdown > .btn > .icon { flex: none; }" ++
+  ".editor-inspector__remove { justify-self: end; margin: var(--space-1) var(--space-2); }" ++
+  ".editor-inspector__properties > .editor-anim__help { padding: var(--space-2); }" ++
+  ".editor-inspector__text { margin: 0; padding: var(--space-2); max-height: calc(var(--side-width) * 2); overflow: auto; font-family: var(--font-mono); font-size: var(--text-xs); line-height: var(--leading-body); white-space: pre; background: var(--surface-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-md); }" ++
+  ".editor-inspector__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
+  ".editor-material__slider { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); }" ++
+  ".editor-material__range { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }" ++
+  ".editor-material__slider > output { font-variant-numeric: tabular-nums; max-width: var(--space-8); overflow: hidden; text-overflow: ellipsis; }"
 
 # ---------- What its clicks mean ----------
 

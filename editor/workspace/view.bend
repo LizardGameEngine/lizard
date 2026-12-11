@@ -19,8 +19,8 @@
 # of the dev server (a folder made, a file read, the scene saved) is sent by Bend-UI's driver,
 # as server.bend says, and the answer comes back as an event.
 #
-# The sizes are Bend-UI's: the Hierarchy and the Inspector are as wide as Bend-UI's side bar
-# (TOKENS.bend's side_width), and the dock is as tall as they are wide.
+# The Hierarchy and dock use Bend-UI's side bar token. The Inspector adds spacing for inline
+# fields, up to one of the workspace's three columns of screen width on a desktop.
 #
 # Accessibility (ACCESSIBILITY.bend): nothing here moves by itself (see each window). The body says
 # data-motion="reduce" while reduce motion is on, so nothing moves under the pointer either
@@ -49,6 +49,7 @@ import ../../engine/render/shader/asset.bend as A
 import ./state.bend as W
 import ./pieces.bend as P
 import ../scene/view.bend as Sc
+import ../scene/panels.bend as O
 import ../hierarchy/view.bend as H
 import ../hierarchy/tree.bend as Tree
 import ../hierarchy/select.bend as Sel
@@ -74,13 +75,19 @@ import ../code/completion.bend as Cp
 import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
+import ../inspector/objects.bend as Ob
 import ./server.bend as Server
 
 # ---------- What editor/app.js asks ----------
 # A Bend module gives only its own defs, so what app.js asks of the state is named again here.
 
+def start_with_tags(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +base: S.Scene, +tags: List<&2, String>) -> Web.Update<W.St, W.Ev>:
+  +prepared = Ob.normalize(scene)
+  W.start(Ob.prepared_scene(prepared), still, catalog, paths, rules, own, name, folder, sc, made, removed,
+    broken, offers, base, Ob.custom_options(scene, tags), Ob.changed_tags(prepared))
+
 def start_with_base(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +base: S.Scene) -> Web.Update<W.St, W.Ev>:
-  W.start(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers, base)
+  start_with_tags(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers, base, [])
 
 def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>) -> Web.Update<W.St, W.Ev>:
   start_with_base(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers, scene)
@@ -226,6 +233,13 @@ def hierarchy_shortcut(+st: W.St, +key: String, +ctrl: Bool, +meta: Bool, +shift
   Work.hierarchy_chord((Bool.not(shift || alt) && (ctrl || meta) && Bool.not(ctrl && meta) && Dup.allowed(st)),
     String.to_lower(key), st)
 
+def inspector_key(+key: String) -> String:
+  +name = String.to_lower(key)
+  P.pick_text(String.eq(name, "enter"), "commit", P.pick_text(String.eq(name, "escape"), "cancel", ""))
+
+def inspector_drag_key(+st: W.St) -> String:
+  P.pick_text((W.in_scene(st) && Bool.not(W.shows_asset(st))), Id.key(W.active_id(st)) ++ "/" ++ U32.show(W.play_mode(st)), "")
+
 def gizmo_event(index: U32, name: String, tool: G.TransformTool, place: Tr.Transform) -> W.Ev:
   W.g_place{index, name, tool, place}
 
@@ -360,7 +374,7 @@ def showing(+st: W.St) -> Web.HTML<W.Ev>:
 # (Hierarchy, viewport, Inspector) and three rows (toolbar, viewport, dock); the editor's window,
 # which is already on the page, takes the middle.
 def styles() -> String:
-  "body[data-editor] { display: grid; grid-template-columns: var(--side-width) minmax(0, 1fr) var(--side-width); grid-template-rows: auto minmax(0, 1fr) var(--side-width); height: 100dvh; overflow: hidden; gap: 0; }" ++
+  "body[data-editor] { --inspector-width: min(calc(var(--side-width) + var(--space-8) + var(--space-6)), max(var(--side-width), calc(100vw / 3))); display: grid; grid-template-columns: var(--side-width) minmax(0, 1fr) var(--inspector-width); grid-template-rows: auto minmax(0, 1fr) var(--side-width); height: 100dvh; overflow: hidden; gap: 0; }" ++
   "body[data-editor] > .window { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; border-radius: 0; }" ++
   ".editor-toolbar { grid-column: 1 / 4; grid-row: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: var(--border-width) solid var(--border); background: var(--bg); }" ++
   ".editor-toolbar__start { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }" ++
@@ -371,13 +385,6 @@ def styles() -> String:
   ".editor-window__body { flex: 1; overflow: auto; min-height: 0; }" ++
   ".editor-hierarchy { grid-column: 1; grid-row: 2; border-right: var(--border-width) solid var(--border); }" ++
   ".editor-hierarchy__tree:focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: var(--focus-offset); border-radius: var(--radius-sm); }" ++
-  ".editor-inspector { grid-column: 3; grid-row: 2 / 4; border-left: var(--border-width) solid var(--border); }" ++
-  ".editor-inspector__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
-  ".editor-inspector__line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
-  ".editor-inspector__line .input { width: 100%; min-width: 0; }" ++
-  ".editor-inspector__add { display: flex; justify-content: center; padding: var(--space-3) var(--space-2); }" ++
-  ".editor-inspector__remove { align-self: flex-start; }" ++
-  ".editor-inspector__text { margin: 0 var(--space-2); padding: var(--space-2); max-height: calc(var(--side-width) * 2); overflow: auto; font-family: var(--font-mono); font-size: var(--text-xs); line-height: var(--leading-body); white-space: pre; background: var(--surface-2); border: var(--border-width) solid var(--border); border-radius: var(--radius-md); }" ++
   ".editor-dock { grid-column: 1 / 3; grid-row: 3; border-top: var(--border-width) solid var(--border); }" ++
   ".editor-dock__bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-bottom: var(--border-width) solid var(--border); min-width: 0; }" ++
   ".editor-dock__scroll { flex: 1; overflow: auto; min-height: 0; padding: var(--space-2); }" ++
@@ -403,29 +410,14 @@ def styles() -> String:
   ".editor-transport__time { flex: 1; min-width: var(--space-8); accent-color: var(--accent); }" ++
   ".editor-transport__read { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }" ++
   ".editor-transport__motion { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }" ++
-  ".editor-material__field, .editor-material__group { padding: var(--space-1) var(--space-2); min-width: 0; }" ++
-  ".editor-material__group { border: 0; margin: 0; }" ++
-  ".editor-material__group .input { padding: 0 var(--space-1); }" ++
-  ".editor-material__dropdown, .editor-material__dropdown > .dropdown, .editor-material__dropdown > .dropdown > .btn { width: 100%; }" ++
-  ".editor-material__dropdown > .dropdown > .btn { justify-content: space-between; }" ++
-  ".editor-material__toggle { align-self: flex-start; }" ++
-  ".editor-material__slider { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); }" ++
-  ".editor-material__range { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }" ++
   ".editor-anim__list { display: flex; flex-direction: column; gap: var(--space-1); }" ++
   ".editor-anim__picture { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); background: var(--bg); border: var(--border-width) solid var(--border); stroke: var(--text-2); stroke-width: var(--space-hairline); stroke-linecap: round; fill: none; }" ++
   ".editor-anim__picture circle { fill: var(--text-2); stroke: none; }" ++
-  ".editor-anim__fact { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }" ++
-  ".editor-anim__fact > .detail { text-align: right; min-width: 0; overflow-wrap: anywhere; }" ++
-  ".editor-anim__stack { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
   ".editor-anim__help { margin: 0; font-size: var(--text-sm); line-height: var(--leading-ui); color: var(--text-detail); }" ++
   ".editor-anim__foot { display: flex; flex-direction: column; padding: var(--space-2); }" ++
-  ".editor-anim__wide { display: flex; }" ++
-  ".editor-anim__wide > button { flex: 1; padding: 0 var(--space-2); }" ++
-  ".editor-anim__wide > button:disabled { opacity: var(--disabled-opacity); cursor: default; }" ++
   ".editor-menu-layer { position: fixed; inset: 0; z-index: var(--layer-menu); }" ++
   ".editor-context-menu { position: fixed; top: auto; z-index: var(--layer-menu); }" ++
-  ".editor-inspector__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); }" ++
-  Ic.styles() ++ Ce.styles() ++ H.styles()
+  Ic.styles() ++ Ce.styles() ++ H.styles() ++ I.styles()
 
 def Work.menu_keys(menu: W.HierarchyMenu) -> List<&2, Web.Attr<W.Ev>>:
   match menu:
@@ -457,8 +449,12 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.s_number{n, k, v}
     case W.s_graph{n, k, _} Web.typed{v}:
       W.s_graph{n, k, v}
-    case W.d_tags{_} Web.typed{v}:
-      W.d_tags{v}
+    case W.d_name{id, _} Web.typed{v}:
+      W.d_name{id, v}
+    case W.d_tag_text{_} Web.typed{v}:
+      W.d_tag_text{v}
+    case W.d_tag_key{_} Web.key{name, _, _}:
+      W.d_tag_key{name}
     case W.d_typed{e, _} Web.typed{v}:
       W.d_typed{e, v}
     case W.r_num{k, a, _} Web.typed{v}:
@@ -555,23 +551,37 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
     case W.s_graph{name, k, text}:
       Sh.graphed(st, name, k, F32.read(text))
     case W.p_play{}:
-      W.played(Rn.cancel(st))
+      W.played(Rn.cancel(W.clear_object_fields(st)))
     case W.p_pause{}:
       W.paused(st)
     case W.p_step{}:
       W.stepped(st)
     case W.p_save{}:
       W.saved(st)
-    case W.d_tags{text}:
-      Sc.tagged(st, text)
+    case W.d_name{id, text}:
+      Ob.renamed(st, id, text)
+    case W.d_tag{id, name}:
+      Ob.selected(st, id, name)
+    case W.d_tag_open{deleting}:
+      Ob.tag_open(st, deleting)
+    case W.d_tag_cancel{}:
+      Ob.tag_cancel(st)
+    case W.d_tag_text{text}:
+      Ob.tag_typed(st, text)
+    case W.d_tag_key{name}:
+      Ob.tag_key(st, name)
+    case W.d_tag_add{}:
+      Ob.tag_added(st)
+    case W.d_tag_delete_pick{name}:
+      Ob.delete_pick(st, name)
+    case W.d_tag_delete{}:
+      Ob.tag_deleted(st)
     case W.d_typed{e, text}:
       Sc.typed(st, e, text)
     case W.g_tool{tool}:
       W.set_tool(st, tool)
     case W.g_place{i, name, tool, place}:
       W.gizmo_place(st, i, name, tool, place)
-    case W.d_parent{i}:
-      Sc.parented(st, i)
     case W.d_visible{}:
       Sc.visibility(st)
     case W.h_key{name}:
@@ -716,3 +726,15 @@ def View.sent(+ev: W.Ev, +next: W.St, +before: W.St) -> Web.Update<W.St, W.Ev>:
 # What is asked of the dev server and of the browser's address goes with it (server.bend).
 def on_event(+ev: W.Ev, +st: W.St) -> Web.Update<W.St, W.Ev>:
   View.sent(ev, Sh.remembered(step(ev, st)), st)
+
+# Each rotation sample edits the angles at the press, so a quaternion split near 90 degrees
+# cannot feed different angles into the next sample of the same drag.
+def inspector_drag_event(+ev: W.Ev, +st: W.St, +origin: W.St) -> Web.Update<W.St, W.Ev>:
+  match ev:
+    case W.d_typed{O.Rot{axis}, text}:
+      +thing = Sc.thing(st)
+      +place = Tr.with_rotation(S.place(thing), Tr.rotation(S.place(Sc.thing(origin))))
+      +seed = W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_place(thing, place)))
+      on_event(W.d_typed{O.Rot{axis}, text}, seed)
+    case _:
+      on_event(ev, st)
