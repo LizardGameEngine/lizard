@@ -41,9 +41,9 @@ def actions(+st: W.St, +i: Id.Id, +name: String) -> Web.HTML<W.Ev>:
   +locked = W.locked(st, i)
   +disabled = P.disabled(Bool.not(Mk.is_editing(st)))
   Ui.box(W.Ev, "div", "editor-hierarchy__actions", [Web.attr{"role", "group"}, Web.attr{"aria-label", "Viewport controls for " ++ name}], [
-    icon_button("", P.pick_text(hidden, "Show ", "Hide ") ++ name, P.pick_text(hidden, "eye-off", "eye"), W.h_view{i},
+    icon_button("editor-hierarchy__action", P.pick_text(hidden, "Show ", "Hide ") ++ name, P.pick_text(hidden, "eye-off", "eye"), W.h_view{i},
       Web.attr{"aria-pressed", Ui.bool_text(hidden)} <> disabled),
-    icon_button("", P.pick_text(locked, "Unlock viewport selection for ", "Lock viewport selection for ") ++ name,
+    icon_button("editor-hierarchy__action", P.pick_text(locked, "Unlock viewport selection for ", "Lock viewport selection for ") ++ name,
       P.pick_text(locked, "lock", "lock-open"), W.h_lock{i}, Web.attr{"aria-pressed", Ui.bool_text(locked)} <> disabled)])
 
 def target(+i: Id.Id, +pos: W.DropPosition) -> Web.Attr<W.Ev>:
@@ -66,13 +66,13 @@ def row(+r: T.Row, +st: W.St) -> Web.HTML<W.Ev>:
     Web.attr{"aria-setsize", U32.show(size)}, Web.attr{"aria-selected", selected}, Web.attr{"aria-current", selected},
     Web.attr{"data-hidden", Ui.bool_text(W.hidden(st, id))},
     Web.on{Web.context_menu{W.h_menu{0.0, 0.0, 0.0, id}}}, target(id, W.DropPosition.Child{})], expanded), [
+    actions(st, id, name),
     Ui.box(W.Ev, "div", "editor-hierarchy__object", [Web.style{"--hierarchy-depth", U32.show(depth)}], [
       foldout(branch, st, id, name),
       Web.node{"button", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "editor-hierarchy__label"},
         Web.attr{"type", "button"}, Web.attr{"tabindex", "-1"}, Web.attr{"title", name}, Web.on{Web.click{W.a_thing{i}}}], drag),
         [Ic.glyph(I.thing_glyph(t), I.thing_color(t)), Ui.says(W.Ev, "span", "tree__name", name)]},
-      edge(id, W.DropPosition.Before{}, "before"), edge(id, W.DropPosition.After{}, "after")]),
-    actions(st, id, name)]}
+      edge(id, W.DropPosition.Before{}, "before"), edge(id, W.DropPosition.After{}, "after")])]}
 
 def rows(rs: List<&2, T.Row>, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   match rs:
@@ -148,8 +148,13 @@ def styles() -> String:
   ".editor-hierarchy__row[data-hidden='true'] .editor-hierarchy__label { opacity: var(--disabled-opacity); }" ++
   ".editor-hierarchy__fold, .editor-hierarchy__button { flex: none; inline-size: var(--tree-row); }" ++
   ".editor-hierarchy__button.btn { min-height: 0; height: var(--tree-row); width: var(--tree-row); min-width: 0; padding: 0; }" ++
-  ".editor-hierarchy__actions { display: flex; flex: none; border-inline-start: var(--border-width) solid var(--border); background: var(--bg); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }" ++
-  ".editor-hierarchy__actions .btn[aria-pressed='true'] { color: var(--accent); }" ++
+  ".editor-hierarchy__actions { display: flex; flex: none; padding-inline-end: var(--space-hairline); }" ++
+  ".editor-hierarchy__action.btn { width: calc(var(--space-4) + var(--space-hairline)); border-radius: var(--radius-sm); color: var(--text-3); }" ++
+  ".editor-hierarchy__action.btn > .icon { width: var(--space-3); height: var(--space-3); }" ++
+  ".editor-hierarchy__action.btn[aria-pressed='true'] { color: var(--text-2); }" ++
+  ".editor-hierarchy__action.btn:is(:hover, :focus-visible) { background: transparent; color: var(--text); }" ++
+  "@media (hover: hover) and (pointer: fine) { .editor-hierarchy__row:not(:hover, [aria-selected='true']) .editor-hierarchy__action[aria-pressed='false']:not(:focus-visible) > .icon { opacity: 0; } }" ++
+  "@media (pointer: coarse) { .editor-hierarchy__action.btn { width: var(--tree-row); } }" ++
   ".editor-hierarchy__edge { position: absolute; inset-inline: 0; height: var(--space-1); }" ++
   ".editor-hierarchy__edge--before { inset-block-start: 0; } .editor-hierarchy__edge--after { inset-block-end: 0; }" ++
   ".editor-hierarchy__edge:hover { box-shadow: inset 0 0 0 var(--border-width) var(--accent); }" ++
