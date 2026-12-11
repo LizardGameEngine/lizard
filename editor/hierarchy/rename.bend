@@ -19,12 +19,33 @@ import ./make.bend as Mk
 def limit() -> Nat:
   1023n
 
+def Rename.char_units(+c: Char) -> Nat:
+  Bool.pick(Nat, U32.is_gt(Char.to_u32(c), 65535), 2n, 1n)
+
 def Rename.units(s: String) -> Nat:
   match s:
     case SNil{}:
       0n
     case SCon{h, t}:
-      (Bool.pick(Nat, U32.is_gt(Char.to_u32(h), 65535), 2n, 1n) + Rename.units(t) : Nat)
+      (Rename.char_units(h) + Rename.units(t) : Nat)
+
+def Rename.prefix_char(fits: Bool, h: Char, t: String) -> String:
+  match fits:
+    case True{}:
+      SCon{h, t}
+    case False{}:
+      ""
+
+# Keep whole characters when reserving room for a generated suffix.
+def prefix(s: String, room: Nat) -> String:
+  match s room:
+    case SNil{} _:
+      ""
+    case _ 0n:
+      ""
+    case SCon{+h, t} 1n++rest:
+      +units = Rename.char_units(h)
+      Rename.prefix_char(Nat.is_ge((1n + rest : Nat), units), h, prefix(t, (rest - (units - 1n : Nat) : Nat)))
 
 # The input is single-line. Unity's Transform.Find treats '/' as a hierarchy path separator.
 def Rename.invalid(s: String) -> Bool:
@@ -77,8 +98,9 @@ def Rename.prefabs(xs: List<&2, Pre.Made>, +old: String, +name: String) -> List<
   match xs:
     case Nil{}:
       []
-    case Con{Pre.Made{+n, k, p}, t}:
-      Pre.Made{P.pick_text(String.eq(n, old), name, n), k, p} <> Rename.prefabs(t, old, name)
+    case Con{+h, t}:
+      +n = Pre.name_of(h)
+      Pre.with_name(h, P.pick_text(String.eq(n, old), name, n)) <> Rename.prefabs(t, old, name)
 
 def Rename.rule(hit: Bool, shared: Bool, +r: R.Rule, +name: String, +rest: List<&2, R.Rule>) -> List<&2, R.Rule>:
   match hit shared:

@@ -145,6 +145,7 @@ type Ev is Data:
   h_menu_key{}
   h_drop{anchor: Id.Id, position: DropPosition, data: String}
   h_rename{id: Id.Id}
+  h_duplicate{id: Id.Id}
   h_name{text: String}
   h_rename_key{name: String}
   r_add{}                            # Add Component: a Rule

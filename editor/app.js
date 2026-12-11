@@ -122,6 +122,18 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     changed: (st, before) => run(Effects.after(st, before, Work.scene(st) === scene, Work.rules(st) === Work.rules(before)), st, before),
   });
 
+  // Bend-UI sends key events to Bend. This bridge also cancels the browser's default action
+  // when Bend consumes a shortcut in the Hierarchy.
+  document.body.addEventListener("keydown", (e) => {
+    const tree = document.getElementById(Work.hierarchy_tree_id());
+    if (!tree?.contains(e.target) || e.isComposing) return;
+    const action = Work.duplicate_event(work.state, e.key, e.ctrlKey, e.metaKey, e.shiftKey, e.altKey);
+    if (action.$ !== "Some") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) work.dispatch(action.value);
+  }, true);
+
   function run(effects, st, before) {
     for (let l = effects; l.$ === "Con"; l = l.tail) carry[l.head.$](l.head, st, before);
   }

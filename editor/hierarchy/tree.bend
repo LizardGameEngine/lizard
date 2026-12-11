@@ -66,12 +66,27 @@ def Tree.walk(fuel: Nat, xs: List<&2, Entry>, +by_parent: Map<&2, List<&2, Entry
       Row{Entry{h, i}, depth, pos, size, U32.is_gt(n, 0)} <>
         Tree.walk(rest, visible, by_parent, st, (depth + 1 : U32), 1, n, siblings)
 
+def Tree.groups(+s: S.Scene) -> Map<&2, List<&2, Entry>>:
+  +by_id = Tree.index(S.things(s), 0, Map.new(&2, Maybe<&2, Entry>))
+  Tree.group(List.reverse(&2, Id.Id, S.order(s)), by_id, Map.new(&2, List<&2, Entry>))
+
 def rows(+st: W.St) -> List<&2, Row>:
   +s = W.scene(st)
-  +by_id = Tree.index(S.things(s), 0, Map.new(&2, Maybe<&2, Entry>))
-  +groups = Tree.group(List.reverse(&2, Id.Id, S.order(s)), by_id, Map.new(&2, List<&2, Entry>))
+  +groups = Tree.groups(s)
   +roots = children(groups, Id.none())
   Tree.walk(S.count(s), roots, groups, st, 0, 1, Tree.count(roots), [])
+
+def Tree.collect(fuel: Nat, xs: List<&2, Entry>, +groups: Map<&2, List<&2, Entry>>, +after: List<&2, S.Thing>) -> List<&2, S.Thing>:
+  match fuel xs:
+    case 1n++rest Con{Entry{+h, _}, t}:
+      h <> Tree.collect(rest, children(groups, S.id(h)), groups, Tree.collect(rest, t, groups, after))
+    case _ _:
+      after
+
+# The whole branch in sibling order, including children inside folded rows.
+def branch(+s: S.Scene, +root: S.Thing) -> List<&2, S.Thing>:
+  +groups = Tree.groups(s)
+  root <> Tree.collect(S.count(s), children(groups, S.id(root)), groups, [])
 
 def payload(+i: Id.Id) -> String:
   "hierarchy:" ++ Id.key(i)
@@ -111,7 +126,7 @@ def Tree.arrange(pos: W.DropPosition, +others: List<&2, Id.Id>, +mover: Id.Id, +
     case W.DropPosition.Child{}:
       List.append(&2, Id.Id, others, [mover])
 
-def Tree.reordered(+s: S.Scene, +mover: Id.Id, +anchor: Id.Id, +pos: W.DropPosition) -> S.Scene:
+def reordered(+s: S.Scene, +mover: Id.Id, +anchor: Id.Id, +pos: W.DropPosition) -> S.Scene:
   S.with_order(s, Tree.arrange(pos, Id.without(S.order(s), mover), mover, anchor))
 
 def Tree.parent(+s: S.Scene, +anchor: Id.Id, pos: W.DropPosition) -> Id.Id:
@@ -126,7 +141,7 @@ def Tree.commit(ok: Bool, +st: W.St, +s: S.Scene, +i: U32, +mover: Id.Id, +ancho
     case False{}:
       st
     case True{}:
-      W.with_dirty(W.reveal(W.chosen(W.with_scene(st, Tree.reordered(s, mover, anchor, pos)), i), mover), True{})
+      W.with_dirty(W.reveal(W.chosen(W.with_scene(st, reordered(s, mover, anchor, pos)), i), mover), True{})
 
 def Tree.move(valid: Bool, +st: W.St, +mover: Id.Id, +parent: Id.Id, +anchor: Id.Id, +pos: W.DropPosition) -> W.St:
   match valid:

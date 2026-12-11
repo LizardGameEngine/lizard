@@ -156,7 +156,8 @@ def context_menu(menu: W.HierarchyMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
       [Ui.box(W.Ev, "div", "editor-menu-layer", [Web.on{Web.click{W.h_close{}}}, Web.on{Web.context_menu{W.h_close{}}}], []),
        Ui.box(W.Ev, "div", "menu editor-context-menu editor-hierarchy__context-menu",
          List.append(&2, Web.Attr<W.Ev>, [Web.attr{"role", "menu"}, Web.attr{"aria-label", P.pick_text(root, "Create a root object", "Object actions for " ++ name)}], Pj.menu_place(x, y, h)),
-         P.pick_html(root, items, Ui.menu_item(W.Ev, "pencil", "Rename", W.h_rename{parent}) <> items))]
+         P.pick_html(root, items, Ui.menu_item(W.Ev, "pencil", "Rename", W.h_rename{parent}) <>
+           Ui.menu_item(W.Ev, "copy", "Duplicate", W.h_duplicate{parent}) <> items))]
 
 def panel(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.panel_as(W.Ev, "section", "editor-window editor-hierarchy", [Web.attr{"aria-labelledby", "editor-hierarchy-title"}], [

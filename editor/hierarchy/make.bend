@@ -11,7 +11,6 @@
 # Neither works in Play: what changes in Play is the running copy, which Stop drops.
 #
 # Limits now:
-# - Duplication is not available.
 # - Deleting a thing of the code deletes every thing with its name: things are found by name.
 
 import Base
@@ -73,7 +72,7 @@ def make_one_under(+st: W.St, +m: Pre.Made, +parent: Id.Id) -> W.St:
   +c = W.cut(st)
   +s = W.scene(st)
   +i = S.next_id(s)
-  +t = Pre.thing(m)
+  +t = Pre.thing(m, W.authored(c))
   +p = S.with_spatial(t, S.place(t), S.Spatial{parent, S.root_position(t), S.enabled(t)})
   +next = W.with_cut(W.with_scene(st, S.add(s, p)), W.rebuilt(c, List.append(&2, Pre.Made, W.made(c), [m]), W.removed(c)))
   W.with_dirty(W.reveal(W.chosen(next, U32.from_nat(S.count(s))), i), True{})
@@ -189,8 +188,7 @@ def made_now(ms: List<&2, Pre.Made>, +s: S.Scene) -> List<&2, Pre.Made>:
     case Nil{}:
       Nil{}
     case +h <> t:
-      Pre.Made{n, k, p} = h
-      Pre.Made{n, k, place_of(S.things(s), n, p)} <> made_now(t, s)
+      Pre.with_place(h, place_of(S.things(s), Pre.name_of(h), Pre.place_of(h))) <> made_now(t, s)
 
 # The text of the scene's saved file: the places that differ from the code (base), the things made,
 # the things deleted, and the rules when they are the editor's own.

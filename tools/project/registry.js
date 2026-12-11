@@ -209,8 +209,9 @@ def runs(+name: String) -> Me.Runs:
 # its own values put in, and its references (by name) are the things' ids.
 def opened(+name: String) -> S.Scene:
   +i = index(name)
-  +authored = Save.renamed(renamed_at(i), Save.without(code_at(i), removed_at(i)))
-  +saved = Save.apply(Pre.add(authored, made_at(i)), places_at(i))
+  +base = code_at(i)
+  +authored = Save.renamed(renamed_at(i), Save.without(base, removed_at(i)))
+  +saved = Save.apply(Pre.add(authored, base, made_at(i)), places_at(i))
   +scene = Save.restore_spatial(spatial_at(i), Save.tag(saved, tagged_at(i)))
   Save.settled(~Reg.known_defaults, Save.attach(scene, own_attached_at(i), attached_at(i)))
 

@@ -61,6 +61,7 @@ import ../icons/view.bend as Ic
 import ../defaults/defaults.bend as D
 import ../hierarchy/make.bend as Mk
 import ../hierarchy/rename.bend as Rn
+import ../hierarchy/duplicate.bend as Dup
 import ../viewport/transform-gizmo.bend as G
 import ../project/templates.bend as Tp
 import ../../projects/prefabs.bend as Pre
@@ -183,6 +184,21 @@ def transform_tool(+st: W.St) -> G.TransformTool:
 
 def gizmo_key(+st: W.St, +code: String) -> Maybe<&2, W.Ev>:
   W.gizmo_key(st, code)
+
+def hierarchy_tree_id() -> String:
+  W.hierarchy_tree_id()
+
+def Work.duplicate_key(valid: Bool, +st: W.St) -> Maybe<&2, W.Ev>:
+  match valid:
+    case False{}:
+      None{}
+    case True{}:
+      Some{W.h_duplicate{S.id(S.at(W.scene(st), W.selected(st)))}}
+
+# The browser reserves this chord for bookmarks. Only an active Hierarchy selection takes it.
+def duplicate_event(+st: W.St, +key: String, +ctrl: Bool, +meta: Bool, +shift: Bool, +alt: Bool) -> Maybe<&2, W.Ev>:
+  Work.duplicate_key((String.eq(String.to_lower(key), "d") && Bool.not(shift || alt)
+    && (ctrl || meta) && Bool.not(ctrl && meta) && Dup.allowed(st) && W.in_scene(st)), st)
 
 def gizmo_event(index: U32, name: String, tool: G.TransformTool, place: Tr.Transform) -> W.Ev:
   W.g_place{index, name, tool, place}
@@ -535,6 +551,8 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Work.hierarchy_key(W.renaming(W.rename(st)), String.eq(name, "f2"), st, name)
     case W.h_rename{id}:
       Rn.begin(st, id)
+    case W.h_duplicate{id}:
+      Dup.duplicate(Dup.allowed(st), st, id)
     case W.h_name{text}:
       Rn.typed(W.rename(st), st, text)
     case W.h_rename_key{name}:

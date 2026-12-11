@@ -1,7 +1,7 @@
 # The things the editor can create in a scene (the Hierarchy's Create), as Unity's GameObject menu
 # (Create Empty, 3D Object, Character) and Godot's Add Node do. A thing created in the editor is
-# saved by kind, name and place in the scene's saved file (engine/scene/save.bend), and made again
-# from its kind when the scene opens.
+# saved by kind, name and place. Copies of authored objects use the authored look instead of
+# storing the geometry, material and rig again. The scene save holds the rest of their components.
 #
 #   Empty      a thing with a place and nothing drawn (Unity's Create Empty)
 #   Plane      a 10 m square, the World's strong grid step (docs/world.txt), with the Water
@@ -11,6 +11,7 @@
 #
 # Limits now:
 # - A project cannot register custom entries yet.
+# - If a copy's source disappears from the scene code, the copy opens without a look.
 
 import Base
 import ../engine/scene/scene.bend as S
@@ -32,9 +33,10 @@ type Prefab is Data:
   Prefab.Character{}
   Prefab.Mesh{shape: Prim.Primitive}
 
-# A thing made in the editor: its name, its kind and its place.
+# An editor-created object and the source of its look.
 type Made is Data:
   Made{name: String, kind: Prefab, place: Tr.Transform}
+  Copied{name: String, source_index: U32, source_name: String, place: Tr.Transform}
 
 def mesh_material() -> Material.Material:
   +c = Color.rgb(World.primitive_tone())
@@ -51,35 +53,61 @@ def look(+k: Prefab) -> S.Look:
     case Prefab.Mesh{shape}:
       S.Shown{Prim.mesh(shape), mesh_material()}
 
-def thing(+m: Made) -> S.Thing:
-  Made{n, k, p} = m
-  S.thing(n, p, look(k))
+def Pre.find_look(xs: List<&2, S.Thing>, hit: Bool, +h: S.Thing, +name: String) -> S.Look:
+  match xs hit:
+    case _ True{}:
+      S.look(h)
+    case Nil{} False{}:
+      S.Hidden{}
+    case Con{+next, t} False{}:
+      Pre.find_look(t, String.eq(S.name(next), name), next, name)
 
-def name_of(+m: Made) -> String:
-  Made{n, _, _} = m
-  n
+def thing(m: Made, +base: S.Scene) -> S.Thing:
+  match m:
+    case Made{n, k, p}:
+      S.thing(n, p, look(k))
+    case Copied{n, i, +name, p}:
+      +t = S.at(base, i)
+      S.thing(n, p, Pre.find_look(S.things(base), String.eq(S.name(t), name), t, name))
 
-def kind_of(+m: Made) -> Prefab:
-  Made{_, k, _} = m
-  k
+def name_of(m: Made) -> String:
+  match m:
+    case Made{n, _, _}:
+      n
+    case Copied{n, _, _, _}:
+      n
 
-def things(ms: List<&2, Made>) -> List<&2, S.Thing>:
+def place_of(m: Made) -> Tr.Transform:
+  match m:
+    case Made{_, _, p}:
+      p
+    case Copied{_, _, _, p}:
+      p
+
+def with_name(m: Made, +n: String) -> Made:
+  match m:
+    case Made{_, k, p}:
+      Made{n, k, p}
+    case Copied{_, i, source, p}:
+      Copied{n, i, source, p}
+
+def with_place(m: Made, +p: Tr.Transform) -> Made:
+  match m:
+    case Made{n, k, _}:
+      Made{n, k, p}
+    case Copied{n, i, source, _}:
+      Copied{n, i, source, p}
+
+def Pre.added(ms: List<&2, Made>, +s: S.Scene, +base: S.Scene) -> S.Scene:
   match ms:
     case Nil{}:
-      Nil{}
-    case +h <> t:
-      thing(h) <> things(t)
-
-def Pre.added(xs: List<&2, S.Thing>, +s: S.Scene) -> S.Scene:
-  match xs:
-    case Nil{}:
       s
-    case Con{+h, t}:
-      Pre.added(t, S.add(s, h))
+    case Con{h, t}:
+      Pre.added(t, S.add(s, thing(h, base)), base)
 
-# The scene with the things made in the editor, after its own, each with a new id from the scene.
-def add(+s: S.Scene, +ms: List<&2, Made>) -> S.Scene:
-  Pre.added(things(ms), s)
+# The unedited base supplies authored looks even when their objects were deleted in the editor.
+def add(+s: S.Scene, +base: S.Scene, +ms: List<&2, Made>) -> S.Scene:
+  Pre.added(ms, s, base)
 
 def kind_text(+k: Prefab) -> String:
   match k:
@@ -121,9 +149,12 @@ def kinds() -> List<&2, Prefab>:
   Prefab.Empty{} <> Prefab.Plane{} <> Prefab.Character{} <> mesh_kinds(Prim.kinds())
 
 # One thing made, as Bend reads it back (the saved file's made()).
-def text(+m: Made) -> String:
-  Made{n, k, p} = m
-  "Pre.Made{" ++ String.quote(n) ++ ", " ++ kind_text(k) ++ ", " ++ Save.place_text(p) ++ "}"
+def text(m: Made) -> String:
+  match m:
+    case Made{n, k, p}:
+      "Pre.Made{" ++ String.quote(n) ++ ", " ++ kind_text(k) ++ ", " ++ Save.place_text(p) ++ "}"
+    case Copied{n, i, source, p}:
+      "Pre.Copied{" ++ String.quote(n) ++ ", " ++ U32.show(i) ++ ", " ++ String.quote(source) ++ ", " ++ Save.place_text(p) ++ "}"
 
 def Pre.sep(+t: List<&2, Made>) -> String:
   match t:
