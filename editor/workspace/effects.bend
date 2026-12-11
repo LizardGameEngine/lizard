@@ -21,7 +21,7 @@ import ./state.bend as W
 import ./view.bend as Work
 
 type Effect is Data:
-  RenameFocus{id: String, select: Bool}   # focus the inline field or return focus to the tree
+  HierarchyFocus{id: String, select: Bool}   # focus the inline field or return focus to the tree
   Redraw{}                          # draw the scene again
   Save{}                            # make the scene's saved file's text (Work.save_text) and hand it to the page (Work.save_event)
   Rules{}                           # Play gets the state's rules
@@ -102,19 +102,30 @@ def Effects.saved(saved: Bool, +st: W.St, +before: W.St, same: Bool, same_rules:
     case False{}:
       Effects.rest(st, before, same, same_rules)
 
-def Effects.rename_focus(open: Bool, was_open: Bool) -> List<&2, Effect>:
-  match open was_open:
-    case True{} False{}:
-      [RenameFocus{W.rename_field_id(), True{}}]
-    case False{} True{}:
-      [RenameFocus{W.hierarchy_tree_id(), False{}}]
+def Effects.menu_was_used(before: W.HierarchyMenu, now: W.HierarchyMenu, rebuilt: Bool) -> Bool:
+  match before now:
+    case W.HierarchyMenu.At{_, _, _, _} W.HierarchyMenu.Closed{}:
+      rebuilt
     case _ _:
+      False{}
+
+def Effects.hierarchy_focus(open: Bool, was_open: Bool, menu_action: Bool) -> List<&2, Effect>:
+  match open was_open menu_action:
+    case True{} False{} _:
+      [HierarchyFocus{W.rename_field_id(), True{}}]
+    case False{} True{} _:
+      [HierarchyFocus{W.hierarchy_tree_id(), False{}}]
+    case False{} False{} True{}:
+      [HierarchyFocus{W.hierarchy_tree_id(), False{}}]
+    case _ _ _:
       []
 
 def after(+st: W.St, +before: W.St, +same_scene: Bool, +same_rules: Bool) -> List<&2, Effect>:
   +preview = Bool.not(U32.is_eq(Work.viewport_version(st), Work.viewport_version(before)))
+  +rebuilt = Bool.not(U32.is_eq(Work.built(st), Work.built(before)))
+  +menu_action = Effects.menu_was_used(W.hierarchy_menu(before), W.hierarchy_menu(st), rebuilt)
   List.concat(&2, Effect, [
-    Effects.rename_focus(W.renaming(W.rename(st)), W.renaming(W.rename(before))),
+    Effects.hierarchy_focus(W.renaming(W.rename(st)), W.renaming(W.rename(before)), menu_action),
     Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
     Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules)])
 

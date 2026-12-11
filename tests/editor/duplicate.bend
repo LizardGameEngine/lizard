@@ -36,14 +36,16 @@ def under(+t: S.Thing, +parent: U32, +on: Bool) -> S.Thing:
 def base(+name: String) -> S.Scene:
   +root = S.thing(name, Tr.identity(), Pre.look(Pre.Prefab.Mesh{Prim.Primitive.Cube{}}))
   +sensor = under(S.thing("Sensor", Tr.identity(), S.Hidden{}), 1, False{})
-  +fields : Val.Value = Val.Value.Rec{["child", "outside", "speed"], [Val.Value.Ref{id(2)}, Val.Value.Ref{id(0)}, Val.Value.Num{3.5}]}
+  +fields : Val.Value = Val.Value.Rec{["child", "outside", "speed", "other"],
+    [Val.Value.Ref{id(2)}, Val.Value.Ref{id(0)}, Val.Value.Num{3.5}, Val.Value.Ref{id(5)}]}
+  +back : At.Attached = At.Attached{"Watcher", Val.Value.Rec{["child"], [Val.Value.Ref{id(2)}]}}
   S.with_order(S.scene([
     S.thing("Group", Tr.identity(), S.Hidden{}),
     S.with_scripts(under(root, 0, True{}), [At.Attached{"Watcher", fields}]),
     S.with_tags(sensor, ["Trigger"]),
     under(S.thing("Relay", Tr.identity(), S.Hidden{}), 1, True{}),
     under(S.thing("End", Tr.identity(), S.Hidden{}), 2, True{}),
-    under(S.thing("After", Tr.identity(), S.Hidden{}), 0, True{})]),
+    S.with_scripts(under(S.thing("After", Tr.identity(), S.Hidden{}), 0, True{}), [back])]),
     [id(0), id(1), id(5), id(3), id(2), id(4)])
 
 def state_of(up: Web.Update<W.St, W.Ev>) -> W.St:
@@ -87,6 +89,36 @@ def has_rule(rs: List<&2, R.Rule>, +name: String) -> Bool:
     case Con{h, t}:
       (String.eq(R.thing(h), name) || has_rule(t, name))
 
+def selects_pair(+st: W.St, +a: U32, +b: U32) -> Bool:
+  +ids = W.selected_ids(st)
+  (Nat.is_eq(List.length(&2, Id.Id, ids), 2n) && Id.contains(ids, id(a)) && Id.contains(ids, id(b)))
+
+def batch_checks(+start: W.St, +source: S.Scene) -> List<&2, Check>:
+  +set = send(send(send(start, W.a_thing{5}), W.h_select{1, True{}, False{}}), W.h_select{2, True{}, False{}})
+  +folded = send(set, W.h_fold{id(1)})
+  +batch = control_d(folded)
+  +menu = send(folded, W.h_menu{0.0, 0.0, 0.0, id(1)})
+  +via_menu = send(menu, W.h_duplicate{id(1)})
+  +outside = send(set, W.h_duplicate{id(3)})
+  +again = control_d(batch)
+  +forward = At.fields(At.nth(S.scripts(at(batch, 6)), 0))
+  +back = At.fields(At.nth(S.scripts(at(batch, 10)), 0))
+  +saved = Work.save_text(batch, source, W.scene(batch))
+  [Check{"The shortcut duplicates disjoint branches and each folded or explicitly selected descendant once",
+     (Nat.is_eq(S.count(W.scene(batch)), 11n) && Id.same(S.parent(at(batch, 8)), id(6)) &&
+      Id.same(S.parent(at(batch, 9)), id(8)) && order_is(S.order(W.scene(batch)), [0, 1, 6, 5, 10, 3, 2, 4, 7, 8, 9]))},
+   Check{"The copy of the active branch root is active and the other copied roots are selected",
+     (selects_pair(batch, 6, 10) && U32.is_eq(W.selected(batch), 6) && selects_pair(again, 11, 15) &&
+      Nat.is_eq(S.count(W.scene(again)), 16n) && U32.is_eq(W.built(W.cut(batch)), (W.built(W.cut(set)) + 1 : U32)))},
+   Check{"References in both directions between copied branches follow the copies and save by their new names",
+     (Id.same(Val.ref(Val.at(forward, "other")), id(10)) && Id.same(Val.ref(Val.at(back, "child")), id(8)) &&
+      Id.same(Val.ref(Val.at(forward, "outside")), id(0)) && String.contains(saved, "Val.Value.Named{\"After (1)\"}") &&
+      String.contains(saved, "Val.Value.Named{\"Sensor (1)\"}"))},
+   Check{"The menu duplicates all selected branches from a selected row and only the clicked branch outside the selection",
+     (selects_pair(via_menu, 6, 10) && Nat.is_eq(S.count(W.scene(via_menu)), 11n) &&
+      Nat.is_eq(S.count(W.scene(outside)), 7n) && String.eq(S.name(at(outside, 6)), "Relay (1)") &&
+      Id.same(S.parent(at(outside, 6)), id(1)))}]
+
 def checks() -> List<&2, Check>:
   +source = base("Door")
   +start = open_on(source)
@@ -105,7 +137,7 @@ def checks() -> List<&2, Check>:
   +prefab = send(start, W.h_make{0})
   +prefab_copy = control_d(prefab)
   +saved = Work.save_text(removed, source, W.scene(removed))
-  [Check{"Duplicate targets the requested object and selects its copy in the same parent",
+  +single : List<&2, Check> = [Check{"Duplicate targets the requested object and selects its copy in the same parent",
      (Nat.is_eq(S.count(W.scene(copied)), 10n) && U32.is_eq(W.selected(copied), 6) &&
       Id.same(S.id(copy), id(6)) && Id.same(S.parent(copy), id(0)) && S.is_shown(copy) &&
       String.eq(S.name(copy), "Door (1)") && W.dirty(copied))},
@@ -131,3 +163,4 @@ def checks() -> List<&2, Check>:
      String.contains(Work.save_text(prefab_copy, source, W.scene(prefab_copy)), "Pre.Made{\"Empty (1)\", Pre.Prefab.Empty{}")},
    Check{"The suffix fits the hierarchy's UTF-16 name limit without splitting characters",
      String.is_empty(Rn.problem(S.name(at(long_copy, 6)), False{}))}]
+  List.append(&2, Check, single, batch_checks(start, source))

@@ -192,9 +192,8 @@ def deleted(+st: W.St) -> W.St:
   Mk.delete((is_editing(st) && Bool.not(W.renaming(W.rename(st)))), W.selected_ids(st), st)
 
 def deleted_at(+st: W.St, +id: Id.Id) -> W.St:
-  +selection = W.selected_ids(st)
   +valid = (is_editing(st) && Bool.not(W.renaming(W.rename(st))) && Id.alive(S.ids(W.scene(st)), id))
-  Mk.delete(valid, Bool.pick(List<&2, Id.Id>, Id.contains(selection, id), selection, [id]), st)
+  Mk.delete(valid, Tree.targeted(st, id), st)
 
 # ---------- Saving ----------
 

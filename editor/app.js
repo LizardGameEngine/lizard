@@ -152,7 +152,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   // The scene `next` is the one Play edits and the renderer draws: thing i of it changed.
   const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
   const carry = {
-    RenameFocus: ({ id, select }) => {
+    HierarchyFocus: ({ id, select }) => {
       const control = document.getElementById(id);
       control?.focus();
       if (select) control?.select();

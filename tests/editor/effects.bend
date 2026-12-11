@@ -42,7 +42,7 @@ def after(+ev: W.Ev, +st: W.St) -> W.St:
 
 def name(e: E.Effect) -> String:
   match e:
-    case E.RenameFocus{id, select}:
+    case E.HierarchyFocus{id, select}:
       Bool.pick(String, select, "Select ", "Focus ") ++ id
     case E.Redraw{}:
       "Redraw"
@@ -75,6 +75,12 @@ def effects(+ev: W.Ev, same: Bool) -> String:
 def finish_rename() -> String:
   +draft = after(W.h_key{"f2"}, opened())
   names(E.after(after(W.h_rename_key{"escape"}, draft), draft, True{}, True{}))
+
+def menu_duplicate() -> String:
+  +st = opened()
+  +id = S.id(S.at(W.scene(st), 0))
+  +menu = after(W.h_menu{0.0, 0.0, 0.0, id}, st)
+  names(E.after(after(W.h_duplicate{id}, menu), menu, False{}, True{}))
 
 # The camera
 # ==========
@@ -112,6 +118,8 @@ def checks() -> List<&2, Check>:
    Check{"F2 selects the name and Escape restores keyboard focus to the tree",
      (String.eq(effects(W.h_key{"f2"}, True{}), "Select " ++ W.rename_field_id() ++ " ") &&
        String.eq(finish_rename(), "Focus " ++ W.hierarchy_tree_id() ++ " "))},
+   Check{"Duplicate in the context menu restores keyboard focus to the tree",
+     String.eq(menu_duplicate(), "Focus " ++ W.hierarchy_tree_id() ++ " Redraw Rebuild ")},
    Check{"another Transform tool: the scene is drawn again, and nothing else",
      String.eq(effects(W.g_tool{G.TransformTool.Rotate{}}, True{}), "Redraw ")},
    Check{"Play: the Transform handles go (the scene is drawn again) and the session goes to the toolbar's mode, without a tick of its own",

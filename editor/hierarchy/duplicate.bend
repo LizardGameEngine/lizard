@@ -1,9 +1,9 @@
-# Duplicate a branch as a sibling of its root. Allocate every id before fixing a parent or a script
-# reference, as Godot's Node::duplicate_from_editor does for its connections. Values in the new
-# objects can be edited independently. Immutable mesh, material and rig data can be reused.
+# Duplicate selected branches alongside their roots. Allocate every id before fixing parents and
+# script references, including references between branches. As in Godot, an already selected
+# ancestor brings its entire branch. Copies reuse immutable mesh, material and rig data.
 #
 # Limits now:
-# - The Hierarchy duplicates one selected branch at a time, in Edit.
+# - Duplication is available in Edit.
 # - Handwritten name lookups inside a script still mean whatever name its code requests.
 # - Saves use the scene's existing component support (engine/scene/save.bend).
 
@@ -20,7 +20,7 @@ import ./rename.bend as Rn
 import ./tree.bend as Tree
 
 type Copy is Data:
-  Copy{source: S.Thing, id: Id.Id, name: String}
+  Copy{source: S.Thing, id: Id.Id, name: String, root: Id.Id}
 
 type Plan is Data:
   Plan{copies: List<&2, Copy>, ids: Id.Ids}
@@ -63,22 +63,22 @@ def Dup.prepend(p: Plan, +copy: Copy) -> Plan:
   Plan{xs, ids} = p
   Plan{copy <> xs, ids}
 
-def Dup.plan(xs: List<&2, S.Thing>, +taken: Map<&2, Bool>, +ids: Id.Ids, +count: Nat) -> Plan:
+def Dup.plan(xs: List<&2, Tree.BranchItem>, +taken: Map<&2, Bool>, +ids: Id.Ids, +count: Nat) -> Plan:
   match xs:
     case Nil{}:
       Plan{[], ids}
-    case Con{+h, t}:
+    case Con{Tree.BranchItem{+h, root}, t}:
       +old = S.name(h)
       # Each attempt has a different suffix, so one more attempt than the number of names suffices.
       +name = Dup.free((count + 1n : Nat), True{}, taken, Dup.stem(String.reverse(old), old), 1n, "")
       +rest = Dup.plan(t, Map.set(&2, Bool, taken, name, True{}), Id.given(ids), (count + 1n : Nat))
-      Dup.prepend(rest, Copy{h, Id.next(ids), name})
+      Dup.prepend(rest, Copy{h, Id.next(ids), name, root})
 
 def Dup.id_map(xs: List<&2, Copy>, +ids: Map<&2, Id.Id>) -> Map<&2, Id.Id>:
   match xs:
     case Nil{}:
       ids
-    case Con{Copy{t, id, _}, rest}:
+    case Con{Copy{t, id, _, _}, rest}:
       Dup.id_map(rest, Map.set(&2, Id.Id, ids, Id.key(S.id(t)), id))
 
 def Dup.remap(+id: Id.Id, +ids: Map<&2, Id.Id>) -> Id.Id:
@@ -118,17 +118,44 @@ def Dup.things(xs: List<&2, Copy>, +ids: Map<&2, Id.Id>) -> List<&2, S.Thing>:
   match xs:
     case Nil{}:
       []
-    case Con{Copy{+t, id, name}, rest}:
+    case Con{Copy{+t, id, name, _}, rest}:
       +sp : S.Spatial = S.Spatial{Dup.remap(S.parent(t), ids), S.root_position(t), S.enabled(t)}
       +copy = S.with_spatial(S.with_name(S.with_id(t, id), name), S.place(t), sp)
       S.with_inbox(S.with_scripts(copy, Dup.scripts(S.scripts(t), ids)), []) <> Dup.things(rest, ids)
 
-def Dup.order(xs: List<&2, Copy>) -> List<&2, Id.Id>:
+type Placement is Data:
+  Placement{roots: List<&2, Id.Id>, children: List<&2, Id.Id>, after: Map<&2, Id.Id>}
+
+def Dup.place_one(root: Bool, +original: Id.Id, +copy: Id.Id, p: Placement) -> Placement:
+  match root p:
+    case True{} Placement{roots, children, after}:
+      Placement{copy <> roots, children, Map.set(&2, Id.Id, after, Id.key(original), copy)}
+    case False{} Placement{roots, children, after}:
+      Placement{roots, copy <> children, after}
+
+def Dup.placement(xs: List<&2, Copy>) -> Placement:
   match xs:
     case Nil{}:
-      []
-    case Con{Copy{_, id, _}, t}:
-      id <> Dup.order(t)
+      Placement{[], [], Map.new(&2, Id.Id)}
+    case Con{Copy{source, id, _, root}, t}:
+      +original = S.id(source)
+      Dup.place_one(Id.same(original, root), original, id, Dup.placement(t))
+
+def Dup.placed(ids: List<&2, Id.Id>, +after: Map<&2, Id.Id>, +children: List<&2, Id.Id>) -> List<&2, Id.Id>:
+  match ids:
+    case Nil{}:
+      children
+    case Con{+h, t}:
+      +copy = Dup.remap(h, after)
+      +rest = Dup.placed(t, after, children)
+      h <> Bool.pick(List<&2, Id.Id>, Id.same(h, copy), rest, copy <> rest)
+
+def Dup.root_of(xs: List<&2, Copy>, +target: Id.Id) -> Id.Id:
+  match xs:
+    case Nil{}:
+      target
+    case Con{Copy{source, _, _, root}, t}:
+      Bool.pick(Id.Id, Id.same(S.id(source), target), root, Dup.root_of(t, target))
 
 # Copy the recipe, so copies of copies can open even after their immediate original is deleted.
 def Dup.source(ms: List<&2, Pre.Made>, found: Maybe<&2, Pre.Made>, +base: S.Scene, +t: S.Thing, +name: String) -> Pre.Made:
@@ -146,7 +173,7 @@ def Dup.made(xs: List<&2, Copy>, +base: S.Scene, +ms: List<&2, Pre.Made>) -> Lis
   match xs:
     case Nil{}:
       []
-    case Con{Copy{t, _, name}, rest}:
+    case Con{Copy{t, _, name, _}, rest}:
       Dup.source(ms, None{}, base, t, name) <> Dup.made(rest, base, ms)
 
 def Dup.rules_for(rs: List<&2, R.Rule>, +old: String, +name: String, +after: List<&2, R.Rule>) -> List<&2, R.Rule>:
@@ -161,7 +188,7 @@ def Dup.rules(xs: List<&2, Copy>, +rs: List<&2, R.Rule>) -> List<&2, R.Rule>:
   match xs:
     case Nil{}:
       []
-    case Con{Copy{t, _, name}, rest}:
+    case Con{Copy{t, _, name, _}, rest}:
       Dup.rules_for(rs, S.name(t), name, Dup.rules(rest, rs))
 
 def Dup.with_rules(rs: List<&2, R.Rule>, +st: W.St) -> W.St:
@@ -171,34 +198,38 @@ def Dup.with_rules(rs: List<&2, R.Rule>, +st: W.St) -> W.St:
     case Con{h, t}:
       W.with_rules(st, List.append(&2, R.Rule, W.rules(st), h <> t))
 
-def Dup.finish(p: Plan, +st: W.St, +s: S.Scene, +root: Id.Id) -> W.St:
-  Plan{+xs, ids} = p
+def Dup.commit(p: Placement, +xs: List<&2, Copy>, +ids: Id.Ids, +st: W.St, +s: S.Scene, +target: Id.Id) -> W.St:
+  Placement{roots, children, after} = p
   +map = Dup.id_map(xs, Map.new(&2, Id.Id))
-  +selected = Dup.remap(root, map)
+  +active = Dup.remap(Dup.root_of(xs, target), map)
   +c = W.cut(st)
   +mc = List.append(&2, Pre.Made, W.made(c), Dup.made(xs, W.authored(c), W.made(c)))
   +things = List.append(&2, S.Thing, S.things(s), Dup.things(xs, map))
-  +order = List.append(&2, Id.Id, S.order(s), Dup.order(xs))
-  +scene = Tree.reordered(S.Scene{things, ids, order}, selected, root, W.DropPosition.After{})
+  +scene : S.Scene = S.Scene{things, ids, Dup.placed(S.order(s), after, children)}
   +next = W.with_cut(W.with_scene(st, scene), W.rebuilt(c, mc, W.removed(c)))
-  +chosen = W.reveal(W.chosen(Dup.with_rules(Dup.rules(xs, W.rules(st)), next), U32.from_nat(S.count(s))), selected)
-  W.with_dirty(W.with_hierarchy_menu(chosen, W.HierarchyMenu.Closed{}), True{})
+  +chosen = W.chosen(Dup.with_rules(Dup.rules(xs, W.rules(st)), next), S.index_of(scene, active))
+  +selected = W.with_selection(chosen, W.Selection{Id.without(roots, active), active})
+  W.with_dirty(W.with_hierarchy_menu(W.reveal(selected, active), W.HierarchyMenu.Closed{}), True{})
 
-def Dup.branch(found: Maybe<&2, S.Thing>, +st: W.St) -> W.St:
-  match found:
-    case None{}:
+def Dup.finish(p: Plan, +st: W.St, +s: S.Scene, +target: Id.Id) -> W.St:
+  Plan{+xs, ids} = p
+  Dup.commit(Dup.placement(xs), xs, ids, st, s, target)
+
+def Dup.branches(xs: List<&2, Tree.BranchItem>, +st: W.St, +s: S.Scene, +target: Id.Id) -> W.St:
+  match xs:
+    case Nil{}:
       st
-    case Some{+root}:
-      +s = W.scene(st)
+    case Con{h, t}:
       +names = Dup.take_names(S.things(s), Map.new(&2, Bool))
-      Dup.finish(Dup.plan(Tree.branch(s, root), names, S.ids(s), S.count(s)), st, s, S.id(root))
+      Dup.finish(Dup.plan(h <> t, names, S.ids(s), S.count(s)), st, s, target)
 
 def duplicate(allowed: Bool, +st: W.St, +id: Id.Id) -> W.St:
   match allowed:
     case False{}:
       st
     case True{}:
-      Dup.branch(S.find(W.scene(st), id), st)
+      +s = W.scene(st)
+      Dup.branches(Tree.branches(s, Tree.targeted(st, id)), st, s, id)
 
 def allowed(+st: W.St) -> Bool:
   (Mk.is_editing(st) && Bool.not(W.renaming(W.rename(st))))

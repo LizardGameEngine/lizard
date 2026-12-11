@@ -16,6 +16,9 @@ type Entry is Data:
 type Row is Data:
   Row{entry: Entry, depth: U32, position: U32, size: U32, branch: Bool}
 
+type BranchItem is Data:
+  BranchItem{thing: S.Thing, root: Id.Id}
+
 def Tree.index(xs: List<&2, S.Thing>, +i: U32, +by_id: Map<&2, Maybe<&2, Entry>>) -> Map<&2, Maybe<&2, Entry>>:
   match xs:
     case Nil{}:
@@ -76,18 +79,6 @@ def rows(+st: W.St) -> List<&2, Row>:
   +roots = children(groups, Id.none())
   Tree.walk(S.count(s), roots, groups, st, 0, 1, Tree.count(roots), [])
 
-def Tree.collect(fuel: Nat, xs: List<&2, Entry>, +groups: Map<&2, List<&2, Entry>>, +after: List<&2, S.Thing>) -> List<&2, S.Thing>:
-  match fuel xs:
-    case 1n++rest Con{Entry{+h, _}, t}:
-      h <> Tree.collect(rest, children(groups, S.id(h)), groups, Tree.collect(rest, t, groups, after))
-    case _ _:
-      after
-
-# The whole branch in sibling order, including children inside folded rows.
-def branch(+s: S.Scene, +root: S.Thing) -> List<&2, S.Thing>:
-  +groups = Tree.groups(s)
-  root <> Tree.collect(S.count(s), children(groups, S.id(root)), groups, [])
-
 def contains(+set: Map<&2, Bool>, +id: Id.Id) -> Bool:
   Pair.snd(Map<&2, Bool>, Bool, Map.get(Bool, False{}, set, Id.key(id)))
 
@@ -98,28 +89,36 @@ def add_ids(ids: List<&2, Id.Id>, +set: Map<&2, Bool>) -> Map<&2, Bool>:
     case Con{h, t}:
       add_ids(t, Map.set(&2, Bool, set, Id.key(h), True{}))
 
-def Tree.mark_if(hit: Bool, +id: Id.Id, +set: Map<&2, Bool>) -> Map<&2, Bool>:
-  match hit:
-    case True{}:
-      Map.set(&2, Bool, set, Id.key(id), True{})
-    case False{}:
-      set
-
-def Tree.mark(fuel: Nat, xs: List<&2, Entry>, +groups: Map<&2, List<&2, Entry>>, +roots: Map<&2, Bool>, +inside: Bool, +set: Map<&2, Bool>) -> Map<&2, Bool>:
+def Tree.collect(fuel: Nat, xs: List<&2, Entry>, +groups: Map<&2, List<&2, Entry>>, +targets: Map<&2, Bool>, +root: Id.Id, +after: List<&2, BranchItem>) -> List<&2, BranchItem>:
   match fuel xs:
-    case 1n++rest Con{Entry{h, _}, t}:
+    case 1n++rest Con{Entry{+h, _}, t}:
       +id = S.id(h)
-      +hit = (inside || contains(roots, id))
-      +next = Tree.mark_if(hit, id, set)
-      +with_children = Tree.mark(rest, children(groups, id), groups, roots, hit, next)
-      Tree.mark(rest, t, groups, roots, inside, with_children)
+      +owner = Bool.pick(Id.Id, (Id.is_none(root) && contains(targets, id)), id, root)
+      +siblings = Tree.collect(rest, t, groups, targets, root, after)
+      +below = Tree.collect(rest, children(groups, id), groups, targets, owner, siblings)
+      Bool.pick(List<&2, BranchItem>, Id.is_none(owner), below, BranchItem{h, owner} <> below)
     case _ _:
-      set
+      after
 
-# Each descendant is marked once, including folded descendants and overlapping selected branches.
-def marked(+s: S.Scene, +roots: List<&2, Id.Id>) -> Map<&2, Bool>:
+# Sibling order, including folded descendants. An ancestor in the selection owns the whole branch.
+def branches(+s: S.Scene, +targets: List<&2, Id.Id>) -> List<&2, BranchItem>:
   +groups = Tree.groups(s)
-  Tree.mark(S.count(s), children(groups, Id.none()), groups, add_ids(roots, Map.new(&2, Bool)), False{}, Map.new(&2, Bool))
+  Tree.collect(S.count(s), children(groups, Id.none()), groups, add_ids(targets, Map.new(&2, Bool)), Id.none(), [])
+
+def Tree.mark(xs: List<&2, BranchItem>, +set: Map<&2, Bool>) -> Map<&2, Bool>:
+  match xs:
+    case Nil{}:
+      set
+    case Con{BranchItem{h, _}, t}:
+      Tree.mark(t, Map.set(&2, Bool, set, Id.key(S.id(h)), True{}))
+
+def marked(+s: S.Scene, +targets: List<&2, Id.Id>) -> Map<&2, Bool>:
+  Tree.mark(branches(s, targets), Map.new(&2, Bool))
+
+# A menu on a selected row acts on the selection. An outside row is its own target.
+def targeted(+st: W.St, +id: Id.Id) -> List<&2, Id.Id>:
+  +selected = W.selected_ids(st)
+  Bool.pick(List<&2, Id.Id>, Id.contains(selected, id), selected, [id])
 
 def without(ids: List<&2, Id.Id>, +gone: Map<&2, Bool>) -> List<&2, Id.Id>:
   match ids:
@@ -167,7 +166,7 @@ def Tree.arrange(pos: W.DropPosition, +others: List<&2, Id.Id>, +mover: Id.Id, +
     case W.DropPosition.Child{}:
       List.append(&2, Id.Id, others, [mover])
 
-def reordered(+s: S.Scene, +mover: Id.Id, +anchor: Id.Id, +pos: W.DropPosition) -> S.Scene:
+def Tree.reordered(+s: S.Scene, +mover: Id.Id, +anchor: Id.Id, +pos: W.DropPosition) -> S.Scene:
   S.with_order(s, Tree.arrange(pos, Id.without(S.order(s), mover), mover, anchor))
 
 def Tree.parent(+s: S.Scene, +anchor: Id.Id, pos: W.DropPosition) -> Id.Id:
@@ -182,7 +181,7 @@ def Tree.commit(ok: Bool, +st: W.St, +s: S.Scene, +i: U32, +mover: Id.Id, +ancho
     case False{}:
       st
     case True{}:
-      W.with_dirty(W.reveal(W.chosen(W.with_scene(st, reordered(s, mover, anchor, pos)), i), mover), True{})
+      W.with_dirty(W.reveal(W.chosen(W.with_scene(st, Tree.reordered(s, mover, anchor, pos)), i), mover), True{})
 
 def Tree.move(valid: Bool, +st: W.St, +mover: Id.Id, +parent: Id.Id, +anchor: Id.Id, +pos: W.DropPosition) -> W.St:
   match valid:
