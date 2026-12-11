@@ -151,6 +151,12 @@ def create(+st: W.St) -> Web.HTML<W.Ev>:
       [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.text{"Create"}]),
     Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create a thing"}], make_items(Pre.kinds(), 0, Id.none())))
 
+def paste_item(+st: W.St, +anchor: Id.Id) -> Web.HTML<W.Ev>:
+  +off = Bool.not(W.has_clipboard(W.clipboard(W.cut(st))))
+  Web.node{"button", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "menu__item"},
+    Web.attr{"role", "menuitem"}, Web.attr{"type", "button"}, Web.on{Web.click{W.h_paste{anchor}}}], P.disabled(off)),
+    [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "file-text"), Web.node{"span", [], [Web.text{"Paste"}]}]}
+
 def context_menu(menu: W.HierarchyMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   match menu:
     case W.HierarchyMenu.Closed{}:
@@ -159,10 +165,12 @@ def context_menu(menu: W.HierarchyMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
       +name = S.name(S.at(W.scene(st), S.index_of(W.scene(st), parent)))
       +root = Id.is_none(parent)
       +items = make_items(Pre.kinds(), 0, parent)
+      +paste = paste_item(st, parent)
       [Ui.box(W.Ev, "div", "editor-menu-layer", [Web.on{Web.click{W.h_close{}}}, Web.on{Web.context_menu{W.h_close{}}}], []),
        Ui.box(W.Ev, "div", "menu editor-context-menu editor-hierarchy__context-menu",
          List.append(&2, Web.Attr<W.Ev>, [Web.attr{"role", "menu"}, Web.attr{"aria-label", P.pick_text(root, "Create a root object", "Object actions for " ++ name)}], Pj.menu_place(x, y, h)),
-         P.pick_html(root, items, Ui.menu_item(W.Ev, "pencil", "Rename", W.h_rename{parent}) <>
+         P.pick_html(root, paste <> items, Ui.menu_item(W.Ev, "pencil", "Rename", W.h_rename{parent}) <>
+           Ui.menu_item(W.Ev, "copy", "Copy", W.h_copy{parent}) <> paste <>
            Ui.menu_item(W.Ev, "copy", "Duplicate", W.h_duplicate{parent}) <>
            Ui.menu_item(W.Ev, "trash-2", "Delete", W.h_delete_at{parent}) <> items))]
 

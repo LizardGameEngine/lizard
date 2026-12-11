@@ -200,17 +200,31 @@ def Work.modified_row(i: Maybe<&2, U32>, +toggle: Bool, +range: Bool) -> Maybe<&
 def modified_pick(+index: String, +toggle: Bool, +range: Bool) -> Maybe<&2, W.Ev>:
   Work.modified_row(U32.read(index), toggle, range)
 
-def Work.duplicate_key(valid: Bool, +st: W.St) -> Maybe<&2, W.Ev>:
+def Work.hierarchy_command(duplicate: Bool, copy: Bool, paste: Bool, +id: Id.Id) -> Maybe<&2, W.Ev>:
+  match duplicate copy paste:
+    case True{} _ _:
+      Some{W.h_duplicate{id}}
+    case False{} True{} _:
+      Some{W.h_copy{id}}
+    case False{} False{} True{}:
+      Some{W.h_paste{id}}
+    case False{} False{} False{}:
+      None{}
+
+def Work.hierarchy_chord(valid: Bool, +key: String, +st: W.St) -> Maybe<&2, W.Ev>:
   match valid:
     case False{}:
       None{}
     case True{}:
-      Some{W.h_duplicate{S.id(S.at(W.scene(st), W.selected(st)))}}
+      +selected = W.in_scene(st)
+      +clip = W.has_clipboard(W.clipboard(W.cut(st)))
+      Work.hierarchy_command((selected && String.eq(key, "d")), (selected && String.eq(key, "c")),
+        (clip && String.eq(key, "v")), W.active_id(st))
 
-# The browser reserves this chord for bookmarks. Only an active Hierarchy selection takes it.
-def duplicate_event(+st: W.St, +key: String, +ctrl: Bool, +meta: Bool, +shift: Bool, +alt: Bool) -> Maybe<&2, W.Ev>:
-  Work.duplicate_key((String.eq(String.to_lower(key), "d") && Bool.not(shift || alt)
-    && (ctrl || meta) && Bool.not(ctrl && meta) && Dup.allowed(st) && W.in_scene(st)), st)
+# The browser keeps its clipboard and bookmark shortcuts unless the focused Hierarchy can act.
+def hierarchy_shortcut(+st: W.St, +key: String, +ctrl: Bool, +meta: Bool, +shift: Bool, +alt: Bool) -> Maybe<&2, W.Ev>:
+  Work.hierarchy_chord((Bool.not(shift || alt) && (ctrl || meta) && Bool.not(ctrl && meta) && Dup.allowed(st)),
+    String.to_lower(key), st)
 
 def gizmo_event(index: U32, name: String, tool: G.TransformTool, place: Tr.Transform) -> W.Ev:
   W.g_place{index, name, tool, place}
@@ -570,6 +584,10 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Rn.begin(st, id)
     case W.h_duplicate{id}:
       Dup.duplicate(Dup.allowed(st), st, id)
+    case W.h_copy{id}:
+      Dup.copied(Dup.allowed(st), st, id)
+    case W.h_paste{id}:
+      Dup.pasted(Dup.allowed(st), st, id)
     case W.h_name{text}:
       Rn.typed(W.rename(st), st, text)
     case W.h_rename_key{name}:

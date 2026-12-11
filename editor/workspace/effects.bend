@@ -102,10 +102,10 @@ def Effects.saved(saved: Bool, +st: W.St, +before: W.St, same: Bool, same_rules:
     case False{}:
       Effects.rest(st, before, same, same_rules)
 
-def Effects.menu_was_used(before: W.HierarchyMenu, now: W.HierarchyMenu, rebuilt: Bool) -> Bool:
+def Effects.menu_closed(before: W.HierarchyMenu, now: W.HierarchyMenu) -> Bool:
   match before now:
     case W.HierarchyMenu.At{_, _, _, _} W.HierarchyMenu.Closed{}:
-      rebuilt
+      True{}
     case _ _:
       False{}
 
@@ -122,10 +122,9 @@ def Effects.hierarchy_focus(open: Bool, was_open: Bool, menu_action: Bool) -> Li
 
 def after(+st: W.St, +before: W.St, +same_scene: Bool, +same_rules: Bool) -> List<&2, Effect>:
   +preview = Bool.not(U32.is_eq(Work.viewport_version(st), Work.viewport_version(before)))
-  +rebuilt = Bool.not(U32.is_eq(Work.built(st), Work.built(before)))
-  +menu_action = Effects.menu_was_used(W.hierarchy_menu(before), W.hierarchy_menu(st), rebuilt)
+  +menu_closed = Effects.menu_closed(W.hierarchy_menu(before), W.hierarchy_menu(st))
   List.concat(&2, Effect, [
-    Effects.hierarchy_focus(W.renaming(W.rename(st)), W.renaming(W.rename(before)), menu_action),
+    Effects.hierarchy_focus(W.renaming(W.rename(st)), W.renaming(W.rename(before)), menu_closed),
     Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
     Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules)])
 

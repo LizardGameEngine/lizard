@@ -71,7 +71,7 @@ def shortcut(ev: Maybe<&2, W.Ev>, +st: W.St) -> W.St:
       st
 
 def control_d(+st: W.St) -> W.St:
-  shortcut(Work.duplicate_event(st, "d", True{}, False{}, False{}, False{}), st)
+  shortcut(Work.hierarchy_shortcut(st, "d", True{}, False{}, False{}, False{}), st)
 
 def order_is(ids: List<&2, Id.Id>, ns: List<&2, U32>) -> Bool:
   match ids ns:

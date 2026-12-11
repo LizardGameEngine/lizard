@@ -97,12 +97,19 @@ def Hierarchy.at_parent(+t: S.Thing, +i: Id.Id, +p: Sp.Pose, candidate: Maybe<&2
     case Some{local}:
       S.with_spatial(t, local, S.Spatial{i, Sp.position(p), S.enabled(t)})
 
+def at_pose(+t: S.Thing, +p: Sp.Pose, +id: Id.Id, parent: Maybe<&2, Sp.Pose>) -> S.Thing:
+  match parent:
+    case None{}:
+      Hierarchy.at_root(t, p)
+    case Some{a}:
+      Hierarchy.at_parent(t, id, p, Sp.relative(p, a))
+
 def Hierarchy.reparent_to(+s: S.Scene, +t: S.Thing, +p: Sp.Pose, parent: Maybe<&2, S.Thing>) -> S.Scene:
   match parent:
     case None{}:
-      Hierarchy.replace(s, Hierarchy.at_root(t, p))
+      Hierarchy.replace(s, at_pose(t, p, Id.none(), None{}))
     case Some{+a}:
-      Hierarchy.replace(s, Hierarchy.at_parent(t, S.id(a), p, Sp.relative(p, world(s, a))))
+      Hierarchy.replace(s, at_pose(t, p, S.id(a), Some{world(s, a)}))
 
 def Hierarchy.reparent_valid(ok: Bool, +s: S.Scene, +t: S.Thing, +i: Id.Id) -> S.Scene:
   match ok:

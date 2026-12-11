@@ -17,6 +17,7 @@ import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/id.bend as Id
+import ../../engine/scene/spatial.bend as Sp
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/render/shader/asset.bend as A
@@ -91,13 +92,20 @@ type Selection is Data:
 type Hierarchy is Data:
   Hierarchy{folded: List<&2, Id.Id>, hidden: List<&2, Id.Id>, locked: List<&2, Id.Id>, menu: HierarchyMenu, visibility: U32, rename: Rename, selection: Selection}
 
+# A session clipboard holds scene data as it was copied, including the recipe used by Save.
+type ClipItem is Data:
+  ClipItem{thing: S.Thing, root: Id.Id, recipe: Pre.Made, rules: List<&2, R.Rule>, pose: Maybe<&2, Sp.Pose>}
+
+type Clipboard is Data:
+  Clipboard{items: List<&2, ClipItem>, active: Id.Id}
+
 # The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
 # things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
 # things changed (editor/app.js uploads them again: platform/web/gpu-driver.js's rebuild), the Project
 # window's menu opened by a right click (and where), and what New is making ("folder",
 # "scene", "script" or "shader"). The authored scene identifies renamed objects by their ids.
 type Cut is Data:
-  Cut{scene: String, made: List<&2, Pre.Made>, removed: List<&2, String>, built: U32, menu: ProjectMenu, what: String, hierarchy: Hierarchy, authored: S.Scene}
+  Cut{scene: String, made: List<&2, Pre.Made>, removed: List<&2, String>, built: U32, menu: ProjectMenu, what: String, hierarchy: Hierarchy, authored: S.Scene, clipboard: Clipboard}
 
 # The desk: the dock's tab (0 Project, 1 Console, 2 Animation), the Project window, the Console's
 # lines, the scene's rules (engine/script/rule.bend), whether they are the editor's own (saved in
@@ -151,6 +159,8 @@ type Ev is Data:
   h_drop{anchor: Id.Id, position: DropPosition, data: String}
   h_rename{id: Id.Id}
   h_duplicate{id: Id.Id}
+  h_copy{id: Id.Id}
+  h_paste{anchor: Id.Id}
   h_name{text: String}
   h_rename_key{name: String}
   r_add{}                            # Add Component: a Rule
@@ -237,7 +247,7 @@ def first_tab(broken: Bool) -> U32:
 # name and folder, the scene's name, what the editor made and deleted in it, and the project's
 # scripts that do not compile.
 def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>, +authored: S.Scene) -> Web.Update<St, Ev>:
-  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored}
+  +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored, Clipboard{[], Id.none()}}
   Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, False{}, False{}, no_ask(), name, c}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
 
 # ---------- The state's parts ----------
@@ -350,45 +360,57 @@ def with_cut(+st: St, +c: Cut) -> St:
 # ----- The scene being edited (Cut)
 
 def scene_name(+c: Cut) -> String:
-  Cut{n, _, _, _, _, _, _, _} = c
+  Cut{n, _, _, _, _, _, _, _, _} = c
   n
 
 def made(+c: Cut) -> List<&2, Pre.Made>:
-  Cut{_, m, _, _, _, _, _, _} = c
+  Cut{_, m, _, _, _, _, _, _, _} = c
   m
 
 def removed(+c: Cut) -> List<&2, String>:
-  Cut{_, _, r, _, _, _, _, _} = c
+  Cut{_, _, r, _, _, _, _, _, _} = c
   r
 
 def built(+c: Cut) -> U32:
-  Cut{_, _, _, b, _, _, _, _} = c
+  Cut{_, _, _, b, _, _, _, _, _} = c
   b
 
 def project_menu(+c: Cut) -> ProjectMenu:
-  Cut{_, _, _, _, menu, _, _, _} = c
+  Cut{_, _, _, _, menu, _, _, _, _} = c
   menu
 
 def making(+c: Cut) -> String:
-  Cut{_, _, _, _, _, w, _, _} = c
+  Cut{_, _, _, _, _, w, _, _, _} = c
   w
 
 def authored(+c: Cut) -> S.Scene:
-  Cut{_, _, _, _, _, _, _, base} = c
+  Cut{_, _, _, _, _, _, _, base, _} = c
   base
 
+def clipboard(+c: Cut) -> Clipboard:
+  Cut{_, _, _, _, _, _, _, _, clip} = c
+  clip
+
+def with_clipboard(+c: Cut, +clip: Clipboard) -> Cut:
+  Cut{n, m, r, b, menu, w, h, base, _} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
+
+def has_clipboard(clip: Clipboard) -> Bool:
+  Clipboard{items, _} = clip
+  Bool.not(List.is_empty(&2, ClipItem, items))
+
 def with_made(+c: Cut, +m: List<&2, Pre.Made>) -> Cut:
-  Cut{n, _, r, b, menu, w, h, base} = c
-  Cut{n, m, r, b, menu, w, h, base}
+  Cut{n, _, r, b, menu, w, h, base, clip} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
 
 def with_removed(+c: Cut, +r: List<&2, String>) -> Cut:
-  Cut{n, m, _, b, menu, w, h, base} = c
-  Cut{n, m, r, b, menu, w, h, base}
+  Cut{n, m, _, b, menu, w, h, base, clip} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
 
 # The list of things changed: what was made and deleted now, and one more change to upload.
 def rebuilt(+c: Cut, +m: List<&2, Pre.Made>, +r: List<&2, String>) -> Cut:
-  Cut{n, _, _, b, menu, w, h, base} = c
-  Cut{n, m, r, (b + 1 : U32), menu, w, h, base}
+  Cut{n, _, _, b, menu, w, h, base, clip} = c
+  Cut{n, m, r, (b + 1 : U32), menu, w, h, base, clip}
 
 # While a file is being removed the menu stays as it is: no other menu opens, and no second
 # file is asked to be removed, until the dev server answers (settled).
@@ -411,28 +433,28 @@ def removing(+c: Cut) -> Bool:
 
 # The right click's menu: open or closed, where it was asked (x, y) and how tall the page is (h).
 def with_menu(+c: Cut, +menu: ProjectMenu) -> Cut:
-  Cut{n, m, r, b, now, w, h, base} = c
-  Cut{n, m, r, b, Cut.menu_after(now, menu), w, h, base}
+  Cut{n, m, r, b, now, w, h, base, clip} = c
+  Cut{n, m, r, b, Cut.menu_after(now, menu), w, h, base, clip}
 
 def with_making(+c: Cut, +w: String) -> Cut:
-  Cut{n, m, r, b, now, _, h, base} = c
-  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w, h, base}
+  Cut{n, m, r, b, now, _, h, base, clip} = c
+  Cut{n, m, r, b, Cut.menu_after(now, ProjectMenu.Closed{}), w, h, base, clip}
 
 # The dev server answered about the file being removed.
 def settled(+c: Cut) -> Cut:
-  Cut{n, m, r, b, _, w, h, base} = c
-  Cut{n, m, r, b, ProjectMenu.Closed{}, w, h, base}
+  Cut{n, m, r, b, _, w, h, base, clip} = c
+  Cut{n, m, r, b, ProjectMenu.Closed{}, w, h, base, clip}
 
 def hierarchy.of(c: Cut) -> Hierarchy:
-  Cut{_, _, _, _, _, _, h, _} = c
+  Cut{_, _, _, _, _, _, h, _, _} = c
   h
 
 def hierarchy(+st: St) -> Hierarchy:
   hierarchy.of(cut(st))
 
 def with_hierarchy.of(c: Cut, +h: Hierarchy) -> Cut:
-  Cut{n, m, r, b, menu, w, _, base} = c
-  Cut{n, m, r, b, menu, w, h, base}
+  Cut{n, m, r, b, menu, w, _, base, clip} = c
+  Cut{n, m, r, b, menu, w, h, base, clip}
 
 def with_hierarchy(+st: St, +h: Hierarchy) -> St:
   with_cut(st, with_hierarchy.of(cut(st), h))

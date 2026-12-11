@@ -139,7 +139,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   document.body.addEventListener("keydown", (e) => {
     const tree = document.getElementById(Work.hierarchy_tree_id());
     if (!tree?.contains(e.target) || e.isComposing) return;
-    const action = Work.duplicate_event(work.state, e.key, e.ctrlKey, e.metaKey, e.shiftKey, e.altKey);
+    const action = Work.hierarchy_shortcut(work.state, e.key, e.ctrlKey, e.metaKey, e.shiftKey, e.altKey);
     if (action.$ !== "Some") return;
     e.preventDefault();
     e.stopPropagation();
