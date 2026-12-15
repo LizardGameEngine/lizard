@@ -11,6 +11,8 @@ import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/save.bend as Save
 import ../../projects/animation/scenes/Animation.bend as Anim
+import ../../engine/scene/part.bend as Part
+import ../../engine/physics/shape.bend as Sh
 import ../../engine/script/rule.bend as R
 import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
@@ -31,6 +33,13 @@ def unavailable_defaults(+script: String) -> Maybe<&2, Val.Value>:
 def missing_script_scene() -> S.Scene:
   Save.settled(~unavailable_defaults, Save.attach(Anim.start(), True{},
     [Save.Attachment{"Mannequin", "DeletedScript", Val.Value.Rec{["speed"], [Val.Value.Num{2.0}]}}]))
+
+# The scene with a capsule on the mannequin, and its parts as they are written.
+def solid() -> S.Scene:
+  S.put(Anim.start(), 0, S.with_parts(S.at(Anim.start(), 0), [Part.Part.Collider{V.V3{0.0, 0.9, 0.0}, Sh.Shape.Capsule{0.25, 1.8}}]))
+
+def parts_at(+s: S.Scene) -> String:
+  Save.parts_text(S.parts(S.at(s, 0)))
 
 def checks() -> List<&2, Check>:
   [Check{"a whole number is written with a point: 1.0", String.eq(Save.number(1.0), "1.0")},
@@ -53,4 +62,12 @@ def checks() -> List<&2, Check>:
    Check{"a missing script keeps its attachment fields on a subsequent scene save",
      String.contains(Save.text("animation", "Animation", [], "", [], False{}, [], [], Save.attachments(missing_script_scene())),
        "Save.Attachment{\"Mannequin\", \"DeletedScript\", Val.Value.Rec{[\"speed\"], [Val.Value.Num{2.0}]}}")},
-   Check{"saved attachments replace the code's when the editor saved its own", Nat.is_eq(List.length(&2, At.Attached, S.scripts(S.at(Save.attach(Arena.code("Arena"), True{}, []), 1))), 0n)}]
+   Check{"saved attachments replace the code's when the editor saved its own", Nat.is_eq(List.length(&2, At.Attached, S.scripts(S.at(Save.attach(Arena.code("Arena"), True{}, []), 1))), 0n)},
+   Check{"a scene with the code's parts writes no parted(), so it opens with the code's", String.is_empty(Save.parted_text(Save.parts_changed(solid(), solid())))},
+   Check{"a collider the code does not have is saved by name, as Bend reads it",
+     String.contains(Save.parted_text(Save.parts_changed(Anim.start(), solid())),
+       "def parted() -> List<&2, Save.Parted>:\n  [Save.Parted{\"Mannequin\", [Part.Part.Collider{V.V3{0.0, 0.9, 0.0}, Sh.Shape.Capsule{0.25, 1.8}}]}]")},
+   Check{"saved parts are put back when the scene opens",
+     String.eq(parts_at(Save.part(Anim.start(), Save.parts_changed(Anim.start(), solid()))), parts_at(solid()))},
+   Check{"a collider of the code taken off in the editor stays off",
+     String.is_empty(parts_at(Save.part(solid(), Save.parts_changed(solid(), Anim.start()))))}]

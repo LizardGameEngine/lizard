@@ -19,7 +19,8 @@
 # - its scripts (engine/script/attach.bend): each attached script with its own fields, as Unity's
 #   MonoBehaviours on a GameObject;
 # - its inbox: the messages sent to it in the last tick, for its scripts' next update
-#   (engine/script/message.bend).
+#   (engine/script/message.bend);
+# - its parts (engine/scene/part.bend): the components only some things have, such as a Collider.
 #
 # A project writes a thing with thing(name, place, look) and a scene with scene(things): scene()
 # gives every thing its id, in the order of the list. Things added later take theirs from the book
@@ -50,6 +51,7 @@ import ../render/shader/node.bend as N
 import ../anim/figure.bend as Fig
 import ../anim/skeleton.bend as Sk
 import ./id.bend as Id
+import ./part.bend as Part
 import ./place.bend as Pl
 import ../script/attach.bend as At
 import ../script/message.bend as Msg
@@ -63,7 +65,7 @@ type Spatial is Data:
   Spatial{parent: Id.Id, point: Pl.Place, enabled: Bool}
 
 type Thing is Data:
-  Thing{id: Id.Id, name: String, place: Tr.Transform, look: Look, tags: List<&2, String>, scripts: List<&2, At.Attached>, inbox: List<&2, Msg.Mail>, spatial: Spatial}
+  Thing{id: Id.Id, name: String, place: Tr.Transform, look: Look, tags: List<&2, String>, scripts: List<&2, At.Attached>, inbox: List<&2, Msg.Mail>, spatial: Spatial, parts: List<&2, Part.Part>}
 
 type Scene is Data:
   Scene{things: List<&2, Thing>, ids: Id.Ids, order: List<&2, Id.Id>}
@@ -92,40 +94,40 @@ def with_things(+s: Scene, xs: List<&2, Thing>) -> Scene:
   Scene{xs, k, os}
 
 # A thing as a project writes it: no id yet (scene() and add() give it one), no tags, no scripts,
-# nothing received.
+# nothing received, no parts.
 def thing(+n: String, +p: Tr.Transform, +l: Look) -> Thing:
-  Thing{Id.none(), n, p, l, [], [], [], Spatial{Id.none(), Pl.at(Tr.position(p)), True{}}}
+  Thing{Id.none(), n, p, l, [], [], [], Spatial{Id.none(), Pl.at(Tr.position(p)), True{}}, []}
 
 def id(+t: Thing) -> Id.Id:
-  Thing{i, _, _, _, _, _, _, sp} = t
+  Thing{i, _, _, _, _, _, _, sp, ps} = t
   i
 
 def name(+t: Thing) -> String:
-  Thing{_, n, _, _, _, _, _, sp} = t
+  Thing{_, n, _, _, _, _, _, sp, ps} = t
   n
 
 def place(+t: Thing) -> Tr.Transform:
-  Thing{_, _, p, _, _, _, _, sp} = t
+  Thing{_, _, p, _, _, _, _, sp, ps} = t
   p
 
 def look(+t: Thing) -> Look:
-  Thing{_, _, _, l, _, _, _, sp} = t
+  Thing{_, _, _, l, _, _, _, sp, ps} = t
   l
 
 def tags(+t: Thing) -> List<&2, String>:
-  Thing{_, _, _, _, g, _, _, sp} = t
+  Thing{_, _, _, _, g, _, _, sp, ps} = t
   g
 
 def with_id(+t: Thing, +i: Id.Id) -> Thing:
-  Thing{_, n, p, l, g, a, b, sp} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{_, n, p, l, g, a, b, sp, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 def with_name(+t: Thing, +n: String) -> Thing:
-  Thing{i, _, p, l, g, a, b, sp} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{i, _, p, l, g, a, b, sp, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 def spatial(+t: Thing) -> Spatial:
-  Thing{_, _, _, _, _, _, _, sp} = t
+  Thing{_, _, _, _, _, _, _, sp, ps} = t
   sp
 
 def S.parent(sp: Spatial) -> Id.Id:
@@ -150,8 +152,8 @@ def enabled(+t: Thing) -> Bool:
   S.enabled(spatial(t))
 
 def with_spatial(+t: Thing, +p: Tr.Transform, +sp: Spatial) -> Thing:
-  Thing{i, n, _, l, g, a, b, _} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{i, n, _, l, g, a, b, _, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 def with_enabled(+t: Thing, +e: Bool) -> Thing:
   with_spatial(t, place(t), Spatial{parent(t), root_position(t), e})
@@ -164,30 +166,30 @@ def with_place(+t: Thing, +p: Tr.Transform) -> Thing:
   with_spatial(t, p, Spatial{parent(t), Pl.move(root_position(t), offset), enabled(t)})
 
 def with_look(+t: Thing, +l: Look) -> Thing:
-  Thing{i, n, p, _, g, a, b, sp} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{i, n, p, _, g, a, b, sp, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 def with_tags(+t: Thing, +g: List<&2, String>) -> Thing:
-  Thing{i, n, p, l, _, a, b, sp} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{i, n, p, l, _, a, b, sp, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 # The scripts attached to the thing (engine/script/attach.bend), each with its own fields.
 def scripts(+t: Thing) -> List<&2, At.Attached>:
-  Thing{_, _, _, _, _, a, _, sp} = t
+  Thing{_, _, _, _, _, a, _, sp, ps} = t
   a
 
 def with_scripts(+t: Thing, +a: List<&2, At.Attached>) -> Thing:
-  Thing{i, n, p, l, g, _, b, sp} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{i, n, p, l, g, _, b, sp, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 # The messages the thing received for its scripts' next update (engine/script/message.bend).
 def inbox(+t: Thing) -> List<&2, Msg.Mail>:
-  Thing{_, _, _, _, _, _, b, sp} = t
+  Thing{_, _, _, _, _, _, b, sp, ps} = t
   b
 
 def with_inbox(+t: Thing, +b: List<&2, Msg.Mail>) -> Thing:
-  Thing{i, n, p, l, g, a, _, sp} = t
-  Thing{i, n, p, l, g, a, b, sp}
+  Thing{i, n, p, l, g, a, _, sp, ps} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 def S.has_tag_in(gs: List<&2, String>, +tag: String) -> Bool:
   match gs:
@@ -198,6 +200,15 @@ def S.has_tag_in(gs: List<&2, String>, +tag: String) -> Bool:
 
 def has_tag(+t: Thing, +tag: String) -> Bool:
   S.has_tag_in(tags(t), tag)
+
+# The components the thing has and others do not (engine/scene/part.bend).
+def parts(+t: Thing) -> List<&2, Part.Part>:
+  Thing{_, _, _, _, _, _, _, _, ps} = t
+  ps
+
+def with_parts(+t: Thing, +ps: List<&2, Part.Part>) -> Thing:
+  Thing{i, n, p, l, g, a, b, sp, _} = t
+  Thing{i, n, p, l, g, a, b, sp, ps}
 
 # ---------- Ids ----------
 

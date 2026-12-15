@@ -7,6 +7,9 @@ import ../core/transform.bend as Tr
 import ../../projects/water/scenes/Water.bend as Content
 import ./place.bend as Pl
 import ./id.bend as Id
+import ./part.bend as Part
+import ../core/vec.bend as V
+import ../physics/shape.bend as Sh
 
 # ---------- Scene ----------
 
@@ -88,3 +91,22 @@ law moving_keeps_ids:
 # LAW: a thing's tags are found.
 law a_thing_has_its_tags:
   {S.has_tag(S.with_tags(S.thing("a", Tr.identity(), S.Hidden{}), ["enemy", "boss"]), "boss") == True{} : Bool}
+
+# LAW: a thing starts with no parts (engine/scene/part.bend).
+law a_thing_starts_with_no_parts:
+  {S.parts(S.thing("a", Tr.identity(), S.Hidden{})) == [] : List<&2, Part.Part>}
+
+def ball(+radius: F32) -> Part.Part:
+  Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Sphere{radius}}
+
+# LAW: a thing has one part of each kind: a second collider takes the place of the first.
+law a_second_collider_replaces_the_first:
+  {Part.put(Part.put([], ball(0.5)), ball(1.0)) == [ball(1.0)] : List<&2, Part.Part>}
+
+# LAW: a collider taken off leaves none.
+law a_collider_taken_off_is_gone:
+  {Part.without(Part.put([], ball(0.5)), "Collider") == [] : List<&2, Part.Part>}
+
+# LAW: a thing that changes its parts keeps its id.
+law parts_keep_the_id:
+  {Id.same(S.id(S.with_parts(S.at(two(), 1), [ball(0.5)])), Id.Id{1, 0}) == True{} : Bool}

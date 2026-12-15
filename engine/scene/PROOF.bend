@@ -31,8 +31,8 @@ def unsaved(xs: List<&2, S.Thing>) -> {xs == Save.Save.things(xs, []) : List<&2,
       {==}
     case h <> t:
       match h:
-        case S.Thing{i, n, p, l, g, a, b, sp}:
-          %unsaved(t) : {S.Thing{i, n, p, l, g, a, b, sp} <> t == S.Thing{i, n, p, l, g, a, b, sp} <> _ : List<&2, S.Thing>}
+        case S.Thing{i, n, p, l, g, a, b, sp, ps}:
+          %unsaved(t) : {S.Thing{i, n, p, l, g, a, b, sp, ps} <> t == S.Thing{i, n, p, l, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
           {==}
 
 def Laws.nothing_saved_changes_nothing(s):
@@ -66,4 +66,16 @@ def Laws.moving_keeps_ids():
   {==}
 
 def Laws.a_thing_has_its_tags():
+  {==}
+
+def Laws.a_thing_starts_with_no_parts():
+  {==}
+
+def Laws.a_second_collider_replaces_the_first():
+  {==}
+
+def Laws.a_collider_taken_off_is_gone():
+  {==}
+
+def Laws.parts_keep_the_id():
   {==}

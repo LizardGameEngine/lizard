@@ -53,6 +53,7 @@ import ./blend.bend as B
 import ../render/material.bend as Mat
 import ../core/transform.bend as Tr
 import ../core/vec.bend as V
+import ../core/ray.bend as R
 import ./skin.bend as Skin
 import ./helpers.bend as H
 import ./ik.bend as IK
@@ -217,6 +218,26 @@ def shows_bones(+f: Figure) -> Bool:
 # where `place` puts it.
 def lines(+f: Figure, +place: Tr.Transform) -> List<&2, F32>:
   P.lines(skeleton(f), pose(f), place)
+
+# The room the character takes standing: from the ground to the top of its skeleton, around its own
+# Y axis, and as far to each side as its two shoulders are apart, so the arms hanging beside the
+# body are inside. It comes from the rest pose: the same whatever clip plays, and arms held out
+# (the T-pose) do not widen it. A skeleton without shoulders takes the room of its bones.
+def Fig.shoulder(+f: Figure, +slot: String) -> V.V3:
+  P.head(P.m4_at(rest_model(f), Sk.find_slot(skeleton(f), slot)))
+
+def Fig.room(shoulders: Bool, +reach: F32, +b: R.Box) -> R.Box:
+  match shoulders:
+    case False{}:
+      b
+    case True{}:
+      R.Box{_, +hi} = b
+      R.Box{V.V3{(0.0 - reach : F32), 0.0, (0.0 - reach : F32)}, V.V3{reach, V.y(hi), reach}}
+
+def room(+f: Figure) -> R.Box:
+  +s = skeleton(f)
+  +reach = V.dist(Fig.shoulder(f, "upper_arm.L"), Fig.shoulder(f, "upper_arm.R"))
+  Fig.room(F32.is_gt(reach, 0.0), reach, R.around6(P.lines(s, P.rest(s), Tr.identity())))
 
 # The skinning matrices of the figure's pose (engine/anim/skin.bend), 16 floats
 # per bone, standing where `place` puts it.

@@ -13,7 +13,7 @@
 //   scenes()             the scenes' names, by file name
 //   opened(name)         the scene as it opens: its code, minus the things deleted in the editor,
 //                        plus the things made in it (projects/prefabs.bend), at the places and with
-//                        the tags and attached scripts saved, every attachment's fields over its
+//                        the tags, parts and attached scripts saved, every attachment's fields over its
 //                        script's defaults
 //   rules(name)          its rules: the saved ones when the editor saved its own, the code's otherwise
 //   own_rules, made, removed   what its saved file holds (empty when it has none yet)
@@ -153,6 +153,7 @@ import ../prefabs.bend as Pre
   // A file saved before tags or attached scripts were saved has no tagged() or attached(): its
   // things keep the code's.
   t += byIndex("tagged_at", "List<&2, Save.Tagged>", scenes.map((_, i) => savedHas(i, "tagged") ? `Saved${i}.tagged()` : "[]"), "[]") + "\n";
+  t += byIndex("parted_at", "List<&2, Save.Parted>", scenes.map((_, i) => savedHas(i, "parted") ? `Saved${i}.parted()` : "[]"), "[]") + "\n";
   t += byIndex("tag_options_at", "List<&2, String>", scenes.map((_, i) => savedHas(i, "tag_options") ? `Saved${i}.tag_options()` : "[]"), "[]") + "\n";
   t += byIndex("own_attached_at", "Bool", scenes.map((_, i) => savedHas(i, "attached") ? "True{}" : "False{}"), "False{}") + "\n";
   t += byIndex("attached_at", "List<&2, Save.Attachment>", scenes.map((_, i) => savedHas(i, "attached") ? `Saved${i}.attached()` : "[]"), "[]") + "\n";
@@ -206,14 +207,14 @@ def runs(+name: String) -> Me.Runs:
 
 # The scene as it opens: its code, minus what was deleted, with the saved names and new objects,
 # at the saved places, with
-# the tags and the attached scripts saved; every attachment's fields are its script's defaults with
+# the tags, the parts and the attached scripts saved; every attachment's fields are its script's defaults with
 # its own values put in, and its references (by name) are the things' ids.
 def opened(+name: String) -> S.Scene:
   +i = index(name)
   +base = code_at(i)
   +authored = Save.renamed(renamed_at(i), Save.without(base, removed_at(i)))
   +saved = Save.apply(Pre.add(authored, base, made_at(i)), places_at(i))
-  +scene = Save.restore_spatial(spatial_at(i), Save.tag(saved, tagged_at(i)))
+  +scene = Save.restore_spatial(spatial_at(i), Save.part(Save.tag(saved, tagged_at(i)), parted_at(i)))
   Save.settled(~Reg.known_defaults, Save.attach(scene, own_attached_at(i), attached_at(i)))
 
 def code(+name: String) -> S.Scene:

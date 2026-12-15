@@ -50,6 +50,18 @@ def Pick.box_of(l: S.Look, +p: Tr.Transform) -> R.Box:
 def box(+t: S.Thing) -> R.Box:
   Pick.box_of(S.look(t), S.place(t))
 
+# The room a thing takes in its own meters, before its place moves, turns or scales it: the box
+# around its mesh, or what a character takes standing (Fig.room), whatever it is doing now.
+def Pick.room_of(l: S.Look) -> R.Box:
+  match l:
+    case S.Rigged{f}:
+      Fig.room(f)
+    case +other:
+      Pick.box_of(other, Tr.identity())
+
+def room(+t: S.Thing) -> R.Box:
+  Pick.room_of(S.look(t))
+
 # What a pick found: nothing, or the thing at a place of the list, at a distance along the ray.
 type Hit is Data:
   Hit.Nothing{}

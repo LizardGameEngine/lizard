@@ -215,6 +215,11 @@ type Ev is Data:
   k_checked{text: String, found: Bool, problem: Pb.Problem}   # Bend's checker answered for text (server.bend)
   k_save{}                           # Save the script (its button)
   k_close{force: Bool}               # Close the script editor; force: drop what is not saved
+  o_add{}                            # Add Component > Collider, on the thing selected
+  o_drop{}                           # its collider removed
+  o_shape{n: U32}                    # its collider's shape picked: n among shape.bend's kinds
+  o_center{a: U32, text: String}     # a number typed in the collider's center, on axis a
+  o_size{n: U32, text: String}       # a number typed in the collider's shape: its number n
   x_add{name: String}                # Add Component > Script: this script, on the thing selected
   x_add_to{index: U32, name: String}  # script dropped on a thing
   x_drop{k: U32}                     # its script k removed
