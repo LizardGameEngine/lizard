@@ -17,7 +17,8 @@
 # would sink is lifted to its rest height above the floor.
 #
 # Limits now:
-# - Flat floor only (y = 0): no terrain to read yet.
+# - Flat floor only (y = 0): the hills of a Terrain (engine/terrain/) are not read here, so on a
+#   slope one foot is over the ground and the other in it.
 # - A target out of reach stretches the leg straight toward it, short by
 #   0.1 mm; the bones never stretch.
 # - No pole target: the knee's direction comes from the pose.

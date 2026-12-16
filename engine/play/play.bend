@@ -282,11 +282,13 @@ def step(+x: Session) -> Session:
 def Play.edit_frame(+s: S.Scene, +dt: F32, +reduce: Bool) -> S.Scene:
   S.play(S.advance(s, dt, reduce), dt, reduce)
 
+# A frame may be drawn before the first tick runs (a fast screen has more frames than ticks), so a
+# character the scene left inside a hill is put on it before the ticks.
 def Play.playing_frame(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +x: Session, +dt: F32) -> Session:
   Session{m, e, r, k, c, cs, sc, si} = x
   +now = Tick.advance(c, dt)
   +n = Tick.steps(now)
-  Play.run_of(Play.ticks(~start, ~update, ~run, U32.to_nat(n), Run{r, k}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, Tick.spent(now, n), U32.is_gt(n, 0))
+  Play.run_of(Play.ticks(~start, ~update, ~run, U32.to_nat(n), Run{Loco.landed(r), k}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, Tick.spent(now, n), U32.is_gt(n, 0))
 
 def Play.edit_of(+x: Session, +dt: F32, +reduce: Bool) -> Session:
   Session{m, e, _, k, c, cs, sc, si} = x

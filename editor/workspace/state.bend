@@ -221,6 +221,9 @@ type Ev is Data:
   o_shape{n: U32}                    # its collider's shape picked: n among shape.bend's kinds
   o_center{a: U32, text: String}     # a number typed in the collider's center, on axis a
   o_size{n: U32, text: String}       # a number typed in the collider's shape: its number n
+  o_land{}                           # Add Component > Terrain, on the thing selected
+  o_unland{}                         # its terrain removed
+  o_land_number{n: U32, text: String}   # a number typed in the terrain: its number n (land.bend's names)
   x_add{name: String}                # Add Component > Script: this script, on the thing selected
   x_add_to{index: U32, name: String}  # script dropped on a thing
   x_drop{k: U32}                     # its script k removed

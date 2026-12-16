@@ -74,6 +74,10 @@ def fun_name(f: IR.Fun) -> String:
       "length"
     case IR.Abs{}:
       "abs"
+    case IR.Fract{}:
+      "fract"
+    case IR.Fwidth{}:
+      "fwidth"
     case IR.Sqrt{}:
       "sqrt"
     case IR.Inverse{}:

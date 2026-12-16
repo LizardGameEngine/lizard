@@ -5,6 +5,7 @@
 # - One unit is one meter.
 # - The ground is the plane y = 0, marked by a grid: a line every meter,
 #   a stronger one every 10 meters, and the X and Z axes through the origin.
+#   A Terrain puts hills on it (engine/terrain/).
 #
 # Colors come from Bend-UI's tokens: the sky is the dark ground, the grid uses
 # the border tones, X is danger (red), Y is success (green) and Z is accent
@@ -30,12 +31,22 @@ def y_tone() -> String: T.color_success()
 def z_tone() -> String: T.color_accent()
 def primitive_tone() -> String: T.dark_text_2()
 
+# The ground of a Terrain: a step quieter than the things that stand on it.
+def ground_tone() -> String: T.dark_text_3()
+
 def axis_x() -> Axis: Axis{"X", "right", x_tone()}
 def axis_y() -> Axis: Axis{"Y", "up", y_tone()}
 def axis_z() -> Axis: Axis{"Z", "toward the viewer", z_tone()}
 
 def half() -> U32: 100           # the grid reaches 100 m from the origin
 def major_every() -> U32: 10     # a strong line every 10 m
+
+# What everything generated in the World comes from (engine/terrain/height.bend). It is chosen once
+# and never changes: another seed is another World, and what people built would stand on other hills.
+# With this one the origin is a clearing: the ground there stays the plane y = 0 for 9 m around (with
+# hills 128 m wide; 5 m with 64), and rises to full hills within 100 m. So what a scene has at the
+# origin is not buried when the scene gets a Terrain.
+def seed() -> U32: 21104
 
 def sky() -> List<F32>:
   +c = C.rgb(T.dark_bg())

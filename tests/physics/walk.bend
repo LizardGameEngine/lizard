@@ -1,5 +1,6 @@
 # Numerical tests of engine/physics/solid.bend and walk.bend: a capsule as wide and tall as the
-# mannequin's, walking at its walk's speed against boxes, stairs, ramps and edges.
+# mannequin's, walking at its walk's speed against boxes, stairs, ramps and edges, and over the
+# hills of a Terrain.
 #
 # Limits now:
 # - Places after a number of ticks, not every place on the way.
@@ -8,6 +9,9 @@ import Base
 import ../../engine/core/vec.bend as V
 import ../../engine/physics/solid.bend as So
 import ../../engine/physics/walk.bend as W
+import ../../engine/scene/place.bend as Pl
+import ../../engine/terrain/height.bend as Hi
+import ../../engine/terrain/land.bend as Ld
 
 type Check is Data:
   Check{name: String, ok: Bool}
@@ -42,7 +46,7 @@ def go(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32) -> W.St
     case 0n:
       m
     case 1n+k:
-      go(k, ss, W.walk(ss, m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt()), vx, vz)
+      go(k, ss, W.walk(ss, Hi.flat(), m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt()), vx, vz)
 
 def feet(+m: W.Stand) -> V.V3:
   So.foot(W.capsule(m))
@@ -59,6 +63,31 @@ def jolt(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +most: F32) -> F32:
     case 1n+k:
       +next = go(1n, ss, m, 0.0, 1.3)
       jolt(k, ss, next, F32.max(most, F32.abs((V.y(feet(next)) - V.y(feet(m)) : F32))))
+
+# Hills 20 m high and 96 m wide, steeper than a new Terrain's.
+def hills() -> Hi.Under:
+  Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0})}, Pl.origin()}
+
+# The most the feet are from the ground in n ticks of the same move over the hills.
+def apart(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32, +most: F32) -> F32:
+  match n:
+    case 0n:
+      most
+    case 1n+k:
+      +next = W.walk(ss, hills(), m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt())
+      +p = feet(next)
+      apart(k, ss, next, vx, vz, F32.max(most, F32.abs((V.y(p) - Hi.under(hills(), V.x(p), V.z(p)) : F32))))
+
+def over(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32) -> W.Stand:
+  match n:
+    case 0n:
+      m
+    case 1n+k:
+      over(k, ss, W.walk(ss, hills(), m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt()), vx, vz)
+
+# On the ground at (x, z).
+def grounded(+x: F32, +z: F32) -> W.Stand:
+  at(x, Hi.under(hills(), x, z), z)
 
 def stairs() -> List<&2, So.Solid>:
   [block(0.0, 1.2, 4.0, 0.3, 0.4), block(0.0, 1.6, 4.0, 0.6, 0.4), block(0.0, 2.0, 4.0, 0.9, 0.4)]
@@ -85,4 +114,8 @@ def checks() -> List<&2, Check>:
    Check{"with no floor it falls, faster and faster, and stops on the ground", (F32.is_gt(W.fall(go(30n, [], at(0.0, 2.0, 0.0), 0.0, 0.0)), 4.0) && stands(go(60n, [], at(0.0, 2.0, 0.0), 0.0, 0.0), 0.0, 0.0, 0.0) && F32.is_eq(W.fall(go(60n, [], at(0.0, 2.0, 0.0), 0.0, 0.0)), 0.0))},
    Check{"it lands on a box under it", stands(go(60n, [block(0.0, 0.0, 1.0, 0.5, 1.0)], at(0.0, 2.0, 0.0), 0.0, 0.0), 0.0, 0.5, 0.0)},
    Check{"put inside a low box it stands on top of it", stands(go(1n, [block(0.0, 0.0, 1.0, 0.5, 1.0)], at(0.0, 0.0, 0.0), 0.0, 0.0), 0.0, 0.5, 0.0)},
-   Check{"standing still on an edge it stays", stands(go(300n, low, at(0.0, 0.39, 1.1), 0.0, 0.0), 0.0, 0.39, 1.1)}]
+   Check{"standing still on an edge it stays", stands(go(300n, low, at(0.0, 0.39, 1.1), 0.0, 0.0), 0.0, 0.39, 1.1)},
+   Check{"over the hills, up and down, the feet stay on the ground", F32.is_lt(apart(1800n, [], grounded(0.0, 0.0), 0.9, 0.9, 0.0), 0.001)},
+   Check{"a hill is climbed: half a minute's walk ends higher than it began", F32.is_gt(V.y(feet(over(1800n, [], grounded(0.0, 0.0), 0.9, 0.9))), 1.0)},
+   Check{"a wall on a hill stops it as on flat ground", close(V.z(feet(over(600n, [So.carried(block(40.0, 44.0, 40.0, 40.0, 1.0), V.V3{0.0, (0.0 - 10.0 : F32), 0.0})], grounded(40.0, 40.0), 0.0, 1.3))), 43.26)},
+   Check{"dropped over a hill it lands on it", F32.is_lt(apart(1n, [], over(120n, [], at(40.0, (Hi.under(hills(), 40.0, 40.0) + 2.0 : F32), 40.0), 0.0, 0.0), 0.0, 0.0, 0.0), 0.001)}]

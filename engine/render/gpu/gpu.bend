@@ -17,7 +17,7 @@
 #   Bind       what a pipeline's uniforms are worth: each one by its name in the shader, and the
 #              place of its numbers in the frame block, or a texture
 #   Pass       one picture: the opaque color it starts from and its draws, in order
-#   Reset      everything made so far is dropped
+#   Reset      everything made so far is dropped, but what has an id from `kept` on
 #
 # The frame block is one array of F32 the renderer fills every frame (engine/render/frame/
 # block.bend). A Bind names places in it, so drawing a frame sends no command: the driver uploads
@@ -32,8 +32,8 @@
 #   R3 and R5, add them when a second target or a second backend needs them).
 # - An index is always 32 bits. A vertex number is an F32, a 16-bit integer, or a 16-bit integer
 #   read as a part of one (0 to 1).
-# - A picture is always drawn with mipmaps and trilinear filtering; a block texture is RGBA32F,
-#   read texel by texel.
+# - A picture is always drawn with mipmaps and trilinear filtering; a block texture is RGBA32F
+#   or R32F, read texel by texel.
 # - A uniform takes numbers as its type in the shader says (a float, a vector, a 4x4 matrix, an
 #   integer or a boolean); arrays of uniforms are not bound.
 
@@ -64,6 +64,7 @@ type Source is Data:
 type Pixels is Data:
   Picture{url: String}              # a picture file
   Texels{w: U32, h: U32, at: U32}   # w x h texels of 4 floats, the frame block's numbers from `at`, every frame
+  Single{w: U32, h: U32, at: U32, fresh: U32}   # w x h texels of 1 float, the same, only in a frame whose number at `fresh` is not 0
 
 # How a pipeline uses the depth buffer. `offset`: filled surfaces are pushed back by
 # factor x slope + units x the smallest step (engine/render/mesh.bend's depth_offset).
@@ -81,7 +82,7 @@ type Draw is Data:
   Draw{mesh: U32, first: U32, count: U32, pipeline: U32, bind: U32, vis: U32}
 
 type Cmd is Data:
-  Reset{}
+  Reset{kept: U32}
   Mesh{id: U32, layout: Layout, source: Source}
   Texture{id: U32, pixels: Pixels}
   Pipeline{id: U32, vert: String, frag: String, lines: Bool, depth: Depth, over: Bool}

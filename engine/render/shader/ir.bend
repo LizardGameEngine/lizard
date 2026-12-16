@@ -63,6 +63,8 @@ type Fun is Data:
   Distance{}
   Length{}
   Abs{}
+  Fract{}        # what is past the whole number below
+  Fwidth{}       # how much it changes from a pixel to the next (fragment programs only)
   Sqrt{}
   Inverse{}      # mat4 inverse (WGSL has none: emit_wgsl writes a helper)
   Sample{}       # texture(t, uv) / textureSample(t, t_s, uv)
@@ -288,6 +290,10 @@ def call_ty(fn: Fun, args: Ty) -> Ty:
     case Cos{} Tup{+a, NoTy{}}:
       floaty_or_bad(a)
     case Abs{} Tup{+a, NoTy{}}:
+      floaty_or_bad(a)
+    case Fract{} Tup{+a, NoTy{}}:
+      floaty_or_bad(a)
+    case Fwidth{} Tup{+a, NoTy{}}:
       floaty_or_bad(a)
     case Sqrt{} Tup{+a, NoTy{}}:
       floaty_or_bad(a)

@@ -6,6 +6,8 @@
 #
 #   Collider{center, shape}   the thing is solid: a shape (engine/physics/shape.bend) with its
 #                             middle at `center`, both in the thing's own meters
+#   Terrain{land}             hills (engine/terrain/land.bend) in place of the World's flat ground, in
+#                             a square around the thing
 #   Motion{pace, fall}        how a character is moving now, in m/s: the speed it is asked for
 #                             (below 0 walking back) and how fast it falls. Play puts it there
 #                             (engine/anim/locomotion.bend); an edited scene never has one
@@ -25,9 +27,11 @@
 import Base
 import ../core/vec.bend as V
 import ../physics/shape.bend as Sh
+import ../terrain/land.bend as Ld
 
 type Part is Data:
   Part.Collider{center: V.V3, shape: Sh.Shape}
+  Part.Terrain{land: Ld.Land}
   Part.Motion{pace: F32, fall: F32}
 
 # A part's kind, by name: the title the editor shows.
@@ -35,6 +39,8 @@ def name(p: Part) -> String:
   match p:
     case Part.Collider{_, _}:
       "Collider"
+    case Part.Terrain{_}:
+      "Terrain"
     case Part.Motion{_, _}:
       "Motion"
 

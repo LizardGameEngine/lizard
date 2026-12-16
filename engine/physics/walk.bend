@@ -14,11 +14,15 @@
 #      the camera, which follows the feet, climbs with it and never jolts. With no floor within
 #      reach it falls.
 #
-# The ground (engine/scene/world.bend: the plane y = 0) holds everything up.
+# The ground (engine/terrain/height.bend: the World's plane y = 0, or the hills of a Terrain) holds
+# everything up. It has no steps, so feet on it are always at its height, going up and going down.
 #
 # The numbers are the ones other engines ship with (docs/references/collision.md).
 #
 # Limits now:
+# - Any slope of the ground is climbed, at the same speed along the plane. Solids are walls past 45
+#   degrees (solid.bend's steepest); the ground is not yet, and going down one steeper than that the
+#   feet leave it.
 # - A character faster than its own radius in one tick could pass a thin wall: at the walk's
 #   1.3 m/s a tick is 2 cm. Riding and running need the way tested, not only its end.
 # - Solids do not move the character: one that moves under its feet leaves it behind.
@@ -26,6 +30,7 @@
 
 import Base
 import ../core/vec.bend as V
+import ../terrain/height.bend as Hi
 import ./solid.bend as So
 
 def step() -> F32: 0.4        # m, the highest step climbed (Jolt's mWalkStairsStepUp, Unity's 0.1 to 0.4)
@@ -129,10 +134,14 @@ def Walk.higher(a: Maybe<&2, F32>, b: Maybe<&2, F32>) -> Maybe<&2, F32>:
     case None{} other:
       other
 
-def Walk.ground(near: Bool) -> Maybe<&2, F32>:
+# How high the ground is under the feet.
+def Walk.earth(+g: Hi.Under, +c: So.Capsule) -> F32:
+  Hi.under(g, V.x(So.foot(c)), V.z(So.foot(c)))
+
+def Walk.ground(near: Bool, +y: F32) -> Maybe<&2, F32>:
   match near:
     case True{}:
-      Some{0.0}
+      Some{y}
     case False{}:
       None{}
 
@@ -143,8 +152,9 @@ def Walk.floor_go(ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32, 
     case Con{+h, t}:
       Walk.floor_go(t, c, up, down, Walk.higher(best, So.land(h, c, up, down)))
 
-def floor(+ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32) -> Maybe<&2, F32>:
-  Walk.floor_go(ss, c, up, down, Walk.ground(F32.is_le((V.y(So.foot(c)) - down : F32), 0.0)))
+def floor(+ss: List<&2, So.Solid>, +g: Hi.Under, +c: So.Capsule, +up: F32, +down: F32) -> Maybe<&2, F32>:
+  +y = Walk.earth(g, c)
+  Walk.floor_go(ss, c, up, down, Walk.ground(F32.is_le((V.y(So.foot(c)) - down : F32), y), y))
 
 def Walk.misses(m: Maybe<&2, F32>) -> Bool:
   match m:
@@ -174,10 +184,10 @@ type Try is Data:
   Try{capsule: So.Capsule, floor: Maybe<&2, F32>}
 
 # From `from` to `to`, climbing at most `up` and looking for the floor at most `down`.
-def Walk.attempt(+ss: List<&2, So.Solid>, +from: So.Capsule, +to: So.Capsule, +up: F32, +down: F32) -> Try:
+def Walk.attempt(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: So.Capsule, +to: So.Capsule, +up: F32, +down: F32) -> Try:
   +walls = Walk.walls(ss, to, up, down)
   +c = Walk.settled(Walk.slide(rounds(), walls, Walk.round(walls, Slid{to, False{}})), walls, from, V.dist(So.foot(from), So.foot(to)))
-  Try{c, floor(ss, c, up, down)}
+  Try{c, floor(ss, g, c, up, down)}
 
 def Walk.over_head(p: So.Push) -> Bool:
   match p:
@@ -245,14 +255,19 @@ def Walk.stands(+t: Try, +on: Bool, +v: F32, +rate: F32, +dt: F32) -> Stand:
   Try{c, f} = t
   Walk.feet(on, f, c, v, rate, dt)
 
+# Never under the ground: what rises under the feet lifts them with it.
+def Walk.on_earth(+m: Stand, +g: Hi.Under) -> Stand:
+  Stand{+c, f} = m
+  Stand{So.at_height(c, F32.max(V.y(So.foot(c)), Walk.earth(g, c))), f}
+
 # One tick of `dt` seconds: the character tries to move `by` along the ground; `rate` is how fast
 # it walks, in m/s.
-def walk(+ss: List<&2, So.Solid>, +m: Stand, +by: V.V3, +rate: F32, +dt: F32) -> Stand:
+def walk(+ss: List<&2, So.Solid>, +g: Hi.Under, +m: Stand, +by: V.V3, +rate: F32, +dt: F32) -> Stand:
   +at = So.foot(capsule(m))
-  +from = Walk.lifted(ss, So.at_height(capsule(m), F32.max(V.y(at), 0.0)))
+  +from = Walk.lifted(ss, So.at_height(capsule(m), F32.max(V.y(at), Hi.under(g, V.x(at), V.z(at)))))
   +to = So.moved(from, V.V3{V.x(by), 0.0, V.z(by)})
   +on = F32.is_le(fall(m), 0.0)
   +v = (fall(m) + gravity() * dt : F32)
   +up = Walk.pick(on, step(), 0.0)
   +down = Walk.pick(on, stick(), (v * dt : F32))
-  Walk.stands(Walk.tried(Walk.attempt(ss, from, to, up, down), ss, from), on, v, rate, dt)
+  Walk.on_earth(Walk.stands(Walk.tried(Walk.attempt(ss, g, from, to, up, down), ss, from), on, v, rate, dt), g)

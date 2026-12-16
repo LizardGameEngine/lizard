@@ -4,7 +4,7 @@
 #   of_thing(s, t)                     one thing's, or none
 #   scenery(s)                         the same without the characters' own: what stops the camera
 #   around(bs, s, me, ...)             those near a point, without the ones `me` is or carries
-#   held(s, bs, before, after, ...)    the thing `after` its move, where the solids leave it
+#   held(s, bs, g, before, after, ...) the thing `after` its move, where the solids and the ground leave it
 #
 # Every thing with a Collider (engine/scene/part.bend) is solid, characters too. A character walks as
 # an upright capsule: its own Collider's, or, when it has none, the one a new Collider would give it
@@ -31,6 +31,7 @@ import ../scene/spatial.bend as Sp
 import ../scene/hierarchy.bend as H
 import ../scene/pick.bend as Pick
 import ../scene/part.bend as Part
+import ../terrain/height.bend as Hi
 import ./shape.bend as Sh
 import ./solid.bend as So
 import ./walk.bend as W
@@ -198,10 +199,10 @@ def Body.ended(+s: S.Scene, +after: S.Thing, +from: Pl.Place, +by: V.V3, +went: 
   Held{Body.placed(F32.is_le(V.dist(by, went), 0.00001), s, after, Pl.move(from, went)),
     (F32.sqrt((V.x(went) * V.x(went) + V.z(went) * V.z(went) : F32)) / dt : F32), W.fall(m)}
 
-def Body.walked(+s: S.Scene, +bs: List<&2, Body>, +after: S.Thing, +from: Pl.Place, +origin: Pl.Place, +by: V.V3, +c: So.Capsule, +fall: F32, +rate: F32, +dt: F32) -> Held:
+def Body.walked(+s: S.Scene, +bs: List<&2, Body>, +g: Hi.Ground, +after: S.Thing, +from: Pl.Place, +origin: Pl.Place, +by: V.V3, +c: So.Capsule, +fall: F32, +rate: F32, +dt: F32) -> Held:
   +middle = V.add(So.foot(c), V.V3{0.0, (So.height(c) / 2.0 : F32), 0.0})
   +far = (So.height(c) / 2.0 + So.radius(c) + W.step() + W.stick() + V.dist(by, V.V3{0.0, 0.0, 0.0}) + fall * dt : F32)
-  +m = W.walk(Body.near(bs, s, S.id(after), origin, middle, far), W.Stand{c, fall}, by, rate, dt)
+  +m = W.walk(Body.near(bs, s, S.id(after), origin, middle, far), Hi.Under{g, origin}, W.Stand{c, fall}, by, rate, dt)
   Body.ended(s, after, from, by, V.sub(So.foot(W.capsule(m)), So.foot(c)), m, dt)
 
 # The point of the ground under a place: the solids are measured from it, so y is the height.
@@ -212,10 +213,10 @@ def Body.under(+p: Pl.Place) -> Pl.Place:
 # The character that stood as `before` and moved to `after` along the ground in `dt` seconds, where
 # the solids and the ground leave it. `fall` is how fast it was falling and `rate` how fast it
 # walks, both in m/s.
-def held(+s: S.Scene, +bs: List<&2, Body>, +before: S.Thing, +after: S.Thing, +fall: F32, +rate: F32, +dt: F32) -> Held:
+def held(+s: S.Scene, +bs: List<&2, Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +fall: F32, +rate: F32, +dt: F32) -> Held:
   +here = H.world(s, before)
   +there = H.world(s, after)
   +from = Sp.position(here)
   +d = Pl.delta(from, Sp.position(there))
-  Body.walked(s, bs, after, from, Body.under(from), V.V3{V.x(d), 0.0, V.z(d)},
+  Body.walked(s, bs, g, after, from, Body.under(from), V.V3{V.x(d), 0.0, V.z(d)},
     Body.walker(Body.walker_parts(S.parts(after), after, there), V.V3{0.0, V.y(Pl.local(from)), 0.0}), fall, rate, dt)
