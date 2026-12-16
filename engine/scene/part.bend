@@ -6,6 +6,9 @@
 #
 #   Collider{center, shape}   the thing is solid: a shape (engine/physics/shape.bend) with its
 #                             middle at `center`, both in the thing's own meters
+#   Motion{pace, fall}        how a character is moving now, in m/s: the speed it is asked for
+#                             (below 0 walking back) and how fast it falls. Play puts it there
+#                             (engine/anim/locomotion.bend); an edited scene never has one
 #
 # The scene keeps parts as a list because a scene is a value that is copied (Play's Stop gives back
 # the scene as it was), and a Bend Array has one owner. A system with many things to go through
@@ -17,7 +20,7 @@
 # Limits now:
 # - One part of each kind: a thing with two colliders is two things, one the child of the other.
 # - What a thing looks like and its scripts are still fields of Thing.
-# - Nothing reads a Collider in Play yet.
+# - Only characters are stopped by a Collider (engine/physics/): nothing else moves by itself.
 
 import Base
 import ../core/vec.bend as V
@@ -25,12 +28,15 @@ import ../physics/shape.bend as Sh
 
 type Part is Data:
   Part.Collider{center: V.V3, shape: Sh.Shape}
+  Part.Motion{pace: F32, fall: F32}
 
 # A part's kind, by name: the title the editor shows.
 def name(p: Part) -> String:
   match p:
     case Part.Collider{_, _}:
       "Collider"
+    case Part.Motion{_, _}:
+      "Motion"
 
 def Part.keep(gone: Bool, +h: Part, rest: List<&2, Part>) -> List<&2, Part>:
   match gone:

@@ -1,0 +1,258 @@
+# Walking against solids: where a character is after it tries to move.
+#
+# The character is an upright capsule, moved by rule and not by forces (Unity's
+# CharacterController, Unreal's CharacterMovement, Jolt's CharacterVirtual): nothing pushes it,
+# and the same step on the same solids always ends at the same place, which a server can run again.
+# One tick, in order (walk):
+#
+#   1. It goes where it wants, along the ground.
+#   2. Every solid it is now inside pushes it out the shortest way along the ground. What is left of
+#      the move is the slide. Solids it can step on do not push.
+#   3. It finds its floor: the highest place its feet can rest on, up to a step above them. With no
+#      headroom there, it stays where it was.
+#   4. Its feet go to that floor, no faster than it walks, so a step is climbed and not jumped, and
+#      the camera, which follows the feet, climbs with it and never jolts. With no floor within
+#      reach it falls.
+#
+# The ground (engine/scene/world.bend: the plane y = 0) holds everything up.
+#
+# The numbers are the ones other engines ship with (docs/references/collision.md).
+#
+# Limits now:
+# - A character faster than its own radius in one tick could pass a thin wall: at the walk's
+#   1.3 m/s a tick is 2 cm. Riding and running need the way tested, not only its end.
+# - Solids do not move the character: one that moves under its feet leaves it behind.
+# - The character pushes nothing.
+
+import Base
+import ../core/vec.bend as V
+import ./solid.bend as So
+
+def step() -> F32: 0.4        # m, the highest step climbed (Jolt's mWalkStairsStepUp, Unity's 0.1 to 0.4)
+def stick() -> F32: 0.5       # m, how far down feet on the floor look for it (Jolt's mStickToFloorStepDown)
+def rounds() -> Nat: 5n       # times the solids push in one tick (Jolt's mMaxCollisionIterations)
+def gravity() -> F32: 9.81    # m/s²
+
+# How a character stands: its capsule, and how fast it is falling, in m/s (0 on a floor).
+type Stand is Data:
+  Stand{capsule: So.Capsule, fall: F32}
+
+def capsule(+m: Stand) -> So.Capsule:
+  Stand{c, _} = m
+  c
+
+def fall(+m: Stand) -> F32:
+  Stand{_, f} = m
+  f
+
+def Walk.pick(c: Bool, +a: F32, +b: F32) -> F32:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+def Walk.choose(c: Bool, +a: So.Capsule, +b: So.Capsule) -> So.Capsule:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+# ---------- Pushed out ----------
+
+type Slid is Data:
+  Slid{capsule: So.Capsule, pushed: Bool}
+
+def Walk.slid(+x: Slid) -> So.Capsule:
+  Slid{c, _} = x
+  c
+
+def Walk.out_of(p: So.Push, +x: Slid) -> Slid:
+  match p:
+    case So.Push.Aside{by}:
+      Slid{So.moved(Walk.slid(x), by), True{}}
+    case _:
+      x
+
+# Each solid pushes once, one after the other.
+def Walk.round(ss: List<&2, So.Solid>, +x: Slid) -> Slid:
+  match ss:
+    case Nil{}:
+      x
+    case Con{+h, t}:
+      Walk.round(t, Walk.out_of(So.push(h, Walk.slid(x)), x))
+
+# Again while something pushed.
+def Walk.slide(n: Nat, +ss: List<&2, So.Solid>, x: Slid) -> Slid:
+  match n x:
+    case 1n+k Slid{c, True{}}:
+      Walk.slide(k, ss, Walk.round(ss, Slid{c, False{}}))
+    case _ other:
+      other
+
+def Walk.pushes(p: So.Push) -> Bool:
+  match p:
+    case So.Push.Aside{_}:
+      True{}
+    case _:
+      False{}
+
+def Walk.free(ss: List<&2, So.Solid>, +c: So.Capsule) -> Bool:
+  match ss:
+    case Nil{}:
+      True{}
+    case Con{+h, t}:
+      (Bool.not(Walk.pushes(So.push(h, c))) && Walk.free(t, c))
+
+def Walk.calm(x: Slid, +from: So.Capsule, +far: F32) -> Bool:
+  match x:
+    case Slid{_, True{}}:
+      False{}
+    case Slid{+c, False{}}:
+      F32.is_le(V.dist(So.foot(c), So.foot(from)), (far + So.touch() : F32))
+
+# Still pushed after every round, or carried farther than the `far` it tried to go: it is wedged, or
+# one solid pushed it through another. A slide is what is left of a move, never more than it. Then it
+# stays where it was, unless it was inside a solid there already.
+def Walk.settled(+x: Slid, +ss: List<&2, So.Solid>, +from: So.Capsule, +far: F32) -> So.Capsule:
+  Walk.choose((Walk.calm(x, from, far) || Bool.not(Walk.free(ss, from))), Walk.slid(x), from)
+
+# ---------- Its floor ----------
+
+def Walk.higher(a: Maybe<&2, F32>, b: Maybe<&2, F32>) -> Maybe<&2, F32>:
+  match a b:
+    case Some{+x} Some{+y}:
+      Some{F32.max(x, y)}
+    case Some{x} None{}:
+      Some{x}
+    case None{} other:
+      other
+
+def Walk.ground(near: Bool) -> Maybe<&2, F32>:
+  match near:
+    case True{}:
+      Some{0.0}
+    case False{}:
+      None{}
+
+def Walk.floor_go(ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32, best: Maybe<&2, F32>) -> Maybe<&2, F32>:
+  match ss:
+    case Nil{}:
+      best
+    case Con{+h, t}:
+      Walk.floor_go(t, c, up, down, Walk.higher(best, So.land(h, c, up, down)))
+
+def floor(+ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32) -> Maybe<&2, F32>:
+  Walk.floor_go(ss, c, up, down, Walk.ground(F32.is_le((V.y(So.foot(c)) - down : F32), 0.0)))
+
+def Walk.misses(m: Maybe<&2, F32>) -> Bool:
+  match m:
+    case Some{_}:
+      False{}
+    case None{}:
+      True{}
+
+def Walk.keep(c: Bool, +h: So.Solid, rest: List<&2, So.Solid>) -> List<&2, So.Solid>:
+  match c:
+    case True{}:
+      h <> rest
+    case False{}:
+      rest
+
+# The solids that are walls here: the ones the capsule cannot stand on from where it is.
+def Walk.walls(ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32) -> List<&2, So.Solid>:
+  match ss:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      Walk.keep(Walk.misses(So.land(h, c, up, down)), h, Walk.walls(t, c, up, down))
+
+# ---------- One try ----------
+
+type Try is Data:
+  Try{capsule: So.Capsule, floor: Maybe<&2, F32>}
+
+# From `from` to `to`, climbing at most `up` and looking for the floor at most `down`.
+def Walk.attempt(+ss: List<&2, So.Solid>, +from: So.Capsule, +to: So.Capsule, +up: F32, +down: F32) -> Try:
+  +walls = Walk.walls(ss, to, up, down)
+  +c = Walk.settled(Walk.slide(rounds(), walls, Walk.round(walls, Slid{to, False{}})), walls, from, V.dist(So.foot(from), So.foot(to)))
+  Try{c, floor(ss, c, up, down)}
+
+def Walk.over_head(p: So.Push) -> Bool:
+  match p:
+    case So.Push.Head{}:
+      True{}
+    case _:
+      False{}
+
+def Walk.head_free(ss: List<&2, So.Solid>, +c: So.Capsule) -> Bool:
+  match ss:
+    case Nil{}:
+      True{}
+    case Con{+h, t}:
+      (Bool.not(Walk.over_head(So.push(h, c))) && Walk.head_free(t, c))
+
+# Does it climb, and into something over its head?
+def Walk.too_low(m: Maybe<&2, F32>, +ss: List<&2, So.Solid>, +c: So.Capsule) -> Bool:
+  match m:
+    case Some{+y}:
+      (F32.is_gt(y, (V.y(So.foot(c)) + So.touch() : F32)) && Bool.not(Walk.head_free(ss, So.at_height(c, y))))
+    case None{}:
+      False{}
+
+def Walk.unless(low: Bool, +t: Try, +stays: Try) -> Try:
+  match low:
+    case False{}:
+      t
+    case True{}:
+      stays
+
+# With no headroom for what it would climb, it stays where it is.
+def Walk.tried(+t: Try, +ss: List<&2, So.Solid>, +from: So.Capsule) -> Try:
+  Try{+c, +f} = t
+  Walk.unless(Walk.too_low(f, ss, c), t, Try{from, Some{V.y(So.foot(from))}})
+
+# ---------- One tick ----------
+
+# Put inside a solid (by the person who made the scene), and up is the shortest way out: it stands
+# on it.
+def Walk.up_by(p: So.Push, +c: So.Capsule) -> So.Capsule:
+  match p:
+    case So.Push.Up{by}:
+      So.moved(c, V.V3{0.0, by, 0.0})
+    case _:
+      c
+
+def Walk.lifted(ss: List<&2, So.Solid>, +c: So.Capsule) -> So.Capsule:
+  match ss:
+    case Nil{}:
+      c
+    case Con{+h, t}:
+      Walk.lifted(t, Walk.up_by(So.push(h, c), c))
+
+# Feet on a floor go to it at `rate`; falling feet stop at it.
+def Walk.feet(on: Bool, floor: Maybe<&2, F32>, +c: So.Capsule, +v: F32, +rate: F32, +dt: F32) -> Stand:
+  match floor:
+    case Some{+y}:
+      +now = V.y(So.foot(c))
+      +by = (rate * dt : F32)
+      Stand{So.at_height(c, Walk.pick(on, F32.clamp(y, (now - by : F32), (now + by : F32)), y)), 0.0}
+    case None{}:
+      Stand{So.at_height(c, (V.y(So.foot(c)) - v * dt : F32)), v}
+
+def Walk.stands(+t: Try, +on: Bool, +v: F32, +rate: F32, +dt: F32) -> Stand:
+  Try{c, f} = t
+  Walk.feet(on, f, c, v, rate, dt)
+
+# One tick of `dt` seconds: the character tries to move `by` along the ground; `rate` is how fast
+# it walks, in m/s.
+def walk(+ss: List<&2, So.Solid>, +m: Stand, +by: V.V3, +rate: F32, +dt: F32) -> Stand:
+  +at = So.foot(capsule(m))
+  +from = Walk.lifted(ss, So.at_height(capsule(m), F32.max(V.y(at), 0.0)))
+  +to = So.moved(from, V.V3{V.x(by), 0.0, V.z(by)})
+  +on = F32.is_le(fall(m), 0.0)
+  +v = (fall(m) + gravity() * dt : F32)
+  +up = Walk.pick(on, step(), 0.0)
+  +down = Walk.pick(on, stick(), (v * dt : F32))
+  Walk.stands(Walk.tried(Walk.attempt(ss, from, to, up, down), ss, from), on, v, rate, dt)

@@ -618,6 +618,8 @@ def Save.part_text(+p: Part.Part) -> String:
   match p:
     case Part.Part.Collider{center, shape}:
       "Part.Part.Collider{" ++ Save.v3(center) ++ ", " ++ Save.shape(shape) ++ "}"
+    case Part.Part.Motion{pace, fall}:
+      "Part.Part.Motion{" ++ number(pace) ++ ", " ++ number(fall) ++ "}"
 
 def parts_text(ps: List<&2, Part.Part>) -> String:
   match ps:

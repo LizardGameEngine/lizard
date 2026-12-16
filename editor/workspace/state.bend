@@ -16,6 +16,7 @@
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/scene/scene.bend as S
+import ../../engine/physics/bodies.bend as Bo
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/spatial.bend as Sp
 import ../../engine/core/transform.bend as Tr
@@ -1061,6 +1062,13 @@ def gizmo_enabled(+st: St) -> Bool:
   +t = S.at(s, selected(st))
   (U32.is_eq(play_mode(st), 0) && in_scene(st) && Bool.not(shows_asset(st))
     && Bool.not(hidden(st, S.id(t))) && Bool.not(locked(st, S.id(t))))
+
+# The Collider outlined over the scene (editor/viewport/collider-outline.bend): the selected
+# thing's, in Play too, unless the thing is hidden in the editor.
+def outlined(+st: St) -> Maybe<&2, Bo.Body>:
+  +s = scene(st)
+  +t = S.at(s, selected(st))
+  Bool.pick(Maybe<&2, Bo.Body>, (in_scene(st) && Bool.not(shows_asset(st)) && Bool.not(hidden(st, S.id(t)))), Bo.of_thing(s, t), None{})
 
 def W.target_if(enabled: Bool, +st: St) -> Maybe<&2, GizmoTarget>:
   match enabled:

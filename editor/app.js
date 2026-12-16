@@ -102,10 +102,10 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     render: Info.render, on_event: Info.on_event, on_input: Info.on_input,
   }, { adopt: true, changed: redraw });
 
-  // The Transform handles of the selected thing, over the scene: before each picture, and before
+  // The Transform handles of the selected thing, and its Collider's outline, over the scene: before each picture, and before
   // a press is tried on them, the page gets what it draws from.
   const handles = mount(document.getElementById("transform-gizmo"), { init: Handles.start, render: Handles.render, on_event: Handles.on_event }, { adopt: true });
-  const see = () => handles.set(Handles.seen(handles.state, Work.gizmo_target(work.state), Work.transform_tool(work.state), view(), canvas.clientWidth, canvas.clientHeight));
+  const see = () => handles.set(Handles.seen(handles.state, Work.gizmo_target(work.state), Work.transform_tool(work.state), Work.outlined(work.state), view(), canvas.clientWidth, canvas.clientHeight));
 
   // The workspace (editor/workspace/view.bend): the toolbar, the Hierarchy, the Inspector and the
   // dock. It is one page written in Bend, drawn on the body around the editor's window; Bend says

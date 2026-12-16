@@ -10,8 +10,8 @@
 # (engine/scene/save.bend's parted). In Play, nothing here changes.
 #
 # Limits now:
-# - The shape is numbers only: it is not drawn in the viewport yet, and nothing collides with it
-#   yet (engine/physics/).
+# - The shape is outlined over the scene (editor/viewport/collider-outline.bend) but not dragged
+#   there: its numbers are typed or dragged here.
 # - A shape does not follow a thing whose mesh changes after it was fitted.
 
 import Base
@@ -104,6 +104,8 @@ def Co.sections_go(ps: List<&2, Part.Part>, +st: W.St) -> List<&2, Web.HTML<W.Ev
       Nil{}
     case Con{Part.Part.Collider{c, s}, t}:
       Co.section(st, c, s) <> Co.sections_go(t, st)
+    case Con{_, t}:
+      Co.sections_go(t, st)
 
 # A section for each part of the thing selected.
 def sections(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
@@ -156,6 +158,8 @@ def Co.shaped_in(ps: List<&2, Part.Part>, +st: W.St, +k: U32) -> W.St:
       st
     case Con{Part.Part.Collider{_, s}, _}:
       Co.reshape_if(U32.is_eq(Sh.kind(s), k), st, Co.thing(st), k)
+    case Con{_, t}:
+      Co.shaped_in(t, st, k)
 
 def shaped(+st: W.St, +k: U32) -> W.St:
   Co.shaped_in(S.parts(Co.thing(st)), st, k)
@@ -167,6 +171,8 @@ def Co.set_center(ps: List<&2, Part.Part>, +st: W.St, +a: U32, +x: F32) -> W.St:
     case Con{Part.Part.Collider{+c, s}, _}:
       +at : V.V3 = V.V3{P.pick_f(U32.is_eq(a, 0), x, V.x(c)), P.pick_f(U32.is_eq(a, 1), x, V.y(c)), P.pick_f(U32.is_eq(a, 2), x, V.z(c))}
       Co.with_parts(st, Part.put(S.parts(Co.thing(st)), Part.Part.Collider{at, s}))
+    case Con{_, t}:
+      Co.set_center(t, st, a, x)
 
 def Co.set_size(ps: List<&2, Part.Part>, +st: W.St, +n: U32, +x: F32) -> W.St:
   match ps:
@@ -174,6 +180,8 @@ def Co.set_size(ps: List<&2, Part.Part>, +st: W.St, +n: U32, +x: F32) -> W.St:
       st
     case Con{Part.Part.Collider{c, +s}, _}:
       Co.with_parts(st, Part.put(S.parts(Co.thing(st)), Part.Part.Collider{c, Sh.with_number(s, n, x)}))
+    case Con{_, t}:
+      Co.set_size(t, st, n, x)
 
 def centered(+st: W.St, +a: U32, got: Maybe<&2, F32>) -> W.St:
   match got:

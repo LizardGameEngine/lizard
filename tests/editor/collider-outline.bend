@@ -1,0 +1,39 @@
+# Tests of the selected Collider's outline (editor/viewport/collider-outline.bend).
+#
+# Limits now:
+# - Its look over the scene is checked by hand, in the editor.
+
+import Base
+import ../../editor/viewport/collider-outline.bend as O
+import ../../engine/core/vec.bend as V
+import ../../engine/core/transform.bend as Tr
+import ../../engine/physics/bodies.bend as B
+import ../../engine/physics/shape.bend as Sh
+import ../../engine/scene/camera.bend as Cam
+import ../../engine/scene/part.bend as Part
+import ../../engine/scene/scene.bend as S
+
+type Check is Data:
+  Check{name: String, ok: Bool}
+
+def body(+shape: Sh.Shape) -> Maybe<&2, B.Body>:
+  +t = S.with_parts(S.thing("a", Tr.at(V.V3{1.0, 0.0, 0.0}), S.Hidden{}), [Part.Part.Collider{V.V3{0.0, 0.5, 0.0}, shape}])
+  B.of_thing(S.scene([t]), t)
+
+def seen(+shape: Sh.Shape) -> String:
+  O.path(body(shape), Cam.start(), 800.0, 600.0)
+
+def count_lines(b: Maybe<&2, B.Body>) -> Nat:
+  match b:
+    case Some{B.Body{_, _, s}}:
+      List.length(&2, O.Line, O.lines(s))
+    case None{}:
+      0n
+
+def checks() -> List<&2, Check>:
+  [Check{"a box is its 12 edges", Nat.is_eq(count_lines(body(Sh.Shape.Box{V.V3{1.0, 1.0, 1.0}})), 12n)},
+   Check{"a box, a sphere and a capsule in front of the camera are drawn",
+     (String.starts_with(seen(Sh.Shape.Box{V.V3{1.0, 1.0, 1.0}}), "M") && String.starts_with(seen(Sh.Shape.Sphere{0.5}), "M") && String.starts_with(seen(Sh.Shape.Capsule{0.25, 1.7}), "M"))},
+   Check{"no Collider, nothing drawn", String.is_empty(O.path(None{}, Cam.start(), 800.0, 600.0))},
+   Check{"what is behind the camera is not drawn",
+     String.is_empty(O.path(body(Sh.Shape.Box{V.V3{1.0, 1.0, 1.0}}), Cam.Cam{V.V3{0.0, 0.0, 100.0}, 3.1415927, 0.0, 10.0}, 800.0, 600.0))}]

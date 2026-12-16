@@ -76,6 +76,7 @@ import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
 import ../inspector/collider.bend as Co
+import ../../engine/physics/bodies.bend as Bo
 import ../inspector/objects.bend as Ob
 import ./server.bend as Server
 
@@ -188,6 +189,9 @@ def selected(+st: W.St) -> U32:
 
 def gizmo_target(+st: W.St) -> Maybe<&2, W.GizmoTarget>:
   W.gizmo_target(st)
+
+def outlined(+st: W.St) -> Maybe<&2, Bo.Body>:
+  W.outlined(st)
 
 def transform_tool(+st: W.St) -> G.TransformTool:
   W.transform_tool(st)

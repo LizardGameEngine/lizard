@@ -16,7 +16,8 @@
 # - No shape from a mesh's triangles and no hull: a hollow or bent thing needs several things, each
 #   with its own shape.
 # - A capsule stands along Y only.
-# - Nothing collides yet: this is the data (engine/scene/part.bend holds it on a thing).
+# - Only a character walking meets shapes (engine/physics/walk.bend): things do not fall, roll or
+#   push each other.
 
 import Base
 import ../core/vec.bend as V

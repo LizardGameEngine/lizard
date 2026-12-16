@@ -16,9 +16,14 @@
 # for, as pressing Play on a clip is (engine/anim/figure.bend), so it runs with reduce motion on
 # too. What reduce motion changes in Play is the camera's (engine/scene/camera.bend's follow).
 #
+# What is solid stops it (engine/physics/walk.bend): it slides along walls, climbs low steps, and
+# falls where there is no floor. The figure's speed is how fast it really went, reached no faster
+# than it speeds up, so a character against a wall comes to stand and does not walk in place.
+#
 # Limits now:
-# - Flat ground: the character's height never changes.
-# - Nothing blocks it: no collision.
+# - The ground is flat (y = 0); what rises from it is the scene's colliders.
+# - There is no falling clip: it falls in the pose it has.
+# - A character a script lifts falls back on the next tick: there is no way to turn falling off.
 # - Turning turns the whole body at once (no turn-in-place clip).
 # - Every character in the scene reads the same actions: there is no "the player's character".
 
@@ -29,6 +34,8 @@ import ../core/transform.bend as Tr
 import ./figure.bend as Fig
 import ./clip.bend as C
 import ../scene/scene.bend as S
+import ../scene/part.bend as Part
+import ../physics/bodies.bend as B
 import ../input/keys.bend as Keys
 import ../input/keyboard.bend as Kb
 import ../input/actions.bend as Act
@@ -68,16 +75,39 @@ def ahead(+h: F32) -> V.V3:
 def toward(+v: F32, +target: F32, +by: F32) -> F32:
   F32.clamp(target, (v - by : F32), (v + by : F32))
 
-# One tick of the actions.
+# How the character was moving: the part Play keeps on it.
+def Loco.pace(ps: List<&2, Part.Part>) -> F32:
+  match ps:
+    case Nil{}:
+      0.0
+    case Con{Part.Part.Motion{v, _}, _}:
+      v
+    case Con{_, rest}:
+      Loco.pace(rest)
+
+def Loco.fall(ps: List<&2, Part.Part>) -> F32:
+  match ps:
+    case Nil{}:
+      0.0
+    case Con{Part.Part.Motion{_, f}, _}:
+      f
+    case Con{_, rest}:
+      Loco.fall(rest)
+
+def Loco.top(+t: S.Thing) -> F32:
+  C.speed(Fig.walk(S.figure(S.look(t))))
+
+def Loco.moving(+t: S.Thing, +pace: F32, +fall: F32) -> S.Thing:
+  S.with_parts(t, Part.put(S.parts(t), Part.Part.Motion{pace, fall}))
+
+# One tick of the actions, with nothing in the way.
 def run(+t: S.Thing, i: Input, +dt: F32) -> S.Thing:
   Input{+w, +tn} = i
   +p = S.place(t)
-  +fig = S.figure(S.look(t))
-  +top = C.speed(Fig.walk(fig))
-  +v = toward(Fig.param(fig, "speed"), (w * top : F32), (accel() * dt : F32))
+  +v = toward(Loco.pace(S.parts(t)), (w * Loco.top(t) : F32), (accel() * dt : F32))
   +h = (heading(p) + tn * turn_rate() * dt : F32)
   +pos = V.add(Tr.position(p), V.scale(ahead(h), (v * dt : F32)))
-  S.with_look(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), S.Rigged{Fig.set_param(fig, "speed", F32.abs(v))})
+  Loco.moving(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), v, Loco.fall(S.parts(t)))
 
 def Loco.when_rigged(rigged: Bool, +t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
   match rigged:
@@ -90,13 +120,32 @@ def Loco.when_rigged(rigged: Bool, +t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
 def drive_thing(+t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
   Loco.when_rigged(S.is_rigged(t), t, i, dt)
 
-def drive_go(xs: List<&2, S.Thing>, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+# The figure walks as fast as the character went, changing no faster than it can speed up.
+def Loco.shown(+t: S.Thing, +speed: F32, +dt: F32) -> S.Thing:
+  +fig = S.figure(S.look(t))
+  S.with_look(t, S.Rigged{Fig.set_param(fig, "speed", toward(Fig.param(fig, "speed"), speed, (accel() * dt : F32)))})
+
+# Never faster than it was asked to: being pushed is not walking.
+def Loco.ended(h: B.Held, +dt: F32) -> S.Thing:
+  B.Held{+t, speed, fall} = h
+  +v = Loco.pace(S.parts(t))
+  Loco.shown(Loco.moving(t, v, fall), F32.min(speed, F32.abs(v)), dt)
+
+# The character after its move, where the scene's solids leave it.
+def Loco.held(rigged: Bool, +s: S.Scene, +bs: List<&2, B.Body>, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
+  match rigged:
+    case True{}:
+      Loco.ended(B.held(s, bs, before, after, Loco.fall(S.parts(before)), Loco.top(before), dt), dt)
+    case False{}:
+      after
+
+def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: List<&2, B.Body>, +i: Input, +dt: F32) -> List<&2, S.Thing>:
   match xs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      drive_thing(h, i, dt) <> drive_go(t, i, dt)
+      Loco.held(S.is_rigged(h), s, bs, h, drive_thing(h, i, dt), dt) <> drive_go(t, s, bs, i, dt)
 
-# Every character in the scene, driven by the same input.
+# Every character in the scene, driven by the same input, among the solids where the tick began.
 def drive(+s: S.Scene, +i: Input, +dt: F32) -> S.Scene:
-  S.with_things(s, drive_go(S.things(s), i, dt))
+  S.with_things(s, drive_go(S.things(s), s, B.bodies(s), i, dt))
