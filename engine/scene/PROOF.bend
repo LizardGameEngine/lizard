@@ -77,5 +77,14 @@ def Laws.a_second_collider_replaces_the_first():
 def Laws.a_collider_taken_off_is_gone():
   {==}
 
+def Laws.a_part_off_keeps_its_kind():
+  {==}
+
+def Laws.a_part_switched_twice_is_the_same():
+  {==}
+
+def Laws.a_part_changed_stays_off():
+  {==}
+
 def Laws.parts_keep_the_id():
   {==}

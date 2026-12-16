@@ -16,6 +16,7 @@
 import Base
 import ../../core/color.bend as C
 import ../../scene/world.bend as W
+import ../../terrain/lod.bend as Lod
 import ./node.bend as N
 import ./builtin.bend as Builtin
 import ./emit_glsl.bend as Emit
@@ -44,9 +45,9 @@ def land_vert() -> String:
 # The ground's tone and its lines, the World's grid, are engine/scene/world.bend's. The World's grid
 # is on a dark sky, where the lighter tone is the stronger; on the ground the darker is. The lines
 # reach as far as the World's do from a camera high above (world.bend's fade), from any camera:
-# beside a character too, the ground is seen to pass.
+# beside a character too, the ground is seen to pass. Where the ground ends is engine/terrain/lod.bend's.
 def land_frag() -> String:
-  Emit.text(Builtin.land_frag(C.rgb(W.ground_tone()), W.pick_tone(True{}), W.pick_tone(False{}), U32.to_f32(W.major_every()), (U32.to_f32(W.half()) / 2.0 : F32), U32.to_f32(W.half())))
+  Emit.text(Builtin.land_frag(C.rgb(W.ground_tone()), W.pick_tone(True{}), W.pick_tone(False{}), C.rgb(W.sky_tone()), U32.to_f32(W.major_every()), (U32.to_f32(W.half()) / 2.0 : F32), U32.to_f32(W.half()), Lod.fades_from(), Lod.end()))
 
 # The base color of a skin part without a texture: a light warm grey, the
 # mannequin's untextured look.

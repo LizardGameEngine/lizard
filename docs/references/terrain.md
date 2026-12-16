@@ -1,5 +1,7 @@
 # References: the ground of a scene
 
+How it is drawn to the horizon is in `terrain-lod.md`.
+
 For `engine/terrain/`, `engine/render/frame/land.bend` and the ground in `engine/physics/walk.bend`
 and `engine/play/follow.bend`. Read on 2026-12-15 and 2026-12-16: Jolt Physics at `7eeabd2`
 (https://github.com/jrouwe/JoltPhysics/blob/7eeabd2c0e95f018d55d0c73f4a03027ff1b7949/) and Terrain3D
@@ -32,7 +34,7 @@ Architecture* were not read for this.
 
 ## Measured here (Mac M5, 2026-12-16)
 
-- One square of ground, 67 x 67 numbers: 1.5 ms. A frame works out at most one.
+- One square of ground, then of 67 x 67 numbers: 1.5 ms. A frame works out at most one.
 - A new Terrain (256 m, 12 m, 128 m): from 0 to 9.9 m, 28.5° at the steepest, 7.3° on average.
 - 60 seconds of walking over it: the feet are on the ground in every tick; the camera's vertical
   acceleration is 0.5 to 1.1 m/s² where the feet's is 3.1 to 8.6.

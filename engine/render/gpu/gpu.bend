@@ -64,7 +64,7 @@ type Source is Data:
 type Pixels is Data:
   Picture{url: String}              # a picture file
   Texels{w: U32, h: U32, at: U32}   # w x h texels of 4 floats, the frame block's numbers from `at`, every frame
-  Single{w: U32, h: U32, at: U32, fresh: U32}   # w x h texels of 1 float, the same, only in a frame whose number at `fresh` is not 0
+  Single{w: U32, h: U32, at: U32, fresh: U32, mark: F32}   # w x h texels of 1 float, the same, only in a frame whose number at `fresh` is `mark`, drawn or not
 
 # How a pipeline uses the depth buffer. `offset`: filled surfaces are pushed back by
 # factor x slope + units x the smallest step (engine/render/mesh.bend's depth_offset).

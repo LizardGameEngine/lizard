@@ -12,6 +12,7 @@ import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/core/vec.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
+import ../../engine/scene/save.bend as Save
 import ../../engine/scene/id.bend as Id
 import ../../engine/script/rule.bend as R
 import ../../engine/render/shader/asset.bend as A
@@ -174,6 +175,10 @@ def first_id(ids: List<&2, Id.Id>) -> Id.Id:
 def row_count(+st: W.St) -> Nat:
   List.length(&2, Tree.Row, Tree.rows(st))
 
+# With a Terrain made: the last kind of the menu.
+def ground() -> W.St:
+  after(W.h_make{9}, opened())
+
 def checks() -> List<&2, Check>:
   +child = after(W.h_child{3, box_id()}, opened())
   +folded = after(W.h_fold{box_id()}, child)
@@ -248,6 +253,12 @@ def checks() -> List<&2, Check>:
    Check{"Clear empties the Console", U32.is_eq(lines(after(W.c_clear{}, after(W.c_log{"info", "Saved."}, opened()))), 0)},
    Check{"the dock's tab is the one chosen", U32.is_eq(W.dock(after(W.a_tab{1}, opened())), 1)},
    Check{"Create > Plane adds a thing", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, opened()))), 3n)},
+   Check{"Create > Terrain makes a thing with an endless ground, ready",
+     (String.eq(Save.parts_text(S.parts(S.at(W.scene(ground()), 2))), "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, True{}}}") && String.eq(S.name(S.at(W.scene(ground()), 2)), "Terrain") && U32.is_eq(W.selected(ground()), 2))},
+   Check{"it is saved as an Empty with its part, so a Terrain taken off does not come back",
+     (String.contains(Work.save_text(ground(), two(), W.scene(ground())), "Pre.Made{\"Terrain\", Pre.Prefab.Empty{}") && String.contains(Work.save_text(ground(), two(), W.scene(ground())), "Save.Parted{\"Terrain\", [Part.Part.Terrain{"))},
+   Check{"a scene has one ground: Create makes no second Terrain, and its menu has none",
+     (Nat.is_eq(S.count(W.scene(after(W.h_make{9}, ground()))), 3n) && Mk.offered(opened(), Pre.Prefab.Terrain{}) && Bool.not(Mk.offered(ground(), Pre.Prefab.Terrain{})) && Mk.offered(ground(), Pre.Prefab.Plane{}))},
    Check{"a thing made is selected", U32.is_eq(W.selected(after(W.h_make{1}, opened())), 2)},
    Check{"a thing made takes a free name", String.eq(S.name(S.at(W.scene(after(W.h_make{0}, after(W.h_make{0}, opened()))), 3)), "Empty 2")},
    Check{"a thing made is saved as made", String.contains(Work.save_text(after(W.h_make{1}, opened()), two(), W.scene(after(W.h_make{1}, opened()))), "Pre.Made{\"Plane\", Pre.Prefab.Plane{}")},

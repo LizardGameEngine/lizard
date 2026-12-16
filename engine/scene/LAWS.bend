@@ -107,6 +107,17 @@ law a_second_collider_replaces_the_first:
 law a_collider_taken_off_is_gone:
   {Part.without(Part.put([], ball(0.5)), "Collider") == [] : List<&2, Part.Part>}
 
+# LAW: a part switched off is still of its kind, and switched again it is as it was.
+law a_part_off_keeps_its_kind:
+  {Part.has(Part.switched([ball(0.5)], "Collider"), "Collider") == True{} : Bool}
+
+law a_part_switched_twice_is_the_same:
+  {Part.switched(Part.switched([ball(0.5)], "Collider"), "Collider") == [ball(0.5)] : List<&2, Part.Part>}
+
+# LAW: a part that is off and is changed stays off.
+law a_part_changed_stays_off:
+  {Part.put(Part.switched([ball(0.5)], "Collider"), ball(1.0)) == [Part.Part.Off{ball(1.0)}] : List<&2, Part.Part>}
+
 # LAW: a thing that changes its parts keeps its id.
 law parts_keep_the_id:
   {Id.same(S.id(S.with_parts(S.at(two(), 1), [ball(0.5)])), Id.Id{1, 0}) == True{} : Bool}

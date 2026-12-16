@@ -706,10 +706,14 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Co.centered(st, a, F32.read(text))
     case W.o_size{n, text}:
       Co.sized(st, n, F32.read(text))
+    case W.o_switch{kind}:
+      Co.switched(st, kind)
     case W.o_land{}:
       Te.added(st)
     case W.o_unland{}:
       Te.dropped(st)
+    case W.o_land_endless{}:
+      Te.endless_switched(st)
     case W.o_land_number{n, text}:
       Te.numbered(st, n, F32.read(text))
     case W.x_add{name}:

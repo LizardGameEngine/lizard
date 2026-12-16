@@ -8,6 +8,9 @@
 #                             middle at `center`, both in the thing's own meters
 #   Terrain{land}             hills (engine/terrain/land.bend) in place of the World's flat ground, in
 #                             a square around the thing
+#   Off{part}                 a part that is switched off, with everything it had: whoever asks for
+#                             a Collider or a Terrain does not find this one. Unity's components have
+#                             the same switch beside their names (Behaviour.enabled, Collider.enabled)
 #   Motion{pace, fall}        how a character is moving now, in m/s: the speed it is asked for
 #                             (below 0 walking back) and how fast it falls. Play puts it there
 #                             (engine/anim/locomotion.bend); an edited scene never has one
@@ -23,6 +26,8 @@
 # - One part of each kind: a thing with two colliders is two things, one the child of the other.
 # - What a thing looks like and its scripts are still fields of Thing.
 # - Only characters are stopped by a Collider (engine/physics/): nothing else moves by itself.
+# - A character whose Collider is off still walks with the capsule every character has
+#   (engine/physics/bodies.bend).
 
 import Base
 import ../core/vec.bend as V
@@ -33,8 +38,9 @@ type Part is Data:
   Part.Collider{center: V.V3, shape: Sh.Shape}
   Part.Terrain{land: Ld.Land}
   Part.Motion{pace: F32, fall: F32}
+  Part.Off{part: Part}
 
-# A part's kind, by name: the title the editor shows.
+# A part's kind, by name: the title the editor shows. A part that is off is still of its kind.
 def name(p: Part) -> String:
   match p:
     case Part.Collider{_, _}:
@@ -43,6 +49,23 @@ def name(p: Part) -> String:
       "Terrain"
     case Part.Motion{_, _}:
       "Motion"
+    case Part.Off{q}:
+      name(q)
+
+def is_on(p: Part) -> Bool:
+  match p:
+    case Part.Off{_}:
+      False{}
+    case _:
+      True{}
+
+# The part itself, on or off.
+def inner(p: Part) -> Part:
+  match p:
+    case Part.Off{q}:
+      inner(q)
+    case _:
+      p
 
 def Part.keep(gone: Bool, +h: Part, rest: List<&2, Part>) -> List<&2, Part>:
   match gone:
@@ -66,10 +89,18 @@ def has(ps: List<&2, Part>, +kind: String) -> Bool:
     case Con{h, t}:
       (String.eq(name(h), kind) || has(t, kind))
 
+# p as h is: off if h is.
+def Part.as_was(on: Bool, +p: Part) -> Part:
+  match on:
+    case True{}:
+      p
+    case False{}:
+      Part.Off{inner(p)}
+
 def Part.swap(here: Bool, +p: Part, +h: Part, rest: List<&2, Part>) -> List<&2, Part>:
   match here:
     case True{}:
-      p <> rest
+      Part.as_was(is_on(h), p) <> rest
     case False{}:
       h <> rest
 
@@ -87,6 +118,37 @@ def Part.put_if(there: Bool, +ps: List<&2, Part>, +p: Part) -> List<&2, Part>:
     case False{}:
       List.append(&2, Part, ps, [p])
 
-# The parts with p: in the place of the one of its kind, or last.
+# The parts with p: in the place of the one of its kind, and off if that one was, or last.
 def put(+ps: List<&2, Part>, +p: Part) -> List<&2, Part>:
   Part.put_if(has(ps, name(p)), ps, p)
+
+# Every part as if it were on: what an editor shows and changes.
+def inners(ps: List<&2, Part>) -> List<&2, Part>:
+  match ps:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      inner(h) <> inners(t)
+
+# Is there a part of this kind, and is it on?
+def has_on(ps: List<&2, Part>, +kind: String) -> Bool:
+  match ps:
+    case Nil{}:
+      False{}
+    case Con{+h, t}:
+      ((String.eq(name(h), kind) && is_on(h)) || has_on(t, kind))
+
+def Part.flip(on: Bool, +p: Part) -> Part:
+  match on:
+    case True{}:
+      Part.Off{p}
+    case False{}:
+      inner(p)
+
+# The parts with the one of this kind switched: off if it was on, on if it was off.
+def switched(ps: List<&2, Part>, +kind: String) -> List<&2, Part>:
+  match ps:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      Bool.pick(Part, String.eq(name(h), kind), Part.flip(is_on(h), h), h) <> switched(t, kind)

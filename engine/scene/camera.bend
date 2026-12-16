@@ -9,8 +9,16 @@
 # How it goes up and down and keeps out of walls is engine/play/follow.bend.
 # Drag and the wheel still work.
 #
+# The depth buffer is shared in two (lens): things have the first 15 parts of 16, and the ground that
+# is far away the last one, with clip planes of its own. One pair of planes for both would not do: with
+# the near one 5 cm away, the 24 bits a depth has here cannot tell two hills 30 m apart at 5 km.
+# Unreal and Unity turn the depth around and keep it in 32-bit floats instead, which WebGL2 has
+# not for a canvas.
+#
 # Limits now:
 # - While editing, the camera goes through everything.
+# - A thing is drawn in front of all the far ground, even of a hill between it and the camera. That
+#   ground starts 1,280 m away (engine/terrain/lod.bend).
 
 import Base
 import ../core/vec.bend as V
@@ -24,6 +32,38 @@ type Cam is Data:
 def fov() -> F32: 1.0471976
 def near() -> F32: 0.05
 def far() -> F32: 2000.0
+
+# The clip planes of the far ground (engine/terrain/lod.bend): it is never nearer than 1,280 m, of
+# which a quarter is left for what is seen at the corners of a wide screen, and never farther than 16
+# of the World's cells.
+def ground_near() -> F32: 320.0
+def ground_far() -> F32: 16384.0
+
+# Where the depths of things end and those of the far ground begin, of the -1 to 1 there is.
+def shared() -> F32: 0.875
+
+# What is w meters ahead of the camera has the depth p + q / w.
+type Lens is Data:
+  Lens{p: F32, q: F32}
+
+# The lens that puts `near` at the depth lo and `far` at hi.
+def Cam.lens(+near: F32, +far: F32, +lo: F32, +hi: F32) -> Lens:
+  +q = ((lo - hi) * near * far / (far - near) : F32)
+  Lens{(hi - q / far : F32), q}
+
+def lens_p(l: Lens) -> F32:
+  Lens{p, _} = l
+  p
+
+def lens_q(l: Lens) -> F32:
+  Lens{_, q} = l
+  q
+
+def lens() -> Lens:
+  Cam.lens(near(), far(), (0.0 - 1.0 : F32), shared())
+
+def ground_lens() -> Lens:
+  Cam.lens(ground_near(), ground_far(), shared(), 1.0)
 
 # How the mouse maps to motion.
 def orbit_speed() -> F32: 0.005    # radians per pixel
@@ -166,16 +206,26 @@ def view(+cam: Cam) -> V.M4:
     V.V4{V.z(s), V.z(u), (0.0 - V.z(f) : F32), 0.0},
     V.V4{(0.0 - V.dot(s, e) : F32), (0.0 - V.dot(u, e) : F32), V.dot(f, e), 1.0}}
 
+# The five sides of what is seen, each by the direction into it: the point p from the eye is inside
+# when its product with every one is not below 0. The last is the one the camera looks along. The far
+# plane is not among them: the ground (engine/render/frame/land.bend) goes past it.
+def sides(+cam: Cam, +aspect: F32) -> List<&2, V.V3>:
+  +f = V.norm(V.sub(target(cam), eye(cam)))
+  +s = V.norm(V.cross(f, V.V3{0.0, 1.0, 0.0}))
+  +u = V.cross(s, f)
+  +k = F32.tan((fov() / 2.0 : F32))
+  +across = V.scale(f, (k * aspect : F32))
+  +along = V.scale(f, k)
+  [V.add(across, s), V.sub(across, s), V.add(along, u), V.sub(along, u), f]
+
 # Camera space to the screen (perspective).
 def proj(+aspect: F32) -> V.M4:
   +f = (1.0 / F32.tan((fov() / 2.0 : F32)) : F32)
-  +n = near()
-  +r = far()
   V.M4{
     V.V4{(f / aspect : F32), 0.0, 0.0, 0.0},
     V.V4{0.0, f, 0.0, 0.0},
-    V.V4{0.0, 0.0, ((r + n) / (n - r) : F32), (0.0 - 1.0 : F32)},
-    V.V4{0.0, 0.0, (2.0 * r * n / (n - r) : F32), 0.0}}
+    V.V4{0.0, 0.0, (0.0 - lens_p(lens()) : F32), (0.0 - 1.0 : F32)},
+    V.V4{0.0, 0.0, lens_q(lens()), 0.0}}
 
 # Everything the GPU needs from the camera, in one list:
 # the view-projection matrix (16, column-major), then the eye (3).

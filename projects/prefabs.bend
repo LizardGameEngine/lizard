@@ -8,6 +8,9 @@
 #              project's material (projects/water/water.bend)
 #   Character  the standard character (mannequin/), with the engine's locomotion
 #   Mesh       one of the engine's standard meshes, with a neutral material
+#   Terrain    the ground of the scene: an Empty that begins with a new Terrain
+#              (engine/terrain/land.bend), as Unity's GameObject > 3D Object > Terrain. Its part is
+#              saved with the scene's other parts, so the saved thing is an Empty
 #
 # Limits now:
 # - A project cannot register custom entries yet.
@@ -24,6 +27,8 @@ import ../engine/render/primitives.bend as Prim
 import ../engine/render/material.bend as Material
 import ../engine/render/shader/node.bend as Shader
 import ../engine/scene/save.bend as Save
+import ../engine/scene/part.bend as Part
+import ../engine/terrain/land.bend as Ld
 import ../mannequin/scene.bend as Mannequin
 import ./water/water.bend as Water
 
@@ -32,6 +37,30 @@ type Prefab is Data:
   Prefab.Plane{}
   Prefab.Character{}
   Prefab.Mesh{shape: Prim.Primitive}
+  Prefab.Terrain{}
+
+# The parts a thing is created with.
+def parts(+k: Prefab) -> List<&2, Part.Part>:
+  match k:
+    case Prefab.Terrain{}:
+      [Part.Part.Terrain{Ld.new()}]
+    case _:
+      []
+
+# The kind a created thing is saved as.
+def saved(+k: Prefab) -> Prefab:
+  match k:
+    case Prefab.Terrain{}:
+      Prefab.Empty{}
+    case _:
+      k
+
+def is_ground(+k: Prefab) -> Bool:
+  match k:
+    case Prefab.Terrain{}:
+      True{}
+    case _:
+      False{}
 
 # An editor-created object and the source of its look.
 type Made is Data:
@@ -52,6 +81,8 @@ def look(+k: Prefab) -> S.Look:
       S.Rigged{Mannequin.figure()}
     case Prefab.Mesh{shape}:
       S.Shown{Prim.mesh(shape), mesh_material()}
+    case Prefab.Terrain{}:
+      S.Hidden{}
 
 def Pre.find_look(xs: List<&2, S.Thing>, hit: Bool, +h: S.Thing, +name: String) -> S.Look:
   match xs hit:
@@ -119,6 +150,8 @@ def kind_text(+k: Prefab) -> String:
       "Pre.Prefab.Character{}"
     case Prefab.Mesh{shape}:
       "Pre.Prefab.Mesh{Prim.Primitive." ++ Prim.name(shape) ++ "{}}"
+    case Prefab.Terrain{}:
+      "Pre.Prefab.Terrain{}"
 
 def kind_name(+k: Prefab) -> String:
   match k:
@@ -130,6 +163,8 @@ def kind_name(+k: Prefab) -> String:
       "Character"
     case Prefab.Mesh{shape}:
       Prim.name(shape)
+    case Prefab.Terrain{}:
+      "Terrain"
 
 def menu_name(kind: Prefab) -> String:
   match kind:
@@ -145,8 +180,9 @@ def mesh_kinds(shapes: List<&2, Prim.Primitive>) -> List<&2, Prefab>:
     case h <> t:
       Prefab.Mesh{h} <> mesh_kinds(t)
 
+# The Terrain comes last, after the meshes, as in Unity's 3D Object menu.
 def kinds() -> List<&2, Prefab>:
-  Prefab.Empty{} <> Prefab.Plane{} <> Prefab.Character{} <> mesh_kinds(Prim.kinds())
+  Prefab.Empty{} <> Prefab.Plane{} <> Prefab.Character{} <> List.append(&2, Prefab, mesh_kinds(Prim.kinds()), [Prefab.Terrain{}])
 
 # One thing made, as Bend reads it back (the saved file's made()).
 def text(m: Made) -> String:

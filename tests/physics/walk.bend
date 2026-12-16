@@ -66,7 +66,7 @@ def jolt(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +most: F32) -> F32:
 
 # Hills 20 m high and 96 m wide, steeper than a new Terrain's.
 def hills() -> Hi.Under:
-  Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0})}, Pl.origin()}
+  Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0, False{}})}, Pl.origin()}
 
 # The most the feet are from the ground in n ticks of the same move over the hills.
 def apart(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32, +most: F32) -> F32:
@@ -87,7 +87,7 @@ def over(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32) -> W.
 
 # Hills 60 m high and 32 m wide: most of their sides are steeper than 45 degrees.
 def cliffs() -> Hi.Under:
-  Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 60.0, 32.0})}, Pl.origin()}
+  Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 60.0, 32.0, False{}})}, Pl.origin()}
 
 # From a place, n ticks toward (vx, vz): how many of them climbed more than 45 degrees.
 def scaled(n: Nat, +m: W.Stand, +vx: F32, +vz: F32, +count: U32) -> U32:

@@ -107,7 +107,7 @@ def ahead(+s: So.Solid) -> F32:
   Fo.clear([s], Hi.flat(), V.V3{0.0, 1.0, 0.0}, V.V3{0.0, 0.0, 1.0}, 5.0)
 
 # The hero at meter (x, z) of a Terrain with hills 20 m high and 96 m wide.
-def land() -> Ld.Land: Ld.Land{256.0, 20.0, 96.0}
+def land() -> Ld.Land: Ld.Land{256.0, 20.0, 96.0, False{}}
 
 def hilly(+x: F32, +z: F32) -> S.Scene:
   S.scene([S.thing("Hero", Tr.at(V.V3{x, 0.0, z}), S.Rigged{Mannequin.figure()}),

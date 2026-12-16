@@ -83,7 +83,7 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
       }
       case "Texture":
         if (cmd.pixels.$ === "Texels") backend.texels(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at);
-        else if (cmd.pixels.$ === "Single") backend.single(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at, cmd.pixels.fresh);
+        else if (cmd.pixels.$ === "Single") backend.single(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at, cmd.pixels.fresh, cmd.pixels.mark);
         else later(cmd, image(cmd.pixels.url), (img) => backend.picture(cmd.id, img));
         return;
       case "Pipeline": {

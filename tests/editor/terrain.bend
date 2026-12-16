@@ -13,6 +13,8 @@ import ../../engine/render/shader/asset.bend as A
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/save.bend as Save
 import ../../engine/terrain/ground.bend as Gr
+import ../../engine/terrain/height.bend as Hi
+import ../../engine/scene/place.bend as Pl
 
 type Check is Data:
   Check{name: String, ok: Bool}
@@ -38,18 +40,30 @@ def has_parts(+st: W.St, +i: U32, +want: String) -> Bool:
 def source() -> S.Scene:
   S.scene([S.thing("Ground", Tr.identity(), S.Hidden{}), S.thing("Other", Tr.identity(), S.Hidden{})])
 
+def sized_first(+st: W.St) -> W.St:
+  typed(st, 0, "128")
+
 def checks() -> List<&2, Check>:
   +start = opened(source())
-  +land = send(start, W.o_land{})
+  +new = send(start, W.o_land{})
+  +land = send(new, W.o_land_endless{})
+  +off = send(sized_first(land), W.o_switch{"Terrain"})
   +sized = typed(typed(typed(land, 0, "128"), 1, "7.5"), 2, "64")
   +saved = Work.save_text(sized, source(), W.scene(sized))
   [Check{"Add Component puts a new Terrain on the thing, and marks the scene not saved",
-     (has_parts(land, 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0}}") && W.dirty(land) && has_parts(land, 1, ""))},
+     (has_parts(new, 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, True{}}}") && W.dirty(new) && has_parts(new, 1, ""))},
+   Check{"a new Terrain is endless; Endless gives it its side, and takes it again",
+     (has_parts(land, 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, False{}}}") && has_parts(send(land, W.o_land_endless{}), 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, True{}}}"))},
+   Check{"the switch takes the ground away and keeps its numbers, and gives both back",
+     (has_parts(off, 0, "Part.Part.Off{Part.Part.Terrain{Ld.Land{128.0, 12.0, 128.0, False{}}}}") && Hi.is_flat(Gr.under(W.scene(off), Pl.origin())) && Bool.not(Hi.is_flat(Gr.under(W.scene(land), Pl.origin()))) &&
+      has_parts(send(off, W.o_switch{"Terrain"}), 0, "Part.Part.Terrain{Ld.Land{128.0, 12.0, 128.0, False{}}}"))},
+   Check{"a Terrain that is off is changed and stays off", has_parts(typed(off, 1, "5"), 0, "Part.Part.Off{Part.Part.Terrain{Ld.Land{128.0, 5.0, 128.0, False{}}}}")},
+   Check{"while there is one, on or off, no other is added", has_parts(send(send(off, W.a_thing{1}), W.o_land{}), 1, "")},
    Check{"the scene has a ground from then on", (Gr.has(W.scene(land)) && Bool.not(Gr.has(W.scene(start))))},
-   Check{"typed numbers change those numbers alone", has_parts(sized, 0, "Part.Part.Terrain{Ld.Land{128.0, 7.5, 64.0}}")},
-   Check{"a number past its limit becomes the limit", has_parts(typed(land, 0, "9999"), 0, "Part.Part.Terrain{Ld.Land{512.0, 12.0, 128.0}}")},
-   Check{"what is not a number changes nothing", (has_parts(typed(land, 1, "-"), 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0}}") && has_parts(typed(land, 2, ""), 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0}}"))},
+   Check{"typed numbers change those numbers alone", has_parts(sized, 0, "Part.Part.Terrain{Ld.Land{128.0, 7.5, 64.0, False{}}}")},
+   Check{"a number past its limit becomes the limit", has_parts(typed(land, 0, "9999"), 0, "Part.Part.Terrain{Ld.Land{512.0, 12.0, 128.0, False{}}}")},
+   Check{"what is not a number changes nothing", (has_parts(typed(land, 1, "-"), 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, False{}}}") && has_parts(typed(land, 2, ""), 0, "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, False{}}}"))},
    Check{"Remove takes the Terrain off", has_parts(send(sized, W.o_unland{}), 0, "")},
    Check{"in Play nothing is added, changed or removed",
-     (has_parts(send(send(start, W.p_play{}), W.o_land{}), 0, "") && has_parts(send(send(sized, W.p_play{}), W.o_unland{}), 0, "Part.Part.Terrain{Ld.Land{128.0, 7.5, 64.0}}"))},
-   Check{"Save writes the Terrain with its thing", String.contains(saved, "Save.Parted{\"Ground\", [Part.Part.Terrain{Ld.Land{128.0, 7.5, 64.0}}]}")}]
+     (has_parts(send(send(start, W.p_play{}), W.o_land{}), 0, "") && has_parts(send(send(sized, W.p_play{}), W.o_unland{}), 0, "Part.Part.Terrain{Ld.Land{128.0, 7.5, 64.0, False{}}}"))},
+   Check{"Save writes the Terrain with its thing", String.contains(saved, "Save.Parted{\"Ground\", [Part.Part.Terrain{Ld.Land{128.0, 7.5, 64.0, False{}}}]}")}]

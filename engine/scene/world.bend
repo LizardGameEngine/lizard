@@ -48,8 +48,10 @@ def major_every() -> U32: 10     # a strong line every 10 m
 # origin is not buried when the scene gets a Terrain.
 def seed() -> U32: 21104
 
+def sky_tone() -> String: T.dark_bg()
+
 def sky() -> List<F32>:
-  +c = C.rgb(T.dark_bg())
+  +c = C.rgb(sky_tone())
   [V.x(c), V.y(c), V.z(c)]
 
 # One line from a to b in color c: two vertices of x, y, z, r, g, b.

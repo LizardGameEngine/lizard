@@ -615,8 +615,15 @@ def Save.shape(+x: Sh.Shape) -> String:
     case Sh.Shape.Capsule{radius, height}:
       "Sh.Shape.Capsule{" ++ number(radius) ++ ", " ++ number(height) ++ "}"
 
+def Save.flag(on: Bool) -> String:
+  match on:
+    case True{}:
+      "True{}"
+    case False{}:
+      "False{}"
+
 def Save.land(+l: Ld.Land) -> String:
-  "Ld.Land{" ++ number(Ld.size(l)) ++ ", " ++ number(Ld.height(l)) ++ ", " ++ number(Ld.hill(l)) ++ "}"
+  "Ld.Land{" ++ number(Ld.size(l)) ++ ", " ++ number(Ld.height(l)) ++ ", " ++ number(Ld.hill(l)) ++ ", " ++ Save.flag(Ld.is_endless(l)) ++ "}"
 
 # One part as Bend: Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Sphere{0.5}}.
 def Save.part_text(+p: Part.Part) -> String:
@@ -627,6 +634,8 @@ def Save.part_text(+p: Part.Part) -> String:
       "Part.Part.Terrain{" ++ Save.land(l) ++ "}"
     case Part.Part.Motion{pace, fall}:
       "Part.Part.Motion{" ++ number(pace) ++ ", " ++ number(fall) ++ "}"
+    case Part.Part.Off{q}:
+      "Part.Part.Off{" ++ Save.part_text(q) ++ "}"
 
 def parts_text(ps: List<&2, Part.Part>) -> String:
   match ps:

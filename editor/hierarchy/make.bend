@@ -6,6 +6,8 @@
 #   made(st, k)   a thing of kind k (Pre.kinds()'s place k) at the World's origin, with a name no
 #                 other thing has ("Plane", then "Plane 2"), selected
 #   made_under    the same creation at a parent's local origin
+#   offered(st,k) is kind k in the menu? A Terrain is not while the scene has one: a World has one
+#                 ground (engine/terrain/ground.bend)
 #   deleted(st)   the selected branches, gone, with the rules that name their things
 #
 # Neither works in Play: what changes in Play is the running copy, which Stop drops.
@@ -17,6 +19,8 @@ import Base
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/save.bend as Save
+import ../../engine/scene/part.bend as Part
+import ../../engine/terrain/ground.bend as Gr
 import ../../engine/core/transform.bend as Tr
 import ../../engine/script/rule.bend as R
 import ../../projects/prefabs.bend as Pre
@@ -69,20 +73,30 @@ def kind_at(ks: List<&2, Pre.Prefab>, +n: U32) -> Pre.Prefab:
 def is_editing(+st: W.St) -> Bool:
   U32.is_eq(W.play_mode(st), 0)
 
-def make_one_under(+st: W.St, +m: Pre.Made, +parent: Id.Id) -> W.St:
+def offered(+st: W.St, +k: Pre.Prefab) -> Bool:
+  Bool.not((Pre.is_ground(k) && Gr.has(W.scene(st))))
+
+def make_one_under(+st: W.St, +m: Pre.Made, +ps: List<&2, Part.Part>, +parent: Id.Id) -> W.St:
   +c = W.cut(st)
   +s = W.scene(st)
   +i = S.next_id(s)
-  +t = Pre.thing(m, W.authored(c))
+  +t = S.with_parts(Pre.thing(m, W.authored(c)), ps)
   +p = S.with_spatial(t, S.place(t), S.Spatial{parent, S.root_position(t), S.enabled(t)})
   +next = W.with_cut(W.with_scene(st, S.add(s, p)), W.rebuilt(c, List.append(&2, Pre.Made, W.made(c), [m]), W.removed(c)))
   W.with_dirty(W.reveal(W.chosen(next, U32.from_nat(S.count(s))), i), True{})
+
+def Mk.make_kind(may: Bool, +st: W.St, +k: Pre.Prefab, +parent: Id.Id) -> W.St:
+  match may:
+    case True{}:
+      make_one_under(st, Pre.Made{free(names(W.scene(st)), Pre.kind_name(k)), Pre.saved(k), Tr.identity()}, Pre.parts(k), parent)
+    case False{}:
+      st
 
 def Mk.made_if(valid: Bool, +st: W.St, +n: U32, +parent: Id.Id) -> W.St:
   match valid:
     case True{}:
       +k = kind_at(Pre.kinds(), n)
-      make_one_under(st, Pre.Made{free(names(W.scene(st)), Pre.kind_name(k)), k, Tr.identity()}, parent)
+      Mk.make_kind(offered(st, k), st, k, parent)
     case False{}:
       st
 
