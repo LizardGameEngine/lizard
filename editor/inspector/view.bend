@@ -3,7 +3,7 @@
 #   a thing (Hierarchy, viewport)   its object properties, followed by its components, one section each: Transform; Material for a
 #                                   shown thing (editor/shaders/); Animation for a character
 #                                   (editor/scene/); its Collider, when it has one
-#                                   (editor/inspector/collider.bend); one Rule for each rule that names it
+#                                   (editor/inspector/collider.bend); its Terrain (editor/inspector/terrain.bend); one Rule for each rule that names it
 #                                   (engine/script/rule.bend, editor/inspector/rules.bend); one for
 #                                   each script attached (editor/inspector/scripts.bend); then Add
 #                                   Component
@@ -20,9 +20,9 @@
 # is always one the engine knows how to run.
 #
 # Limits now:
-# - Add Component offers a Collider, rules and the project's scripts. A thing's other built-in
+# - Add Component offers a Collider, a Terrain, rules and the project's scripts. A thing's other built-in
 #   components follow its scene data.
-# - Colliders, rules and attached scripts can be removed. The other built-in components have no remove action here.
+# - Colliders, the Terrain, rules and attached scripts can be removed. The other built-in components have no remove action here.
 # - A file's text is shown as it is, without colors, and cannot be edited here (a script is
 #   edited in the script editor).
 
@@ -44,6 +44,7 @@ import ../project/files.bend as F
 import ./rules.bend as Ru
 import ./scripts.bend as Xs
 import ./collider.bend as Co
+import ./terrain.bend as Te
 import ../hierarchy/make.bend as Mk
 import ./objects.bend as Ob
 
@@ -116,14 +117,14 @@ def rule_sections(rs: List<&2, R.Rule>, +k: U32, +name: String, +st: W.St, +rigg
     case +h <> t:
       List.append(&2, Web.HTML<W.Ev>, P.pick_html(String.eq(R.thing(h), name), [rule_section(h, k, st, rigged)], Nil{}), rule_sections(t, (k + 1 : U32), name, st, rigged))
 
-# Add Component: a Collider, a Rule, or one of the project's scripts (editor/inspector/scripts.bend). Off in Play.
+# Add Component: a Collider, a Terrain, a Rule, or one of the project's scripts (editor/inspector/scripts.bend). Off in Play.
 def add_component(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.dropdown(W.Ev,
     Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "editor-inspector__add",
       Web.attr{"type", "button"} <> P.disabled(Bool.not(Mk.is_editing(st))),
       [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.text{"Add Component"}]),
     Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Add Component"}],
-      List.append(&2, Web.HTML<W.Ev>, Co.menu_items(st), Ui.menu_item(W.Ev, "mouse-pointer-click", "Rule", W.r_add{}) <> Xs.menu_items(st))))
+      List.append(&2, Web.HTML<W.Ev>, List.append(&2, Web.HTML<W.Ev>, Co.menu_items(st), Te.menu_items(st)), Ui.menu_item(W.Ev, "mouse-pointer-click", "Rule", W.r_add{}) <> Xs.menu_items(st))))
 
 # ---------- A thing ----------
 
@@ -141,8 +142,9 @@ def thing_body(has: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
         Sc.transform(st)],
       List.append(&2, Web.HTML<W.Ev>, look_sections(st, t),
       List.append(&2, Web.HTML<W.Ev>, Co.sections(st),
+      List.append(&2, Web.HTML<W.Ev>, Te.sections(st),
       List.append(&2, Web.HTML<W.Ev>, Xs.sections(st),
-        rule_sections(W.rules(st), 0, S.name(t), st, S.is_rigged(t))))))
+        rule_sections(W.rules(st), 0, S.name(t), st, S.is_rigged(t)))))))
 
 # ---------- An asset ----------
 

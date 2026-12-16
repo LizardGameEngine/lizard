@@ -9,6 +9,8 @@
 #   rebuild(st, scene)          the same, when the scene's list of things changed
 #   edited(st, scene, i)        thing i of the scene changed: no command when it is drawn with the
 #                               same program, binds and pass (the frame's numbers say the rest)
+#   ground(st, scene, cam)      before a frame: the ground's squares it will show and fill
+#                               (frame/land.bend); loading(st) says whether some are missing
 #   answer(st, a)               the driver's answer to a command (gpu.bend's Answer)
 #   frame(st, scene, cam, w, h, block, vis)
 #                               one picture's numbers, written into the driver's two arrays
@@ -31,6 +33,9 @@ import Base
 import ./gpu/gpu.bend as G
 import ./frame/block.bend as B
 import ./frame/sync.bend as Sy
+import ./frame/land.bend as Land
+import ../terrain/height.bend as Hi
+import ../terrain/ground.bend as Gr
 import ./assets.bend as As
 import ./material.bend as Mat
 import ./shader/glsl.bend as Glsl
@@ -42,27 +47,32 @@ import ../scene/camera.bend as Cam
 import ../scene/hierarchy.bend as H
 import ../scene/place.bend as Pl
 import ../anim/figure.bend as Fig
+import ../anim/feet.bend as Feet
 import ../core/vec.bend as V
 
-# What arrived (a skin's file, a part's picture) and what did not, by id.
+# What arrived (a skin's file, a part's picture) and what did not, by id, and the ground's squares.
 type State is Data:
-  State{assets: As.Assets, plan: Sy.Plan, arrived: List<&2, U32>, absent: List<&2, U32>}
+  State{assets: As.Assets, plan: Sy.Plan, arrived: List<&2, U32>, absent: List<&2, U32>, land: Land.Loaded}
 
 def assets(st: State) -> As.Assets:
-  State{a, _, _, _} = st
+  State{a, _, _, _, _} = st
   a
 
 def plan(st: State) -> Sy.Plan:
-  State{_, p, _, _} = st
+  State{_, p, _, _, _} = st
   p
 
 def arrived(st: State) -> List<&2, U32>:
-  State{_, _, a, _} = st
+  State{_, _, a, _, _} = st
   a
 
 def absent(st: State) -> List<&2, U32>:
-  State{_, _, _, a} = st
+  State{_, _, _, a, _} = st
   a
+
+def land(st: State) -> Land.Loaded:
+  State{_, _, _, _, l} = st
+  l
 
 # The canvas is drawn with multisampling (the lines of the World are one pixel wide).
 def antialias() -> Bool:
@@ -73,14 +83,23 @@ def block_size(+st: State) -> U32:
   B.size(Sy.floats(plan(st)))
 
 def vis_size(+st: State) -> U32:
-  B.size(Sy.vis_cells(Sy.things(plan(st))))
+  B.size(Sy.cells(plan(st)))
 
 def start(+as: As.Assets, +scene: S.Scene) -> State & List<&2, G.Cmd>:
   +p = Sy.plan(scene, as)
-  (State{as, p, Nil{}, Nil{}}, Sy.made(scene, as, p))
+  (State{as, p, Nil{}, Nil{}, Land.none()}, Sy.made(scene, as, p, False{}))
+
+# The scene put on the GPU again: the ground's squares that are there stay.
+def Render.again(had: Bool, +st: State, +scene: S.Scene) -> State & List<&2, G.Cmd>:
+  match had:
+    case True{}:
+      +p = Sy.plan(scene, assets(st))
+      (State{assets(st), p, Nil{}, Nil{}, land(st)}, Sy.made(scene, assets(st), p, True{}))
+    case False{}:
+      start(assets(st), scene)
 
 def rebuild(+st: State, +scene: S.Scene) -> State & List<&2, G.Cmd>:
-  start(assets(st), scene)
+  Render.again(Sy.land(plan(st)), st, scene)
 
 # Thing i's shader problem ("" when it has none, or is not drawn with a material).
 def Render.problem_in(xs: List<&2, Sy.Item>, +i: U32) -> String:
@@ -96,13 +115,21 @@ def problem(+st: State, +i: U32) -> String:
 # Edits
 # =====
 
+# A Terrain where there was none: its mesh and its textures are made.
+def Render.replanned(new: Bool, +st: State, +p: Sy.Plan) -> State & List<&2, G.Cmd>:
+  match new:
+    case True{}:
+      (State{assets(st), p, arrived(st), absent(st), Land.none()}, Sy.landed(p))
+    case False{}:
+      (State{assets(st), p, arrived(st), absent(st), land(st)}, Sy.remade(p))
+
 def Render.remade(same: Bool, +st: State, +scene: S.Scene) -> State & List<&2, G.Cmd>:
   match same:
     case True{}:
       (st, Nil{})
     case False{}:
       +p = Sy.plan(scene, assets(st))
-      (State{assets(st), p, arrived(st), absent(st)}, Sy.remade(p))
+      Render.replanned((Sy.land(p) && Bool.not(Sy.land(plan(st)))), st, p)
 
 def edited(+st: State, +scene: S.Scene, +i: U32) -> State & List<&2, G.Cmd>:
   Render.remade(Sy.unchanged(plan(st), scene, i, assets(st)), st, scene)
@@ -274,7 +301,7 @@ def Render.bind(+it: Sy.Item, +entries: List<&2, G.Entry>) -> G.Cmd:
 def Render.fall(+st: State, +it: Sy.Item, +message: String) -> State & List<&2, G.Cmd>:
   +i = Sy.item_thing(it)
   +down = Sy.fallen(i, Sy.item_indices(it), Sy.item_at(it), message)
-  (State{assets(st), Sy.with_item(plan(st), down), arrived(st), absent(st)},
+  (State{assets(st), Sy.with_item(plan(st), down), arrived(st), absent(st), land(st)},
    [G.Pipeline{Sy.of_thing(i, Sy.its_pipeline()), Glsl.mesh_vert(), Sy.item_frag(down), False{}, Sy.mesh_depth(), True{}}])
 
 def Render.bound(ok: Bool, +st: State, +it: Sy.Item, +entries: List<&2, G.Entry>, +message: String) -> State & List<&2, G.Cmd>:
@@ -328,9 +355,9 @@ def answer(+st: State, a: G.Answer) -> State & List<&2, G.Cmd>:
     case G.Failed{id, message}:
       Render.failed(Sy.item_of_pipeline(Sy.items(plan(st)), id), st, message)
     case G.Arrived{id}:
-      (State{assets(st), plan(st), id <> arrived(st), absent(st)}, Nil{})
+      (State{assets(st), plan(st), id <> arrived(st), absent(st), land(st)}, Nil{})
     case G.Absent{id}:
-      (State{assets(st), plan(st), arrived(st), id <> absent(st)}, Nil{})
+      (State{assets(st), plan(st), arrived(st), id <> absent(st), land(st)}, Nil{})
 
 # The frame
 # =========
@@ -367,17 +394,17 @@ def Render.items(xs: List<&2, Sy.Item>, +s: S.Scene, +origin: Pl.Place, +as: As.
       +thing = S.at(s, Sy.item_thing(h))
       Render.items(t, s, origin, as, Render.item(H.drawn(s, thing, origin), h, S.material(S.look(thing)), as, acc))
 
-def Render.palette_if(has: Bool, +f: Fig.Figure, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Render.palette_if(has: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   match has:
     case True{}:
-      B.put_some(U32.to_nat((bones * 16 : U32)), Fig.palette_matrix(f, m), at, buf)
+      B.put_some(U32.to_nat((bones * 16 : U32)), Fig.palette_on(f, on, m), at, buf)
     case False{}:
       buf
 
-def Render.lines_if(shown: Bool, +f: Fig.Figure, +m: V.M4, +n: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Render.lines_if(shown: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +n: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   match shown:
     case True{}:
-      B.put_some(U32.to_nat(n), Fig.lines_matrix(f, m), at, buf)
+      B.put_some(U32.to_nat(n), Fig.lines_on(f, on, m), at, buf)
     case False{}:
       buf
 
@@ -414,7 +441,7 @@ def Render.pictures_settled(ps: List<&2, As.Part>, +k: U32, +p: U32, +got: List<
       As.Part{_, _, url} = h
       ((String.is_empty(url) || Render.has(got, Sy.skin_texture(k, p)) || Render.has(lost, Sy.skin_texture(k, p))) && Render.pictures_settled(t, k, (p + 1 : U32), got, lost))
 
-def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +on: Feet.Floor, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match m:
     case Some{+mx}:
       (buf, vis) = acc
@@ -425,21 +452,48 @@ def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +st: State, acc: 
       +has = Bool.not(String.is_empty(As.skin_name(sk)))
       +settled = (has && Render.has(arrived(st), Sy.skin_mesh(k)) && Render.pictures_settled(As.skin_parts(sk), k, 0, arrived(st), absent(st)))
       (Render.flags(As.skin_parts(sk), k, 0, Sy.rig_flags(r), arrived(st),
-         Render.lines_if((Sy.rig_shown(r) && U32.is_gt(n, 0)), f, mx, n, Sy.rig_lines_at(r),
-         Render.palette_if(has, f, mx, As.skin_bones(sk), Sy.rig_palette(r), buf))),
+         Render.lines_if((Sy.rig_shown(r) && U32.is_gt(n, 0)), f, on, mx, n, Sy.rig_lines_at(r),
+         Render.palette_if(has, f, on, mx, As.skin_bones(sk), Sy.rig_palette(r), buf))),
        Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 1), Sy.vis_skin(i), Render.bit(settled)))
     case None{}:
       (buf, vis) = acc
       +i = Sy.rig_thing(r)
       (buf, Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 0), Sy.vis_skin(i), 0))
 
-def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +origin: Pl.Place, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match xs:
     case Nil{}:
       acc
     case +h <> t:
       +thing = S.at(s, Sy.rig_thing(h))
-      Render.rigs(t, s, origin, st, Render.rig(H.drawn(s, thing, origin), h, S.figure(S.look(thing)), st, acc))
+      Render.rigs(t, s, g, origin, st, Render.rig(H.drawn(s, thing, origin), h, S.figure(S.look(thing)), Feet.floor(g, H.world(s, thing)), st, acc))
+
+# The area of the scene's Terrain, if it has one that is enabled.
+def Render.hills(g: Hi.Ground) -> Maybe<&2, Hi.Area>:
+  match g:
+    case Hi.Ground.Flat{}:
+      None{}
+    case Hi.Ground.Hills{a}:
+      Some{a}
+
+# Before a frame: which squares of the ground it shows, and the one it fills. It looks first at
+# what is nearest to the point the camera looks at.
+def ground(+st: State, +scene: S.Scene, +cam: Cam.Cam) -> State:
+  State{as, p, got, lost, +l} = st
+  +at = Pl.at(Cam.target(cam))
+  +m = Pl.local(at)
+  State{as, p, got, lost, Land.turned(l, Render.hills(Gr.of(scene)), Hi.meter(Pl.cell_x(at), V.x(m)), Hi.meter(Pl.cell_z(at), V.z(m)))}
+
+# Some square of the ground is still to be filled: the picture must be drawn again.
+def loading(+st: State) -> Bool:
+  Land.loading(land(st))
+
+def Render.land(has: Bool, +st: State, +scene: S.Scene, +origin: Pl.Place, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+  match has:
+    case True{}:
+      Land.numbers(land(st), Render.hills(Gr.of(scene)), origin, Sy.vis_land(plan(st)), acc)
+    case False{}:
+      acc
 
 # One picture of `scene` seen from `cam`, on a canvas of w by h pixels: the numbers of the frame
 # block and which draws are skipped. The camera's two frames (engine/scene/camera.bend's frame
@@ -448,11 +502,12 @@ def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +origin: Pl.Place, +st: State
 def frame(+st: State, +scene: S.Scene, +cam: Cam.Cam, +w: F32, +h: F32, block: Array<F32>, vis: Array<U32>) -> Array<F32> & Array<U32>:
   +origin = Cam.render_origin(cam)
   +aspect = (w / F32.max(h, 1.0) : F32)
-  Render.rigs(Sy.rigs(plan(st)), scene, origin, st,
+  Render.rigs(Sy.rigs(plan(st)), scene, Gr.of(scene), origin, st,
   Render.items(Sy.items(plan(st)), scene, origin, assets(st),
+  Render.land(Sy.land(plan(st)), st, scene, origin,
     (B.put(Glsl.tint(), B.tint(),
      B.put(Glsl.sun(), B.sun(),
      B.put_once(W.fade(cam), B.fade(),
      B.put_once(Cam.frame(cam, aspect), B.grid_vp(),
      B.put_once(Cam.frame(Cam.relative(cam, origin), aspect), B.vp(), block))))),
-     Array.set(U32, vis, Sy.vis_always(), 1))))
+     Array.set(U32, vis, Sy.vis_always(), 1)))))

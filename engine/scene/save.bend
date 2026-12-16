@@ -50,6 +50,7 @@ import ./id.bend as Id
 import ./place.bend as Pl
 import ./part.bend as Part
 import ../physics/shape.bend as Sh
+import ../terrain/land.bend as Ld
 import ../script/rule.bend as R
 import ../script/attach.bend as At
 import ../script/value.bend as Val
@@ -542,6 +543,7 @@ def text(+folder: String, +scene: String, +ps: List<&2, Placed>, +made: String, 
     "import ../../../../engine/scene/save.bend as Save\n",
     "import ../../../../engine/script/rule.bend as R\n",
     "import ../../../../engine/script/value.bend as Val\n",
+    "import ../../../../engine/terrain/land.bend as Ld\n",
     "import ../../../prefabs.bend as Pre\n\n",
     "def places() -> List<&2, Save.Placed>:\n",
     "  [", String.drop(Save.lines(ps), 3n), "]\n\n",
@@ -613,11 +615,16 @@ def Save.shape(+x: Sh.Shape) -> String:
     case Sh.Shape.Capsule{radius, height}:
       "Sh.Shape.Capsule{" ++ number(radius) ++ ", " ++ number(height) ++ "}"
 
+def Save.land(+l: Ld.Land) -> String:
+  "Ld.Land{" ++ number(Ld.size(l)) ++ ", " ++ number(Ld.height(l)) ++ ", " ++ number(Ld.hill(l)) ++ "}"
+
 # One part as Bend: Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Sphere{0.5}}.
 def Save.part_text(+p: Part.Part) -> String:
   match p:
     case Part.Part.Collider{center, shape}:
       "Part.Part.Collider{" ++ Save.v3(center) ++ ", " ++ Save.shape(shape) ++ "}"
+    case Part.Part.Terrain{l}:
+      "Part.Part.Terrain{" ++ Save.land(l) ++ "}"
     case Part.Part.Motion{pace, fall}:
       "Part.Part.Motion{" ++ number(pace) ++ ", " ++ number(fall) ++ "}"
 

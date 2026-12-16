@@ -76,6 +76,7 @@ import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
 import ../inspector/collider.bend as Co
+import ../inspector/terrain.bend as Te
 import ../../engine/physics/bodies.bend as Bo
 import ../inspector/objects.bend as Ob
 import ./server.bend as Server
@@ -470,6 +471,8 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.o_center{a, v}
     case W.o_size{n, _} Web.typed{v}:
       W.o_size{n, v}
+    case W.o_land_number{n, _} Web.typed{v}:
+      W.o_land_number{n, v}
     case W.x_num{k, f, _} Web.typed{v}:
       W.x_num{k, f, v}
     case W.x_int{k, f, _} Web.typed{v}:
@@ -703,6 +706,12 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Co.centered(st, a, F32.read(text))
     case W.o_size{n, text}:
       Co.sized(st, n, F32.read(text))
+    case W.o_land{}:
+      Te.added(st)
+    case W.o_unland{}:
+      Te.dropped(st)
+    case W.o_land_number{n, text}:
+      Te.numbered(st, n, F32.read(text))
     case W.x_add{name}:
       Xs.added(st, name)
     case W.x_add_to{i, name}:

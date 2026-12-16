@@ -22,6 +22,10 @@
 # 65536 + 64 i + n belongs to thing i of the scene (n: 0 its mesh, 1 its pipeline, 2 its bind,
 # 3 its bone matrices, 4 its bone lines, 8 + p the bind of its skin's part p).
 #
+# The ground of a Terrain (engine/terrain/) is drawn with the things that have a material, when the
+# scene has one: frame/land.bend. Its numbers come first in the frame block, and its ids above 2^31
+# are kept when a scene is made again, so its squares are worked out once.
+#
 # Limits now:
 # - A scene is put on the GPU whole again when its list of things changes: nothing is compared
 #   with what was there (the driver keeps files, pictures and linked programs, so nothing is
@@ -32,6 +36,8 @@
 import Base
 import ../gpu/gpu.bend as G
 import ./block.bend as B
+import ./land.bend as Land
+import ../../terrain/ground.bend as Gr
 import ../assets.bend as As
 import ../mesh.bend as M
 import ../material.bend as Mat
@@ -106,26 +112,39 @@ type Rig is Data:
   Rig{thing: U32, skin: As.Skin, index: U32, lines: U32, shown: Bool, palette: U32, flags: U32, lines_at: U32}
 
 type Plan is Data:
-  Plan{items: List<&2, Item>, rigs: List<&2, Rig>, floats: U32, things: U32}
+  Plan{items: List<&2, Item>, rigs: List<&2, Rig>, floats: U32, things: U32, land: Bool}
 
 def none() -> Plan:
-  Plan{Nil{}, Nil{}, B.head(), 0}
+  Plan{Nil{}, Nil{}, B.head(), 0, False{}}
 
 def items(p: Plan) -> List<&2, Item>:
-  Plan{i, _, _, _} = p
+  Plan{i, _, _, _, _} = p
   i
 
 def rigs(p: Plan) -> List<&2, Rig>:
-  Plan{_, r, _, _} = p
+  Plan{_, r, _, _, _} = p
   r
 
 def floats(p: Plan) -> U32:
-  Plan{_, _, f, _} = p
+  Plan{_, _, f, _, _} = p
   f
 
 def things(p: Plan) -> U32:
-  Plan{_, _, _, n} = p
+  Plan{_, _, _, n, _} = p
   n
+
+# Does the scene have a Terrain?
+def land(p: Plan) -> Bool:
+  Plan{_, _, _, _, l} = p
+  l
+
+# The `vis` cells of the ground's squares: after the things'.
+def vis_land(+p: Plan) -> U32:
+  vis_cells(things(p))
+
+# How many `vis` cells a plan needs.
+def cells(+p: Plan) -> U32:
+  (vis_land(p) + Bool.pick(U32, land(p), Land.slots(), 0) : U32)
 
 def item_thing(it: Item) -> U32:
   Item{i, _, _, _, _, _, _} = it
@@ -290,8 +309,10 @@ def Sync.rigs_end(xs: List<&2, Rig>, +at: U32) -> U32:
 def plan(+s: S.Scene, +as: As.Assets) -> Plan:
   +its = Sync.items(S.things(s), 0, as)
   +rgs = Sync.rigs(S.things(s), 0, s, as)
-  +mid = Sync.items_end(its, B.head())
-  Plan{Sync.placed(its, B.head()), Sync.rigs_placed(rgs, mid), Sync.rigs_end(rgs, mid), U32.from_nat(S.count(s))}
+  +has = Gr.has(s)
+  +from = (B.head() + Bool.pick(U32, has, Land.floats(), 0) : U32)
+  +mid = Sync.items_end(its, from)
+  Plan{Sync.placed(its, from), Sync.rigs_placed(rgs, mid), Sync.rigs_end(rgs, mid), U32.from_nat(S.count(s)), has}
 
 # Are two plans drawn with the same programs, binds and pass? (Then a change of the scene needs
 # no command: the frame's numbers say the rest.)
@@ -352,7 +373,7 @@ def Sync.same_rigs(a: List<&2, Rig>, b: List<&2, Rig>) -> Bool:
           (Sync.same_rig(h, g) && Sync.same_rigs(t, u))
 
 def same(+p: Plan, +q: Plan) -> Bool:
-  (Sync.same_items(items(p), items(q)) && Sync.same_rigs(rigs(p), rigs(q)) && U32.is_eq(things(p), things(q)))
+  (Sync.same_items(items(p), items(q)) && Sync.same_rigs(rigs(p), rigs(q)) && U32.is_eq(things(p), things(q)) && Sync.same_bool(land(p), land(q)))
 
 def Sync.keep_if(c: Bool, +it: Item) -> List<&2, Item>:
   match c:
@@ -433,7 +454,7 @@ def Sync.bones_as_planned(rs: List<&2, Rig>, +s: S.Scene) -> Bool:
 def unchanged(+p: Plan, +s: S.Scene, +i: U32, +as: As.Assets) -> Bool:
   +t = S.at(s, i)
   (Sync.same_items(Sync.item_if(S.is_shown(t), i, S.look(t), as), Sync.unplaced(items(p), i))
-    && Sync.bones_as_planned(rigs(p), s) && U32.is_eq(things(p), U32.from_nat(S.count(s))))
+    && Sync.bones_as_planned(rigs(p), s) && U32.is_eq(things(p), U32.from_nat(S.count(s))) && Sync.same_bool(land(p), Gr.has(s)))
 
 def Sync.with(xs: List<&2, Item>, +it: Item) -> List<&2, Item>:
   match xs:
@@ -444,7 +465,7 @@ def Sync.with(xs: List<&2, Item>, +it: Item) -> List<&2, Item>:
 
 # The plan with the item of the same thing replaced.
 def with_item(+p: Plan, +it: Item) -> Plan:
-  Plan{Sync.with(items(p), it), rigs(p), floats(p), things(p)}
+  Plan{Sync.with(items(p), it), rigs(p), floats(p), things(p), land(p)}
 
 # The item whose pipeline has this id (none or one).
 def item_of_pipeline(xs: List<&2, Item>, +id: U32) -> List<&2, Item>:
@@ -652,21 +673,49 @@ def Sync.bone_draws(xs: List<&2, Rig>) -> List<&2, G.Draw>:
       Rig{+i, _, _, +n, shown, _, _, _} = h
       List.append(&2, G.Draw, Sync.bone_draw_if((shown && U32.is_gt(n, 0)), i, n), Sync.bone_draws(t))
 
+def Sync.land_draws(has: Bool, +vis: U32) -> List<&2, G.Draw>:
+  match has:
+    case True{}:
+      Land.draws(vis)
+    case False{}:
+      Nil{}
+
+def Sync.land_cmds(has: Bool) -> List<&2, G.Cmd>:
+  match has:
+    case True{}:
+      Land.always(mesh_depth())
+    case False{}:
+      Nil{}
+
+def Sync.land_made(has: Bool) -> List<&2, G.Cmd>:
+  match has:
+    case True{}:
+      Land.made()
+    case False{}:
+      Nil{}
+
 def pass(+p: Plan) -> G.Cmd:
   +sky = B.kept(W.sky())
   G.Pass{Sync.nth(sky, 0), Sync.nth(sky, 1), Sync.nth(sky, 2),
     List.append(&2, G.Draw, Sync.skin_draws(rigs(p)),
     List.append(&2, G.Draw, Sync.item_draws(items(p)),
-    G.Draw{grid_mesh(), 0, grid_vertices(), grid_pipeline(), grid_bind(), vis_always()} <> Sync.bone_draws(rigs(p))))}
+    List.append(&2, G.Draw, Sync.land_draws(land(p), vis_land(p)),
+    G.Draw{grid_mesh(), 0, grid_vertices(), grid_pipeline(), grid_bind(), vis_always()} <> Sync.bone_draws(rigs(p)))))}
 
 # The commands of a plan that keep every mesh and picture as it is.
 def remade(+p: Plan) -> List<&2, G.Cmd>:
   List.append(&2, G.Cmd, Sync.programs(),
   List.append(&2, G.Cmd, Sync.pipelines(items(p)),
-  List.append(&2, G.Cmd, Sync.rig_cmds(rigs(p)), [pass(p)])))
+  List.append(&2, G.Cmd, Sync.rig_cmds(rigs(p)),
+  List.append(&2, G.Cmd, Sync.land_cmds(land(p)), [pass(p)]))))
 
-# The commands of a new scene.
-def made(+s: S.Scene, +as: As.Assets, +p: Plan) -> List<&2, G.Cmd>:
-  G.Reset{} <> Sync.grid() <>
+# The same for a plan whose scene has a Terrain and the one before did not.
+def landed(+p: Plan) -> List<&2, G.Cmd>:
+  List.append(&2, G.Cmd, Land.made(), remade(p))
+
+# The commands of a new scene. `kept`: the ground's mesh and squares are on the GPU already.
+def made(+s: S.Scene, +as: As.Assets, +p: Plan, +kept: Bool) -> List<&2, G.Cmd>:
+  G.Reset{Bool.pick(U32, kept, Land.ids(), 4294967295)} <> Sync.grid() <>
+  List.append(&2, G.Cmd, Sync.land_made((land(p) && Bool.not(kept))),
   List.append(&2, G.Cmd, Sync.skins(As.skins(as), 0, rigs(p)),
-  List.append(&2, G.Cmd, Sync.meshes(S.things(s), 0), remade(p)))
+  List.append(&2, G.Cmd, Sync.meshes(S.things(s), 0), remade(p))))

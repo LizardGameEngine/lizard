@@ -8,11 +8,14 @@
 #
 # Limits now:
 # - Material meshes have no scene lighting. The internal skinned renderer
-#   has its own lighting in skinned_frag.
+#   has its own lighting in skinned_frag, and the ground
+#   the same in land_frag.
 # - The names the renderer binds (u_vp, a_pos…) are builtin.bend's:
 #   tests/render/render.bend checks each one is declared by its program.
 
 import Base
+import ../../core/color.bend as C
+import ../../scene/world.bend as W
 import ./node.bend as N
 import ./builtin.bend as Builtin
 import ./emit_glsl.bend as Emit
@@ -34,6 +37,16 @@ def skinned_vert() -> String:
 
 def skinned_frag() -> String:
   Emit.text(Builtin.skinned_frag())
+
+def land_vert() -> String:
+  Emit.text(Builtin.land_vert())
+
+# The ground's tone and its lines, the World's grid, are engine/scene/world.bend's. The World's grid
+# is on a dark sky, where the lighter tone is the stronger; on the ground the darker is. The lines
+# reach as far as the World's do from a camera high above (world.bend's fade), from any camera:
+# beside a character too, the ground is seen to pass.
+def land_frag() -> String:
+  Emit.text(Builtin.land_frag(C.rgb(W.ground_tone()), W.pick_tone(True{}), W.pick_tone(False{}), U32.to_f32(W.major_every()), (U32.to_f32(W.half()) / 2.0 : F32), U32.to_f32(W.half())))
 
 # The base color of a skin part without a texture: a light warm grey, the
 # mannequin's untextured look.

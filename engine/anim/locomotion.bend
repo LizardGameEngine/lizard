@@ -26,7 +26,8 @@
 # than it speeds up, so a character against a wall comes to stand and does not walk in place.
 #
 # Limits now:
-# - The ground is flat (y = 0); what rises from it is the scene's colliders.
+# - Uphill and downhill it walks at the same speed and with the same steps as on flat ground. Its feet
+#   follow the slope (engine/anim/feet.bend) and its trunk leans with it (engine/anim/lean.bend).
 # - There is no falling clip: it falls in the pose it has.
 # - A character a script lifts falls back on the next tick: there is no way to turn falling off.
 # - Turning turns the whole body at once (no turn-in-place clip), and it cannot step back or
@@ -42,7 +43,12 @@ import ./figure.bend as Fig
 import ./clip.bend as C
 import ../scene/scene.bend as S
 import ../scene/part.bend as Part
+import ../scene/place.bend as Pl
+import ../scene/spatial.bend as Sp
+import ../scene/hierarchy.bend as H
 import ../physics/bodies.bend as B
+import ../terrain/height.bend as Hi
+import ../terrain/ground.bend as Gr
 import ../input/keys.bend as Keys
 import ../input/keyboard.bend as Kb
 import ../input/actions.bend as Act
@@ -162,20 +168,53 @@ def Loco.ended(h: B.Held, +dt: F32) -> S.Thing:
   Loco.shown(Loco.moving(t, v, fall), F32.min(speed, F32.abs(v)), dt)
 
 # The character after its move, where the scene's solids leave it.
-def Loco.held(rigged: Bool, +s: S.Scene, +bs: List<&2, B.Body>, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
+def Loco.held(rigged: Bool, +s: S.Scene, +bs: List<&2, B.Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
   match rigged:
     case True{}:
-      Loco.ended(B.held(s, bs, before, after, Loco.fall(S.parts(before)), Loco.top(before), dt), dt)
+      Loco.ended(B.held(s, bs, g, before, after, Loco.fall(S.parts(before)), Loco.top(before), dt), dt)
     case False{}:
       after
 
-def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: List<&2, B.Body>, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: List<&2, B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Thing>:
   match xs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      Loco.held(S.is_rigged(h), s, bs, h, drive_thing(h, i, dt), dt) <> drive_go(t, s, bs, i, dt)
+      Loco.held(S.is_rigged(h), s, bs, g, h, drive_thing(h, i, dt), dt) <> drive_go(t, s, bs, g, i, dt)
 
 # Every character in the scene, driven by the same input, among the solids where the tick began.
 def drive(+s: S.Scene, +i: Input, +dt: F32) -> S.Scene:
-  S.with_things(s, drive_go(S.things(s), s, B.bodies(s), i, dt))
+  S.with_things(s, drive_go(S.things(s), s, B.bodies(s), Gr.of(s), i, dt))
+
+# ---------- Before the first tick ----------
+
+def Loco.lifted(under: Bool, +s: S.Scene, +t: S.Thing, +p: Pl.Place, +y: F32) -> S.Thing:
+  match under:
+    case True{}:
+      +l = Pl.local(p)
+      H.with_position(s, t, Pl.Place{Pl.cell_x(p), Pl.cell_z(p), V.V3{V.x(l), y, V.z(l)}})
+    case False{}:
+      t
+
+def Loco.landed_at(+s: S.Scene, +t: S.Thing, +p: Pl.Place, +y: F32) -> S.Thing:
+  Loco.lifted(F32.is_lt(V.y(Pl.local(p)), y), s, t, p, y)
+
+def Loco.landed_if(rigged: Bool, +s: S.Scene, +g: Hi.Ground, +t: S.Thing) -> S.Thing:
+  match rigged:
+    case True{}:
+      +p = Sp.position(H.world(s, t))
+      Loco.landed_at(s, t, p, Hi.at(g, p))
+    case False{}:
+      t
+
+def Loco.landed_go(xs: List<&2, S.Thing>, +s: S.Scene, +g: Hi.Ground) -> List<&2, S.Thing>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case +h <> t:
+      Loco.landed_if(S.is_rigged(h), s, g, h) <> Loco.landed_go(t, s, g)
+
+# The scene with no character under the ground: one left inside a hill stands on it from the first
+# picture, so the camera starts there too.
+def landed(+s: S.Scene) -> S.Scene:
+  S.with_things(s, Loco.landed_go(S.things(s), s, Gr.of(s)))

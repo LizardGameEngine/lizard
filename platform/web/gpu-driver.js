@@ -68,7 +68,7 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
     switch (cmd.$) {
       case "Reset":
         asked.clear();
-        backend.reset();
+        backend.reset(cmd.kept);
         return;
       case "Mesh": {
         const { stride, attrs } = cmd.layout, source = cmd.source;
@@ -83,6 +83,7 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
       }
       case "Texture":
         if (cmd.pixels.$ === "Texels") backend.texels(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at);
+        else if (cmd.pixels.$ === "Single") backend.single(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at, cmd.pixels.fresh);
         else later(cmd, image(cmd.pixels.url), (img) => backend.picture(cmd.id, img));
         return;
       case "Pipeline": {
@@ -114,8 +115,10 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
     draw(scene, cam) {
       if (block.length !== Render.block_size(state)) block = new Float32Array(Render.block_size(state));
       if (vis.length !== Render.vis_size(state)) vis = new Uint32Array(Render.vis_size(state));
+      state = Render.ground(state, scene, cam);
       Render.frame(state, scene, cam, canvas.width, canvas.height, block, vis);
       backend.frame(block, vis);
+      if (Render.loading(state)) redraw();
     },
     // The scene's list of things changed (a thing made or deleted).
     rebuild(scene) { took(Render.rebuild(state, scene)); },

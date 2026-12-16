@@ -14,11 +14,17 @@
 #      the camera, which follows the feet, climbs with it and never jolts. With no floor within
 #      reach it falls.
 #
-# The ground (engine/scene/world.bend: the plane y = 0) holds everything up.
+# The ground (engine/terrain/height.bend: the World's plane y = 0, or the hills of a Terrain) holds
+# everything up. It has no steps, so feet on it are always at its height, going up and going down.
+# Where it is steeper than a solid that can be stood on (solid.bend's steepest, 45 degrees) it is not
+# climbed: the part of the move that goes up is taken away and the rest goes along the slope, as
+# Jolt's CancelVelocityTowardsSteepSlopes does. Going down is free.
 #
 # The numbers are the ones other engines ship with (docs/references/collision.md).
 #
 # Limits now:
+# - Uphill and downhill the speed along the plane is the same.
+# - Nobody slides down: on ground too steep to climb a character stands still if it is asked nothing.
 # - A character faster than its own radius in one tick could pass a thin wall: at the walk's
 #   1.3 m/s a tick is 2 cm. Riding and running need the way tested, not only its end.
 # - Solids do not move the character: one that moves under its feet leaves it behind.
@@ -26,6 +32,7 @@
 
 import Base
 import ../core/vec.bend as V
+import ../terrain/height.bend as Hi
 import ./solid.bend as So
 
 def step() -> F32: 0.4        # m, the highest step climbed (Jolt's mWalkStairsStepUp, Unity's 0.1 to 0.4)
@@ -129,10 +136,14 @@ def Walk.higher(a: Maybe<&2, F32>, b: Maybe<&2, F32>) -> Maybe<&2, F32>:
     case None{} other:
       other
 
-def Walk.ground(near: Bool) -> Maybe<&2, F32>:
+# How high the ground is under the feet.
+def Walk.earth(+g: Hi.Under, +c: So.Capsule) -> F32:
+  Hi.under(g, V.x(So.foot(c)), V.z(So.foot(c)))
+
+def Walk.ground(near: Bool, +y: F32) -> Maybe<&2, F32>:
   match near:
     case True{}:
-      Some{0.0}
+      Some{y}
     case False{}:
       None{}
 
@@ -143,8 +154,9 @@ def Walk.floor_go(ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32, 
     case Con{+h, t}:
       Walk.floor_go(t, c, up, down, Walk.higher(best, So.land(h, c, up, down)))
 
-def floor(+ss: List<&2, So.Solid>, +c: So.Capsule, +up: F32, +down: F32) -> Maybe<&2, F32>:
-  Walk.floor_go(ss, c, up, down, Walk.ground(F32.is_le((V.y(So.foot(c)) - down : F32), 0.0)))
+def floor(+ss: List<&2, So.Solid>, +g: Hi.Under, +c: So.Capsule, +up: F32, +down: F32) -> Maybe<&2, F32>:
+  +y = Walk.earth(g, c)
+  Walk.floor_go(ss, c, up, down, Walk.ground(F32.is_le((V.y(So.foot(c)) - down : F32), y), y))
 
 def Walk.misses(m: Maybe<&2, F32>) -> Bool:
   match m:
@@ -174,10 +186,10 @@ type Try is Data:
   Try{capsule: So.Capsule, floor: Maybe<&2, F32>}
 
 # From `from` to `to`, climbing at most `up` and looking for the floor at most `down`.
-def Walk.attempt(+ss: List<&2, So.Solid>, +from: So.Capsule, +to: So.Capsule, +up: F32, +down: F32) -> Try:
+def Walk.attempt(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: So.Capsule, +to: So.Capsule, +up: F32, +down: F32) -> Try:
   +walls = Walk.walls(ss, to, up, down)
   +c = Walk.settled(Walk.slide(rounds(), walls, Walk.round(walls, Slid{to, False{}})), walls, from, V.dist(So.foot(from), So.foot(to)))
-  Try{c, floor(ss, c, up, down)}
+  Try{c, floor(ss, g, c, up, down)}
 
 def Walk.over_head(p: So.Push) -> Bool:
   match p:
@@ -213,6 +225,47 @@ def Walk.tried(+t: Try, +ss: List<&2, So.Solid>, +from: So.Capsule) -> Try:
   Try{+c, +f} = t
   Walk.unless(Walk.too_low(f, ss, c), t, Try{from, Some{V.y(So.foot(from))}})
 
+# ---------- Too steep ----------
+
+# The move without what goes up the slope c.
+def Walk.along(+by: V.V3, +c: Hi.Climb) -> V.V3:
+  Hi.Climb{+x, +z} = c
+  +k = ((V.x(by) * x + V.z(by) * z) / F32.max((x * x + z * z : F32), 0.000001) : F32)
+  V.V3{(V.x(by) - k * x : F32), 0.0, (V.z(by) - k * z : F32)}
+
+# Does the move go up a slope past the steepest? A slope's normal is upright by 1 / sqrt(1 + rise²).
+def Walk.steep(+by: V.V3, +c: Hi.Climb) -> Bool:
+  Hi.Climb{+x, +z} = c
+  (F32.is_gt((V.x(by) * x + V.z(by) * z : F32), 0.0) && F32.is_gt((So.steepest() * So.steepest() * (1.0 + x * x + z * z) : F32), 1.0))
+
+def Walk.turned_back(steep: Bool, +by: V.V3, +c: Hi.Climb) -> V.V3:
+  match steep:
+    case True{}:
+      Walk.along(by, c)
+    case False{}:
+      by
+
+def Walk.allowed_if(no: Bool, +next: V.V3, +by: V.V3) -> V.V3:
+  match no:
+    case True{}:
+      next
+    case False{}:
+      by
+
+# The move that is left for feet at `at`, once no slope too steep is climbed. Along one slope it can
+# meet another, so it is asked three times; a move that still climbs is not made. Feet higher than
+# the ground ahead, on a box over it, climb nothing.
+def Walk.allowed(n: Nat, +g: Hi.Under, +at: V.V3, +by: V.V3) -> V.V3:
+  match n:
+    case 0n:
+      V.V3{0.0, 0.0, 0.0}
+    case 1n+m:
+      +x = (V.x(at) + V.x(by) : F32)
+      +z = (V.z(at) + V.z(by) : F32)
+      +c = Hi.climb(g, x, z)
+      +no = (F32.is_gt(Hi.under(g, x, z), V.y(at)) && Walk.steep(by, c))
+      Walk.allowed_if(no, Walk.allowed(m, g, at, Walk.turned_back(no, by, c)), by)
+
 # ---------- One tick ----------
 
 # Put inside a solid (by the person who made the scene), and up is the shortest way out: it stands
@@ -231,28 +284,35 @@ def Walk.lifted(ss: List<&2, So.Solid>, +c: So.Capsule) -> So.Capsule:
     case Con{+h, t}:
       Walk.lifted(t, Walk.up_by(So.push(h, c), c))
 
-# Feet on a floor go to it at `rate`; falling feet stop at it.
-def Walk.feet(on: Bool, floor: Maybe<&2, F32>, +c: So.Capsule, +v: F32, +rate: F32, +dt: F32) -> Stand:
+# Feet on a floor go to it at `rate`; falling feet stop at it. Feet that were on the ground go down
+# with it, however steep it is: it has no step to soften.
+def Walk.feet(on: Bool, floor: Maybe<&2, F32>, +c: So.Capsule, +earthly: Bool, +v: F32, +rate: F32, +dt: F32) -> Stand:
   match floor:
     case Some{+y}:
       +now = V.y(So.foot(c))
       +by = (rate * dt : F32)
-      Stand{So.at_height(c, Walk.pick(on, F32.clamp(y, (now - by : F32), (now + by : F32)), y)), 0.0}
+      Stand{So.at_height(c, Walk.pick(on, F32.clamp(y, Walk.pick(earthly, F32.min(y, (now - by : F32)), (now - by : F32)), (now + by : F32)), y)), 0.0}
     case None{}:
       Stand{So.at_height(c, (V.y(So.foot(c)) - v * dt : F32)), v}
 
-def Walk.stands(+t: Try, +on: Bool, +v: F32, +rate: F32, +dt: F32) -> Stand:
+def Walk.stands(+t: Try, +on: Bool, +earthly: Bool, +v: F32, +rate: F32, +dt: F32) -> Stand:
   Try{c, f} = t
-  Walk.feet(on, f, c, v, rate, dt)
+  Walk.feet(on, f, c, earthly, v, rate, dt)
+
+# Never under the ground: what rises under the feet lifts them with it.
+def Walk.on_earth(+m: Stand, +g: Hi.Under) -> Stand:
+  Stand{+c, f} = m
+  Stand{So.at_height(c, F32.max(V.y(So.foot(c)), Walk.earth(g, c))), f}
 
 # One tick of `dt` seconds: the character tries to move `by` along the ground; `rate` is how fast
 # it walks, in m/s.
-def walk(+ss: List<&2, So.Solid>, +m: Stand, +by: V.V3, +rate: F32, +dt: F32) -> Stand:
+def walk(+ss: List<&2, So.Solid>, +g: Hi.Under, +m: Stand, +by: V.V3, +rate: F32, +dt: F32) -> Stand:
   +at = So.foot(capsule(m))
-  +from = Walk.lifted(ss, So.at_height(capsule(m), F32.max(V.y(at), 0.0)))
-  +to = So.moved(from, V.V3{V.x(by), 0.0, V.z(by)})
+  +from = Walk.lifted(ss, So.at_height(capsule(m), F32.max(V.y(at), Hi.under(g, V.x(at), V.z(at)))))
+  +to = So.moved(from, Walk.allowed(3n, g, So.foot(from), V.V3{V.x(by), 0.0, V.z(by)}))
+  +earthly = F32.is_le((V.y(So.foot(from)) - Walk.earth(g, from) : F32), So.touch())
   +on = F32.is_le(fall(m), 0.0)
   +v = (fall(m) + gravity() * dt : F32)
   +up = Walk.pick(on, step(), 0.0)
   +down = Walk.pick(on, stick(), (v * dt : F32))
-  Walk.stands(Walk.tried(Walk.attempt(ss, from, to, up, down), ss, from), on, v, rate, dt)
+  Walk.on_earth(Walk.stands(Walk.tried(Walk.attempt(ss, g, from, to, up, down), ss, from), on, earthly, v, rate, dt), g)

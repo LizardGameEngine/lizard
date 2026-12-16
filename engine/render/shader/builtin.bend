@@ -17,6 +17,7 @@
 #   standard surface comes in R4.
 
 import Base
+import ../../core/vec.bend as V
 import ./ir.bend as IR
 import ./node.bend as N
 import ./compile.bend as G
@@ -171,6 +172,108 @@ def skinned_frag() -> IR.Program:
       IR.vec4_of(IR.add(IR.mul(var("base", IR.V3{}), var("light", IR.F{})), var("rim", IR.F{})), IR.Lit{1.0}),
     IR.Stop{}}}}}}}}}}}
 
+# The ground of a Terrain
+# =======================
+#
+# Every square of ground (engine/terrain/patch.bend) is the same flat mesh of 65 x 65 corners
+# (mesh.bend's plane). u_noise has the shape of its hills, from 0 to 1, and the vertex program
+# lifts each corner by the rule of engine/terrain/height.bend's rise: the two are compared in
+# tests/render/land.bend.
+#
+#   u_patch   the square's first corner from the render origin on X and Z, and its meters in the
+#             World past a strong line of the grid, on X and Z
+#   u_area    the Terrain's borders from the render origin: first X and Z, last X and Z
+#   u_land    how high its thing stands, how high its hills are, how wide its border is
+
+def Land.edge(+c: IR.Expr, +lo: String, +hi: String) -> IR.Expr:
+  +area = var("u_area", IR.V4{})
+  IR.call3(IR.Smoothstep{}, IR.Lit{0.0}, IR.Part{var("u_land", IR.V3{}), "z"},
+    IR.call2(IR.Min{}, IR.sub(c, IR.Part{area, lo}), IR.sub(IR.Part{area, hi}, c)))
+
+# Texel (i, j) of u_noise: the shape of the hills there.
+def Land.shape(+i: IR.Expr, +j: IR.Expr) -> IR.Expr:
+  IR.Part{IR.call2(IR.Fetch{}, var("u_noise", IR.Tex{}), IR.Make{IR.IV2{}, IR.args2(IR.call1(IR.ToInt{}, i), IR.call1(IR.ToInt{}, j))}), "x"}
+
+# The ground's height at (x, z) from the render origin, where the shape of the hills is `shape`.
+def land_rise(+x: IR.Expr, +z: IR.Expr, +shape: IR.Expr) -> IR.Expr:
+  +land = var("u_land", IR.V3{})
+  IR.mul(IR.mul(Land.edge(x, "x", "z"), Land.edge(z, "y", "w")),
+    IR.add(IR.Part{land, "x"}, IR.mul(IR.Part{land, "y"}, shape)))
+
+# The corners outside the Terrain are brought to its border, where the ground is at the World's, so
+# its edge is exact whatever squares it crosses. The slope is taken from the four corners around.
+def land_vert() -> IR.Program:
+  +patch = var("u_patch", IR.V4{})
+  +area = var("u_area", IR.V4{})
+  +cx = var("cx", IR.F{})
+  +cz = var("cz", IR.F{})
+  +x = var("x", IR.F{})
+  +z = var("z", IR.F{})
+  +one : IR.Expr = IR.Lit{1.0}
+  +here : IR.Expr = IR.Lit{1.5}
+  +before : IR.Expr = IR.Lit{0.5}
+  +after : IR.Expr = IR.Lit{2.5}
+  IR.Program{IR.Vertex{},
+    [slot("u_vp", IR.M4{}), slot("u_patch", IR.V4{}), slot("u_area", IR.V4{}), slot("u_land", IR.V3{})],
+    [slot("u_noise", IR.Tex{})],
+    [slot("a_pos", IR.V3{})],
+    [slot("v_normal", IR.V3{}), slot("v_world", IR.V3{}), slot("v_mark", IR.V2{})],
+    IR.Let{"cx", IR.F{}, IR.add(IR.Part{var("a_pos", IR.V3{}), "x"}, IR.Lit{32.0}),
+    IR.Let{"cz", IR.F{}, IR.add(IR.Part{var("a_pos", IR.V3{}), "z"}, IR.Lit{32.0}),
+    IR.Let{"x", IR.F{}, IR.call3(IR.Clamp{}, IR.add(IR.Part{patch, "x"}, cx), IR.Part{area, "x"}, IR.Part{area, "z"}),
+    IR.Let{"z", IR.F{}, IR.call3(IR.Clamp{}, IR.add(IR.Part{patch, "y"}, cz), IR.Part{area, "y"}, IR.Part{area, "w"}),
+    IR.Let{"world", IR.V3{}, IR.vec3(x, land_rise(x, z, Land.shape(IR.add(cx, here), IR.add(cz, here))), z),
+    IR.Set{IR.Out{"v_normal"}, IR.vec3(
+      IR.sub(land_rise(IR.sub(x, one), z, Land.shape(IR.add(cx, before), IR.add(cz, here))), land_rise(IR.add(x, one), z, Land.shape(IR.add(cx, after), IR.add(cz, here)))),
+      IR.Lit{2.0},
+      IR.sub(land_rise(x, IR.sub(z, one), Land.shape(IR.add(cx, here), IR.add(cz, before))), land_rise(x, IR.add(z, one), Land.shape(IR.add(cx, here), IR.add(cz, after))))),
+    IR.Set{IR.Out{"v_world"}, var("world", IR.V3{}),
+    IR.Set{IR.Out{"v_mark"}, IR.Make{IR.V2{}, IR.args2(
+      IR.add(IR.Part{patch, "z"}, IR.sub(x, IR.Part{patch, "x"})), IR.add(IR.Part{patch, "w"}, IR.sub(z, IR.Part{patch, "y"})))},
+    IR.Set{IR.Position{}, IR.mul(var("u_vp", IR.M4{}), IR.vec4_of(var("world", IR.V3{}), IR.Lit{1.0})),
+    IR.Stop{}}}}}}}}}}}
+
+# How much of a pixel at meter `g` a line one pixel wide, every `every` meters, covers. Where the
+# lines are closer than two pixels they are not drawn.
+def Land.line(+g: IR.Expr, +every: F32) -> IR.Expr:
+  +away = IR.mul(IR.call1(IR.Abs{}, IR.sub(IR.call1(IR.Fract{}, IR.add(IR.div(g, IR.Lit{every}), IR.Lit{0.5})), IR.Lit{0.5})), IR.Lit{every})
+  +wide = IR.call1(IR.Fwidth{}, g)
+  IR.mul(IR.call3(IR.Clamp{}, IR.sub(IR.Lit{1.0}, IR.div(away, IR.call2(IR.Max{}, wide, IR.Lit{0.00001}))), IR.Lit{0.0}, IR.Lit{1.0}),
+    IR.call3(IR.Clamp{}, IR.sub(IR.Lit{1.0}, IR.div(IR.mul(IR.Lit{2.0}, wide), IR.Lit{every})), IR.Lit{0.0}, IR.Lit{1.0}))
+
+def Land.tone(+c: V.V3) -> IR.Expr:
+  IR.vec3(IR.Lit{V.x(c)}, IR.Lit{V.y(c)}, IR.Lit{V.z(c)})
+
+# One tone, the light of skinned_frag without its rim, darker the steeper the ground is, and the
+# World's grid lying on it: a line every meter and a stronger one every `every` meters
+# (engine/scene/world.bend), which fade from `near` to `far` meters. The grid says how the ground
+# rises where one tone alone would not.
+def land_frag(+tone: V.V3, +minor: V.V3, +major: V.V3, +every: F32, +near: F32, +far: F32) -> IR.Program:
+  +mark = var("v_mark", IR.V2{})
+  +up = IR.call1(IR.Normalize{}, var("v_normal", IR.V3{}))
+  +wrap = var("wrap", IR.F{})
+  +seen = var("seen", IR.F{})
+  +mx : IR.Expr = IR.Part{mark, "x"}
+  +mz : IR.Expr = IR.Part{mark, "y"}
+  IR.Program{IR.Fragment{},
+    [slot("u_sun", IR.V3{}), slot("u_eye", IR.V3{})],
+    Nil{},
+    [slot("v_normal", IR.V3{}), slot("v_world", IR.V3{}), slot("v_mark", IR.V2{})],
+    [slot("color", IR.V4{})],
+    IR.Let{"wrap", IR.F{},
+      IR.add(IR.mul(IR.call2(IR.Dot{}, up, IR.call1(IR.Normalize{}, var("u_sun", IR.V3{}))), IR.Lit{0.5}), IR.Lit{0.5}),
+    IR.Let{"seen", IR.F{},
+      IR.sub(IR.Lit{1.0}, IR.call3(IR.Smoothstep{}, IR.Lit{near}, IR.Lit{far},
+        IR.call2(IR.Distance{}, var("v_world", IR.V3{}), var("u_eye", IR.V3{})))),
+    IR.Let{"lit", IR.V3{}, IR.mul(Land.tone(tone), IR.mul(IR.add(IR.Lit{0.35}, IR.mul(IR.mul(IR.Lit{0.75}, wrap), wrap)),
+      IR.call2(IR.Pow{}, IR.Part{up, "y"}, IR.Lit{4.0}))),
+    IR.Let{"lined", IR.V3{}, IR.call3(IR.Mix{}, var("lit", IR.V3{}), Land.tone(minor),
+      IR.mul(seen, IR.call2(IR.Max{}, Land.line(mx, 1.0), Land.line(mz, 1.0)))),
+    IR.Set{IR.Out{"color"}, IR.vec4_of(IR.call3(IR.Mix{}, var("lined", IR.V3{}), Land.tone(major),
+      IR.mul(seen, IR.call2(IR.Max{}, Land.line(mx, every), Land.line(mz, every)))), IR.Lit{1.0}),
+    IR.Stop{}}}}}}}
+
 # Every built-in program, for the laws (each is well typed).
 def all() -> List<&2, IR.Program>:
-  [line_vert(), line_frag(), mesh_vert(), skinned_vert(), skinned_frag()]
+  [line_vert(), line_frag(), mesh_vert(), skinned_vert(), skinned_frag(), land_vert(),
+   land_frag(V.V3{0.5, 0.5, 0.5}, V.V3{0.2, 0.2, 0.2}, V.V3{0.3, 0.3, 0.3}, 10.0, 50.0, 100.0)]

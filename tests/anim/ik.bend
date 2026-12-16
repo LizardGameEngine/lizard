@@ -26,6 +26,13 @@ def reach(+target: V.V3) -> P.Pose:
 def near() -> V.V3: V.V3{0.5, 1.2, 0.2}
 def far() -> V.V3: V.V3{2.0, 1.4, 0.0}
 
+# The hand sent to one place and from there to another, so the elbow is already bent.
+def again(+target: V.V3) -> P.Pose:
+  IK.two_bone(Arm.skeleton(), reach(near()), 1, 2, 4, target)
+
+def closer() -> V.V3: V.V3{0.45, 1.3, 0.1}
+def farther() -> V.V3: V.V3{0.6, 1.25, 0.2}
+
 def checks() -> List<&2, Check>:
   [Check{"the hand reaches a target within reach",
      close3(head(reach(near()), 4), near())},
@@ -38,4 +45,6 @@ def checks() -> List<&2, Check>:
    Check{"a target out of reach stretches the arm straight toward it",
      close3(head(reach(far()), 4), V.V3{0.75, 1.4, 0.0})},
    Check{"solving again for the same target changes nothing",
-     close3(head(IK.two_bone(Arm.skeleton(), reach(near()), 1, 2, 4, near()), 2), head(reach(near()), 2))}]
+     close3(head(IK.two_bone(Arm.skeleton(), reach(near()), 1, 2, 4, near()), 2), head(reach(near()), 2))},
+   Check{"from a bent elbow it reaches a closer target and a farther one",
+     (close3(head(again(closer()), 4), closer()) && close3(head(again(farther()), 4), farther()))}]

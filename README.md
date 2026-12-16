@@ -57,7 +57,9 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/anim/gait.bend` | A walk and an idle made by code, per slot, baked into clips |
 | `engine/anim/blend.bend` | Two poses mixed by one weight |
 | `engine/anim/hand.bend` | The fingers close by one grip number |
-| `engine/anim/ik.bend` | Two-bone IK (law of cosines) and feet kept on the floor |
+| `engine/anim/ik.bend` | Two-bone IK (law of cosines) |
+| `engine/anim/feet.bend` | The feet on the ground: each at its own height and tilted with the slope, the hips as low as the walk needs |
+| `engine/anim/lean.bend` | The trunk of a walking character: ahead of the vertical uphill, upright downhill, the head level |
 | `engine/anim/helpers.bend` | One rule per Twist and Support bone, applied after the clip |
 | `engine/anim/skin.bend` | Skinning matrices, and the weight laws (16-bit, sum 65535) |
 | `engine/anim/figure.bend` | The character component: skeleton, skin, clips, helpers, parameters (time, speed, grip, bones) |
@@ -66,8 +68,9 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/play/` | Play mode: `tick.bend` (60 fixed ticks a second, at most 8 a frame), `game.bend` (one tick: input, rules, clocks), `play.bend` (the session: Edit, Playing, Paused, Step; Stop gives back the edited scene), `follow.bend` (the camera behind the character: level on small bumps, smooth in height, in front of what would hide them, over the head when close) |
 | `engine/script/` | Scripts: `rule.bend` and `respond.bend` (rules: a thing, a trigger, a response), `problem.bend` (a script that does not compile; Play and the build wait for it), and scripts attached to things, as Unity's MonoBehaviour: `attach.bend` (an attachment and its fields), `value.bend` (fields and message bodies as data), `me.bend` (what a script gets: its own thing), `world.bend` (the World to read, indexed: by id, name, tag, script, and near a place), `message.bend` (messages to a thing or a tag, delivered on the next tick), `run.bend` (one tick of every attached script) |
 | `engine/core/ray.bend`, `engine/scene/pick.bend` | Rays and boxes (the slab method), and which thing is under a pixel |
-| `engine/scene/part.bend` | The components only some things have (`Collider`; `Motion`, which Play puts on a character), one of each kind per thing |
+| `engine/scene/part.bend` | The components only some things have (`Collider`; `Terrain`; `Motion`, which Play puts on a character), one of each kind per thing |
 | `engine/physics/` | Collision: `shape.bend` (box, sphere, capsule), `solid.bend` (a shape where it stands: how far out of it, and where feet rest on it), `walk.bend` (one tick of a character: slide, step, fall), `bodies.bend` (the scene's colliders, and a character held by them) |
+| `engine/terrain/` | The ground: `land.bend` (the numbers of a Terrain), `height.bend` (how high the World is at a place: one function for the picture, the feet and the camera), `patch.bend` (its shape in squares of 64 m, for the GPU), `ground.bend` (the ground of a scene) |
 | `engine/scene/save.bend` | Saving: the places, tags and parts that differ from a scene's code, the things made or deleted in the editor, the rules and the attached scripts with their fields, written as Bend to `projects/<name>/scenes/saved/<Scene>.bend` |
 | `engine/scene/id.bend` | A thing's id: an index and a generation, given by the scene's book, never the id of another thing even after it is gone |
 | `projects/<name>/` | A project: `scenes/` (a `.bend` per scene, and `scenes/saved/` what the editor saved), `scripts/` (scripts attached to things: State, start, update), `systems/` (over the whole scene), `messages.bend` (its messages), `shaders/`, and the generated `project_generated.bend` (its registry) and `messages_generated.bend` (typed send and receive), by `tools/project/registry.js`, not tracked. Existing whole-scene scripts in `scripts/` still run as systems |

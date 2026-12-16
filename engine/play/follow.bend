@@ -24,6 +24,8 @@
 # References: docs/references/camera.md.
 #
 # Limits now:
+# - Over hills, the way back is looked at every meter (more apart when the camera is farther than
+#   64 m): a top narrower than that can be missed. The World's points are a meter apart.
 # - Something thin that passes between the two brings the camera in as a wall does.
 # - What has no Collider does not stop the camera. Other characters never do, so that one walking by
 #   does not move it; what they carry does.
@@ -40,6 +42,8 @@ import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
 import ../scene/place.bend as Pl
 import ../scene/camera.bend as Cam
+import ../terrain/height.bend as Hi
+import ../terrain/ground.bend as Gr
 import ../physics/solid.bend as So
 import ../physics/walk.bend as W
 import ../physics/bodies.bend as B
@@ -204,14 +208,61 @@ def Follow.first(ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32) -> 
     case Con{s, t}:
       F32.min(Follow.cast(24n, s, from, dir, far, Way.On{0.0}), Follow.first(t, from, dir, far))
 
-# The World's ground, as characters stand on it (engine/physics/walk.bend): y = 0.
-def Follow.ground(+from: V.V3, +dir: V.V3, +far: F32) -> F32:
+# The ground, as characters stand on it (engine/physics/walk.bend). Where it is the World's plane.
+def Follow.plane(+from: V.V3, +dir: V.V3, +far: F32) -> F32:
   +down = (0.0 - V.y(dir) : F32)
   Follow.pick(F32.is_gt(down, 0.0), F32.clamp(((V.y(from) - probe()) / F32.max(down, 0.000001) : F32), 0.0, far), far)
 
+# How high the sphere is over the hills, t meters along the line.
+def Follow.over_hills(+g: Hi.Under, +from: V.V3, +dir: V.V3, +t: F32) -> F32:
+  (V.y(from) + V.y(dir) * t - probe() - Hi.under(g, (V.x(from) + V.x(dir) * t : F32), (V.z(from) + V.z(dir) * t : F32)) : F32)
+
+# It is over them at t0 (by a) and under them at t1 (by b): half the way is tried, again and again,
+# and what is left is taken as straight, which the ground is between its points.
+def Follow.between(n: Nat, +g: Hi.Under, +from: V.V3, +dir: V.V3, +t0: F32, +a: F32, +t1: F32, +b: F32) -> F32:
+  match n:
+    case 0n:
+      (t0 + (t1 - t0) * a / F32.max((a - b : F32), 0.000001) : F32)
+    case 1n+k:
+      +t = ((t0 + t1) / 2.0 : F32)
+      +m = Follow.over_hills(g, from, dir, t)
+      +above = F32.is_gt(m, 0.0)
+      Follow.between(k, g, from, dir, Follow.pick(above, t, t0), Follow.pick(above, m, a), Follow.pick(above, t1, t), Follow.pick(above, b, m))
+
+type Pace is Data:
+  Pace.Over{}      # still over the ground
+  Pace.Met{}       # past the first place it meets it
+
+def Follow.pace(+h: F32) -> Pace:
+  Bool.pick(Pace, F32.is_gt(h, 0.0), Pace.Over{}, Pace.Met{})
+
+# Step by step from t, where the sphere is over the ground by a.
+def Follow.march(n: Nat, p: Pace, +g: Hi.Under, +from: V.V3, +dir: V.V3, +t: F32, +a: F32, +step: F32, +b: F32) -> F32:
+  match n p:
+    case _ Pace.Met{}:
+      Follow.between(4n, g, from, dir, t, a, (t + step : F32), b)
+    case 0n Pace.Over{}:
+      (t + step : F32)
+    case 1n+k Pace.Over{}:
+      +next = Follow.over_hills(g, from, dir, (t + step + step : F32))
+      Follow.march(k, Follow.pace(next), g, from, dir, (t + step : F32), b, step, next)
+
+def Follow.hills(+g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+  +steps = F32.clamp(F32.ceil(far), 1.0, 64.0)
+  +step = (far / steps : F32)
+  +h = Follow.over_hills(g, from, dir, step)
+  Follow.march(U32.to_nat((F32.to_u32(steps) - 1 : U32)), Follow.pace(h), g, from, dir, 0.0, F32.max(Follow.over_hills(g, from, dir, 0.0), 0.0), step, h)
+
+def Follow.ground(flat: Bool, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+  match flat:
+    case True{}:
+      Follow.plane(from, dir, far)
+    case False{}:
+      Follow.hills(g, from, dir, far)
+
 # How far back from `from`, in meters and at most `far`, the sphere goes before it meets something.
-def clear(+ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
-  F32.min(Follow.ground(from, dir, far), Follow.first(ss, from, dir, far))
+def clear(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+  F32.min(Follow.ground(Hi.is_flat(g), g, from, dir, far), Follow.first(ss, from, dir, far))
 
 # ---------- Close to the character ----------
 
@@ -239,13 +290,13 @@ def lift(+dist: F32, +up: F32) -> F32:
 type Free is Data:
   Free{up: F32, arm: F32}
 
-def Follow.free_back(+ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32, +up: F32) -> Free:
-  +level = clear(ss, from, dir, far)
+def Follow.free_back(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32, +up: F32) -> Free:
+  +level = clear(ss, g, from, dir, far)
   +over = lift(F32.min(level, (arm * far : F32)), up)
-  Free{up, (F32.min(level, clear(ss, V.add(from, V.V3{0.0, over, 0.0}), dir, far)) / far : F32)}
+  Free{up, (F32.min(level, clear(ss, g, V.add(from, V.V3{0.0, over, 0.0}), dir, far)) / far : F32)}
 
-def Follow.free(+ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32) -> Free:
-  Follow.free_back(ss, from, dir, far, arm, clear(ss, from, V.V3{0.0, 1.0, 0.0}, Follow.over()))
+def Follow.free(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32) -> Free:
+  Follow.free_back(ss, g, from, dir, far, arm, clear(ss, g, from, V.V3{0.0, 1.0, 0.0}, Follow.over()))
 
 # For the camera `cam` (with its whole arm) among the solids of the scene.
 def Follow.free_in(+s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +arm: F32) -> Free:
@@ -255,7 +306,7 @@ def Follow.free_in(+s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +arm: F32) -> Free:
   +back = V.sub(Cam.eye(c), from)
   +far = F32.max(F32.sqrt(V.dot(back, back)), 0.001)
   +dir = V.scale(back, (1.0 / far : F32))
-  Follow.free(B.around(B.scenery(s), s, S.id(t), origin, V.add(from, V.scale(back, 0.5)), (far / 2.0 + Follow.over() + probe() : F32)), from, dir, far, arm)
+  Follow.free(B.around(B.scenery(s), s, S.id(t), origin, V.add(from, V.scale(back, 0.5)), (far / 2.0 + Follow.over() + probe() : F32)), Gr.under(s, origin), from, dir, far, arm)
 
 # ---------- Its distance ----------
 
