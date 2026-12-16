@@ -30,7 +30,7 @@ def land_at(+x: F32, +y: F32, +z: F32, +l: Ld.Land) -> Hi.Ground:
   Hi.Ground.Hills{Hi.area(Pl.at(V.V3{x, y, z}), l)}
 
 def new() -> Hi.Ground:
-  land_at(0.0, 0.0, 0.0, Ld.new())
+  land_at(0.0, 0.0, 0.0, Ld.Land{256.0, 12.0, 128.0, False{}})
 
 def height(+g: Hi.Ground, +x: F32, +z: F32) -> F32:
   Hi.at(g, place(x, z))
@@ -52,13 +52,13 @@ def scan(n: Nat, +k: U32, +a: Hi.Area, +s: Span) -> Span:
     case 0n:
       s
     case 1n+m:
-      Hi.Area{+u0, +v0, +side, _, _, _} = a
+      Hi.Area{+u0, +v0, +side, _, _, _, _} = a
       +u = (u0 + k % side : U32)
       +v = (v0 + k / side : U32)
       scan(m, (k + 1 : U32), a, seen(s, Hi.rise(a, u, v), Hi.rise(a, (u + 1 : U32), v), Hi.rise(a, u, (v + 1 : U32))))
 
 def whole() -> Span:
-  scan(65536n, 0, Hi.area(Pl.origin(), Ld.new()), Span{0.0, 0.0, 0.0})
+  scan(65536n, 0, Hi.area(Pl.origin(), Ld.Land{256.0, 12.0, 128.0, False{}}), Span{0.0, 0.0, 0.0})
 
 def low(+s: Span) -> F32:
   Span{l, _, _} = s
@@ -108,7 +108,7 @@ def far() -> Pl.Place:
   Pl.Place{(Pl.center() + 1953 : U32), Pl.center(), V.V3{0.0, 0.0, 0.0}}
 
 def far_span() -> Span:
-  scan(65536n, 0, Hi.area(far(), Ld.new()), Span{0.0, 0.0, 0.0})
+  scan(65536n, 0, Hi.area(far(), Ld.Land{256.0, 12.0, 128.0, False{}}), Span{0.0, 0.0, 0.0})
 
 # ---------- Patches ----------
 
@@ -116,19 +116,20 @@ def cell(r: Array<F32> & F32) -> F32:
   (_, x) = r
   x
 
-# Number (i, j) of a patch; 8192 cells hold its 67 x 67.
+# Number (i, j) of a patch; 8192 cells hold its 69 x 69.
 def of_patch(+px: U32, +pz: U32, +i: U32, +j: U32) -> F32:
-  cell(Array.get(F32, Pa.fill(128, px, pz, 0, Array.new(F32, 13n, 0.0)), (j * Pa.points() + i : U32)))
+  cell(Array.get(F32, Pa.fill(128, 0, px, pz, 0, Array.new(F32, 13n, 0.0)), (j * Pa.points() + i : U32)))
 
-def here() -> U32: Pa.of_meter(Hi.zero())
+def here() -> U32: Pa.of_meter(0, Hi.zero())
 
 def checks() -> List<&2, Check>:
   +g = new()
   +all = whole()
   +away = far_span()
-  +wide = land_at(0.0, 0.0, 0.0, Ld.Land{512.0, 12.0, 128.0})
-  +moved = land_at(40.0, 0.0, neg(24.0), Ld.Land{512.0, 12.0, 128.0})
-  +raised = land_at(0.0, 3.0, 0.0, Ld.Land{512.0, 12.0, 128.0})
+  +wide = land_at(0.0, 0.0, 0.0, Ld.Land{512.0, 12.0, 128.0, False{}})
+  +moved = land_at(40.0, 0.0, neg(24.0), Ld.Land{512.0, 12.0, 128.0, False{}})
+  +endless = land_at(0.0, 0.0, 0.0, Ld.new())
+  +raised = land_at(0.0, 3.0, 0.0, Ld.Land{512.0, 12.0, 128.0, False{}})
   [Check{"the meter at the World's origin is the middle of what a U32 counts", U32.is_eq(Hi.meter(Pl.center(), 0.0), Hi.zero())},
    Check{"the meter before the origin is one less, not the same", U32.is_eq(Hi.meter((Pl.center() - 1 : U32), 1023.5), (Hi.zero() - 1 : U32))},
    Check{"a new Terrain leaves the ground around the World's origin as it was: what stands there is not buried",
@@ -147,10 +148,12 @@ def checks() -> List<&2, Check>:
      within(height(g, 50.5, 40.5), ((height(g, 51.0, 40.0) + height(g, 50.0, 41.0)) / 2.0 : F32), 0.001)},
    Check{"a place said from another cell is the same place", within(Hi.at(wide, Pl.Place{(Pl.center() - 1 : U32), Pl.center(), V.V3{1074.5, 0.0, 40.25}}), height(wide, 50.5, 40.25), 0.0)},
    Check{"2,000 km from the origin the hills are as high and as even", (F32.is_gt(high(away), 4.0) && F32.is_le(high(away), 12.0) && F32.is_gt(upright(away), sq(So.steepest())))},
-   Check{"a patch has the shape of the hills, from one meter before it",
-     (F32.is_eq(of_patch(here(), here(), 41, 51), Hi.noise(128, (Hi.zero() + 40 : U32), (Hi.zero() + 50 : U32))) && F32.is_eq(of_patch(here(), here(), 0, 0), Hi.noise(128, (Hi.zero() - 1 : U32), (Hi.zero() - 1 : U32))))},
+   Check{"a patch has the shape of the hills, from two meters before it",
+     (F32.is_eq(of_patch(here(), here(), 42, 52), Hi.noise(128, (Hi.zero() + 40 : U32), (Hi.zero() + 50 : U32))) && F32.is_eq(of_patch(here(), here(), 0, 0), Hi.noise(128, (Hi.zero() - 2 : U32), (Hi.zero() - 2 : U32))))},
    Check{"two patches have the same numbers where they meet",
      (F32.is_eq(of_patch(here(), here(), 65, 20), of_patch((here() + 1 : U32), here(), 1, 20)) && F32.is_eq(of_patch(here(), here(), 66, 33), of_patch((here() + 1 : U32), here(), 2, 33)))},
+   Check{"endless ground has the same hills, with no border and nothing past it at the World's height",
+     (agree(80n, endless, wide, neg(60.0), neg(60.0)) && F32.is_gt(height(endless, 5040.0, 4040.0), 0.5) && F32.is_gt(height(endless, 128.0, 37.5), 0.0))},
    Check{"a number out of its limits is brought to the nearest, and sides are whole meters",
      (F32.is_eq(Ld.size(Ld.with_number(Ld.new(), 0, 9999.0)), 512.0) && F32.is_eq(Ld.size(Ld.with_number(Ld.new(), 0, 100.4)), 100.0) &&
       F32.is_eq(Ld.height(Ld.with_number(Ld.new(), 1, neg(5.0))), 0.0) && F32.is_eq(Ld.height(Ld.with_number(Ld.new(), 1, 7.5)), 7.5) && F32.is_eq(Ld.hill(Ld.with_number(Ld.new(), 2, 1.0)), 16.0))}]

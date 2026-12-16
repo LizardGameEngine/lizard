@@ -144,7 +144,7 @@ def vis_land(+p: Plan) -> U32:
 
 # How many `vis` cells a plan needs.
 def cells(+p: Plan) -> U32:
-  (vis_land(p) + Bool.pick(U32, land(p), Land.slots(), 0) : U32)
+  (vis_land(p) + Bool.pick(U32, land(p), Land.cells(), 0) : U32)
 
 def item_thing(it: Item) -> U32:
   Item{i, _, _, _, _, _, _} = it

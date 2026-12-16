@@ -43,7 +43,7 @@ def parts_at(+s: S.Scene) -> String:
   Save.parts_text(S.parts(S.at(s, 0)))
 
 def hilly() -> S.Scene:
-  S.put(Anim.start(), 0, S.with_parts(S.at(Anim.start(), 0), [Part.Part.Terrain{Ld.Land{300.0, 7.5, 64.0}}]))
+  S.put(Anim.start(), 0, S.with_parts(S.at(Anim.start(), 0), [Part.Part.Terrain{Ld.Land{300.0, 7.5, 64.0, False{}}}]))
 
 def checks() -> List<&2, Check>:
   [Check{"a whole number is written with a point: 1.0", String.eq(Save.number(1.0), "1.0")},
@@ -76,6 +76,6 @@ def checks() -> List<&2, Check>:
    Check{"a collider of the code taken off in the editor stays off",
      String.is_empty(parts_at(Save.part(solid(), Save.parts_changed(solid(), Anim.start()))))},
    Check{"a Terrain is saved with its numbers, and the file can read them",
-     (String.contains(Save.parted_text(Save.parts_changed(Anim.start(), hilly())), "Part.Part.Terrain{Ld.Land{300.0, 7.5, 64.0}}") &&
+     (String.contains(Save.parted_text(Save.parts_changed(Anim.start(), hilly())), "Part.Part.Terrain{Ld.Land{300.0, 7.5, 64.0, False{}}}") &&
       String.contains(Save.text("animation", "Animation", [], "", [], False{}, [], [], []), "engine/terrain/land.bend as Ld"))},
    Check{"a saved Terrain is put back when the scene opens", String.eq(parts_at(Save.part(Anim.start(), Save.parts_changed(Anim.start(), hilly()))), parts_at(hilly()))}]

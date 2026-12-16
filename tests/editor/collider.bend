@@ -19,6 +19,7 @@ import ../../engine/render/shader/asset.bend as A
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/save.bend as Save
+import ../../engine/physics/bodies.bend as Bo
 import ../../projects/prefabs.bend as Pre
 
 type Check is Data:
@@ -73,11 +74,18 @@ def checks() -> List<&2, Check>:
   +walking = send(send(opened(S.put(source(), 2, striding())), W.a_thing{2}), W.o_add{})
   +moved = typed(boxed, W.o_center{1, ""}, "0.5")
   +sized = typed(moved, W.o_size{0, ""}, "3")
+  +off = send(sized, W.o_switch{"Collider"})
   +round = send(sized, W.o_shape{1})
   +saved = Work.save_text(sized, source(), W.scene(sized))
   +restored = Save.part(source(), Save.parts_changed(source(), W.scene(sized)))
   [Check{"Add Component puts a box around the mesh, in the thing's own meters, and marks the scene not saved",
      (has_parts(boxed, 0, "Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Box{V.V3{1.0, 1.0, 1.0}}}") && W.dirty(boxed) && has_parts(boxed, 1, ""))},
+   Check{"The switch makes the thing not solid and keeps its collider, and gives it back",
+     (has_parts(off, 0, "Part.Part.Off{" ++ parts(sized, 0) ++ "}") && W.dirty(off) && Nat.is_eq(List.length(&2, Bo.Body, Bo.bodies(W.scene(off))), 0n) &&
+      Nat.is_eq(List.length(&2, Bo.Body, Bo.bodies(W.scene(sized))), 1n) && has_parts(send(off, W.o_switch{"Collider"}), 0, parts(sized, 0)))},
+   Check{"A collider that is off is changed and stays off",
+     has_parts(typed(off, W.o_size{0, ""}, "2"), 0, "Part.Part.Off{Part.Part.Collider{V.V3{0.0, 0.5, 0.0}, Sh.Shape.Box{V.V3{2.0, 1.0, 1.0}}}}")},
+   Check{"In Play nothing is switched", has_parts(send(send(sized, W.p_play{}), W.o_switch{"Collider"}), 0, parts(sized, 0))},
    Check{"A thing that is not drawn gets a one-meter box", has_parts(empty, 1, "Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Box{V.V3{1.0, 1.0, 1.0}}}")},
    Check{"A character gets a capsule that stands on its own axis, from the ground to the top of its skeleton", stands(S.parts(S.at(W.scene(hero), 2)))},
    Check{"A character's capsule is the same whatever it is doing when the collider is added", has_parts(walking, 2, parts(hero, 2))},

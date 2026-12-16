@@ -164,6 +164,13 @@ def section(+title: String, +still: Bool, +kids: List<&2, Web.HTML<W.Ev>>) -> We
   Ui.disclosure_with(W.Ev, "editor-inspector__section", [Web.attr{"open", ""}], chevron(D.reduce_motion(still)),
     [Ui.disclosure_title(W.Ev, title)], [Ui.box(W.Ev, "div", "editor-inspector__properties", [], kids)])
 
+# The section of a component that can be off: the switch comes before its name, as Unity's Inspector
+# has it. A press on it does not open or close the section: the browser keeps the two apart.
+def switched_section(+title: String, +still: Bool, +on: Bool, +msg: W.Ev, +off: List<&2, Web.Attr<W.Ev>>, +kids: List<&2, Web.HTML<W.Ev>>) -> Web.HTML<W.Ev>:
+  Ui.disclosure_with(W.Ev, "editor-inspector__section", [Web.attr{"open", ""}], chevron(D.reduce_motion(still)),
+    [checkbox_control("editor-on-" ++ title, on, msg, Web.attr{"aria-label", title ++ " on"} <> off), Ui.disclosure_title(W.Ev, title)],
+    [Ui.box(W.Ev, "div", "editor-inspector__properties", [], kids)])
+
 def disabled(off: Bool) -> List<&2, Web.Attr<W.Ev>>:
   match off:
     case True{}:

@@ -27,7 +27,7 @@ def within(+a: F32, +b: F32, +gap: F32) -> Bool:
 
 # Hills 20 m high and 96 m wide, steeper than a new Terrain's.
 def hills() -> Hi.Ground:
-  Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0})}
+  Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0, False{}})}
 
 def height(+x: F32, +z: F32) -> F32:
   Hi.at(hills(), Pl.at(V.V3{x, 0.0, z}))

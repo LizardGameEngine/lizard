@@ -151,6 +151,7 @@ type Map1 is Data:
   MSin{}
   MCos{}
   MAbs{}
+  MFract{}
   MSqrt{}
   MNeg{}
 
@@ -162,6 +163,8 @@ def scalar1(f: Map1, +x: F32) -> F32:
       F32.cos(x)
     case MAbs{}:
       F32.abs(x)
+    case MFract{}:
+      (x - F32.floor(x) : F32)
     case MSqrt{}:
       F32.sqrt(x)
     case MNeg{}:
@@ -253,6 +256,8 @@ def apply(fn: IR.Fun, args: Val) -> Val:
       map1(MCos{}, a)
     case IR.Abs{} Cell{+a, Empty{}}:
       map1(MAbs{}, a)
+    case IR.Fract{} Cell{+a, Empty{}}:
+      map1(MFract{}, a)
     case IR.Sqrt{} Cell{+a, Empty{}}:
       map1(MSqrt{}, a)
     case IR.Dot{} Cell{+a, Cell{+b, Empty{}}}:

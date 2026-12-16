@@ -135,21 +135,22 @@ def make_event(root: Bool, +n: U32, +parent: Id.Id) -> W.Ev:
     case False{}:
       W.h_child{n, parent}
 
-def make_items(ks: List<&2, Pre.Prefab>, +n: U32, +parent: Id.Id) -> List<&2, Web.HTML<W.Ev>>:
+def make_items(ks: List<&2, Pre.Prefab>, +n: U32, +parent: Id.Id, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   match ks:
     case Nil{}:
       []
     case Con{+h, t}:
-      Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitem"},
-        Web.on{Web.click{make_event(Id.is_none(parent), n, parent)}}], [Web.text{Pre.menu_name(h)}]} <>
-        make_items(t, (n + 1 : U32), parent)
+      List.append(&2, Web.HTML<W.Ev>, P.pick_html(Mk.offered(st, h),
+        [Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitem"},
+          Web.on{Web.click{make_event(Id.is_none(parent), n, parent)}}], [Web.text{Pre.menu_name(h)}]}], []),
+        make_items(t, (n + 1 : U32), parent, st))
 
 def create(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.dropdown(W.Ev,
     Ui.trigger_with(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}], "",
       Web.attr{"type", "button"} <> Web.attr{"aria-label", "Create a thing"} <> P.disabled(Bool.not(Mk.is_editing(st))),
       [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.text{"Create"}]),
-    Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create a thing"}], make_items(Pre.kinds(), 0, Id.none())))
+    Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create a thing"}], make_items(Pre.kinds(), 0, Id.none(), st)))
 
 def paste_item(+st: W.St, +anchor: Id.Id) -> Web.HTML<W.Ev>:
   +off = Bool.not(W.has_clipboard(W.clipboard(W.cut(st))))
@@ -164,7 +165,7 @@ def context_menu(menu: W.HierarchyMenu, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
     case W.HierarchyMenu.At{x, y, h, +parent}:
       +name = S.name(S.at(W.scene(st), S.index_of(W.scene(st), parent)))
       +root = Id.is_none(parent)
-      +items = make_items(Pre.kinds(), 0, parent)
+      +items = make_items(Pre.kinds(), 0, parent, st)
       +paste = paste_item(st, parent)
       [Ui.box(W.Ev, "div", "editor-menu-layer", [Web.on{Web.click{W.h_close{}}}, Web.on{Web.context_menu{W.h_close{}}}], []),
        Ui.box(W.Ev, "div", "menu editor-context-menu editor-hierarchy__context-menu",

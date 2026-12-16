@@ -17,8 +17,8 @@
 # meter, and nothing else: no map is saved, and the same place gives the same hill on any machine.
 # Meters are whole U32 numbers, so a hill is as exact a thousand kilometers away as at the origin.
 #
-# Along the border of a Terrain the ground goes down to the World's own (y = 0) over a quarter of
-# its side, so it never ends in a cliff.
+# An endless Terrain has no border. Along the border of any other the ground goes down to the World's
+# own (y = 0) over a quarter of its side, so it never ends in a cliff.
 #
 # References: docs/references/terrain.md.
 #
@@ -127,9 +127,9 @@ def noise(+hill: U32, +u: U32, +v: U32) -> F32:
 # ---------- The ground of a Terrain ----------
 
 # The square a Terrain covers: its first meter on X and on Z, its side, how high its thing stands,
-# and its hills.
+# and its hills. An endless one is everywhere, and its square says nothing.
 type Area is Data:
-  Area{u: U32, v: U32, side: U32, y: F32, height: F32, hill: U32}
+  Area{u: U32, v: U32, side: U32, y: F32, height: F32, hill: U32, endless: Bool}
 
 # The part of the side the ground takes to go down to the World's.
 def border(+side: U32) -> F32:
@@ -139,7 +139,7 @@ def area(+p: Pl.Place, +l: Ld.Land) -> Area:
   +half = (Ld.size(l) / 2.0 : F32)
   +q = Pl.move(p, V.V3{(0.5 - half : F32), 0.0, (0.5 - half : F32)})
   +m = Pl.local(q)
-  Area{meter(Pl.cell_x(q), V.x(m)), meter(Pl.cell_z(q), V.z(m)), F32.to_u32(Ld.size(l)), V.y(m), Ld.height(l), F32.to_u32(Ld.hill(l))}
+  Area{meter(Pl.cell_x(q), V.x(m)), meter(Pl.cell_z(q), V.z(m)), F32.to_u32(Ld.size(l)), V.y(m), Ld.height(l), F32.to_u32(Ld.hill(l)), Ld.is_endless(l)}
 
 # How much of the hills is left at a meter: 1 inside, 0 on the border and outside.
 def Height.left_in(inside: Bool, +far: U32, +side: U32) -> F32:
@@ -158,14 +158,39 @@ def Height.raised(flat: Bool, +a: Area, +e: F32, +u: U32, +v: U32) -> F32:
     case True{}:
       0.0
     case False{}:
-      Area{_, _, _, y, h, +w} = a
+      Area{_, _, _, y, h, +w, _} = a
       (e * (y + h * noise(w, u, v)) : F32)
+
+def Height.rise_in(endless: Bool, +a: Area, +u: U32, +v: U32) -> F32:
+  match endless:
+    case True{}:
+      Height.raised(False{}, a, 1.0, u, v)
+    case False{}:
+      Area{+u0, +v0, +side, _, _, _, _} = a
+      +e = (left(u, u0, side) * left(v, v0, side) : F32)
+      Height.raised(F32.is_le(e, 0.0), a, e, u, v)
+
+def is_endless(+a: Area) -> Bool:
+  Area{_, _, _, _, _, _, e} = a
+  e
+
+# The lowest and the highest the ground can be. Around a Terrain with a border it goes to 0.
+def low(+a: Area) -> F32:
+  Area{_, _, _, +y, _, _, e} = a
+  Height.pick(e, y, F32.min(y, 0.0))
+
+def top(+a: Area) -> F32:
+  Area{_, _, _, +y, +h, _, e} = a
+  Height.pick(e, (y + h : F32), F32.max((y + h : F32), 0.0))
+
+# Does the ground cover some of the square that starts at meter (u, v), `wide` meters on a side?
+def touches(+a: Area, +u: U32, +v: U32, +wide: U32) -> Bool:
+  Area{+u0, +v0, +side, _, _, _, e} = a
+  (e || (U32.is_lt(u, (u0 + side : U32)) && U32.is_lt(v, (v0 + side : U32)) && U32.is_gt((u + wide : U32), u0) && U32.is_gt((v + wide : U32), v0)))
 
 # The ground's height at meter (u, v).
 def rise(+a: Area, +u: U32, +v: U32) -> F32:
-  Area{+u0, +v0, +side, _, _, _} = a
-  +e = (left(u, u0, side) * left(v, v0, side) : F32)
-  Height.raised(F32.is_le(e, 0.0), a, e, u, v)
+  Height.rise_in(is_endless(a), a, u, v)
 
 # ---------- The ground of the World ----------
 

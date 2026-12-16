@@ -129,15 +129,15 @@ export function createBackend(canvas, { antialias }) {
     },
 
     // w x h texels of one float, filled from the block's numbers at `at` in a frame whose number at
-    // `fresh` is not 0.
-    single(id, w, h, at, fresh) {
+    // `fresh` is `mark`.
+    single(id, w, h, at, fresh, mark) {
       dropTexture(id);
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      textures.set(id, { texture, w, h, at, fresh });
+      textures.set(id, { texture, w, h, at, fresh, mark });
     },
 
     // A pipeline. Answers the uniforms the GPU kept ({ name, ty, size } each), or { error }.
@@ -167,6 +167,11 @@ export function createBackend(canvas, { antialias }) {
       gl.clearColor(pass.r, pass.g, pass.b, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      for (const tex of textures.values()) if (tex.mark !== undefined && block[tex.fresh] === tex.mark) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex.texture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tex.w, tex.h, gl.RED, gl.FLOAT, block.subarray(tex.at, tex.at + tex.w * tex.h));
+      }
       const filled = new Set();   // block textures and streams already filled in this frame
       for (const draw of pass.draws) {
         if (!vis[draw.vis]) continue;
@@ -185,10 +190,9 @@ export function createBackend(canvas, { antialias }) {
             const tex = textures.get(entry.texture);
             gl.activeTexture(gl.TEXTURE0 + entry.unit);
             gl.bindTexture(gl.TEXTURE_2D, tex ? tex.texture : null);
-            if (tex && tex.at !== undefined && !filled.has(tex) && (tex.fresh === undefined || block[tex.fresh])) {
+            if (tex && tex.at !== undefined && tex.mark === undefined && !filled.has(tex)) {
               filled.add(tex);
-              const [each, format] = tex.fresh === undefined ? [4, gl.RGBA] : [1, gl.RED];
-              gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tex.w, tex.h, format, gl.FLOAT, block.subarray(tex.at, tex.at + tex.w * tex.h * each));
+              gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tex.w, tex.h, gl.RGBA, gl.FLOAT, block.subarray(tex.at, tex.at + tex.w * tex.h * 4));
             }
             gl.uniform1i(uniform.at, entry.unit);
           } else if (uniform.set) uniform.set(uniform.at, block.subarray(entry.at, entry.at + entry.count));

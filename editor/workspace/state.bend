@@ -221,8 +221,10 @@ type Ev is Data:
   o_shape{n: U32}                    # its collider's shape picked: n among shape.bend's kinds
   o_center{a: U32, text: String}     # a number typed in the collider's center, on axis a
   o_size{n: U32, text: String}       # a number typed in the collider's shape: its number n
+  o_switch{kind: String}             # its Collider or its Terrain switched on or off (part.bend's names)
   o_land{}                           # Add Component > Terrain, on the thing selected
   o_unland{}                         # its terrain removed
+  o_land_endless{}                   # its terrain made endless, or given its side again
   o_land_number{n: U32, text: String}   # a number typed in the terrain: its number n (land.bend's names)
   x_add{name: String}                # Add Component > Script: this script, on the thing selected
   x_add_to{index: U32, name: String}  # script dropped on a thing

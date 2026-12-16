@@ -32,7 +32,7 @@ def neg(+x: F32) -> F32:
 # Hills 20 m high and 96 m wide. From (48, -18) toward -X they rise 9 degrees, from (-84, -66)
 # toward X about 20.
 def hills() -> Hi.Ground:
-  Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0})}
+  Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0, False{}})}
 
 # The floor at (x, z), `over` meters above the hills, for a character that faces `turn`.
 def floor(+x: F32, +z: F32, +over: F32, +turn: F32) -> Feet.Floor:

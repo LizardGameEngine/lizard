@@ -82,6 +82,11 @@ def Co.shape_items(names: List<&2, String>, +n: U32, +now: U32) -> List<&2, Web.
         Web.on{Web.click{W.o_shape{n}}}], [
         Web.node{"span", [], [Web.text{h}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "menu__check", [], "check")]} <> Co.shape_items(t, (n + 1 : U32), now)
 
+# The parts of the thing selected, those that are off too: what is off is shown and changed as what
+# is on.
+def parts(+st: W.St) -> List<&2, Part.Part>:
+  Part.inners(S.parts(thing(st)))
+
 def Co.nth(names: List<&2, String>, +n: U32) -> String:
   match names:
     case Nil{}:
@@ -91,7 +96,7 @@ def Co.nth(names: List<&2, String>, +n: U32) -> String:
 
 def Co.section(+st: W.St, +center: V.V3, +shape: Sh.Shape) -> Web.HTML<W.Ev>:
   +k = Sh.kind(shape)
-  P.section("Collider", W.still(st), List.concat(&2, Web.HTML<W.Ev>, [
+  P.switched_section("Collider", W.still(st), Part.has_on(S.parts(thing(st)), "Collider"), W.o_switch{"Collider"}, P.disabled(U32.is_ne(W.play_mode(st), 0)), List.concat(&2, Web.HTML<W.Ev>, [
     [P.property_menu("Shape", Co.nth(Sh.kinds(), k), "Shape", Co.shape_items(Sh.kinds(), 0, k)),
      P.vector_row("Center (m)", [Co.center_axis(0, "X", V.x(center)), Co.center_axis(1, "Y", V.y(center)), Co.center_axis(2, "Z", V.z(center))])],
     Co.sizes(shape),
@@ -109,7 +114,7 @@ def Co.sections_go(ps: List<&2, Part.Part>, +st: W.St) -> List<&2, Web.HTML<W.Ev
 
 # A section for each part of the thing selected.
 def sections(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
-  Co.sections_go(S.parts(thing(st)), st)
+  Co.sections_go(parts(st), st)
 
 # Add Component's item: none when the thing has a collider (a thing has one part of each kind).
 def menu_items(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
@@ -144,6 +149,10 @@ def added(+st: W.St) -> W.St:
 def dropped(+st: W.St) -> W.St:
   with_parts(st, Part.without(S.parts(thing(st)), "Collider"))
 
+# The component of this kind switched on or off.
+def switched(+st: W.St, +kind: String) -> W.St:
+  with_parts(st, Part.switched(S.parts(thing(st)), kind))
+
 # What an event makes of the collider the thing has; a thing without one stays as it is.
 def Co.reshape_if(same: Bool, +st: W.St, +t: S.Thing, +k: U32) -> W.St:
   match same:
@@ -162,7 +171,7 @@ def Co.shaped_in(ps: List<&2, Part.Part>, +st: W.St, +k: U32) -> W.St:
       Co.shaped_in(t, st, k)
 
 def shaped(+st: W.St, +k: U32) -> W.St:
-  Co.shaped_in(S.parts(thing(st)), st, k)
+  Co.shaped_in(parts(st), st, k)
 
 def Co.set_center(ps: List<&2, Part.Part>, +st: W.St, +a: U32, +x: F32) -> W.St:
   match ps:
@@ -186,13 +195,13 @@ def Co.set_size(ps: List<&2, Part.Part>, +st: W.St, +n: U32, +x: F32) -> W.St:
 def centered(+st: W.St, +a: U32, got: Maybe<&2, F32>) -> W.St:
   match got:
     case Some{x}:
-      Co.set_center(S.parts(thing(st)), st, a, x)
+      Co.set_center(parts(st), st, a, x)
     case None{}:
       st
 
 def sized(+st: W.St, +n: U32, got: Maybe<&2, F32>) -> W.St:
   match got:
     case Some{x}:
-      Co.set_size(S.parts(thing(st)), st, n, x)
+      Co.set_size(parts(st), st, n, x)
     case None{}:
       st

@@ -36,6 +36,7 @@ import ./frame/sync.bend as Sy
 import ./frame/land.bend as Land
 import ../terrain/height.bend as Hi
 import ../terrain/ground.bend as Gr
+import ../terrain/lod.bend as Lod
 import ./assets.bend as As
 import ./material.bend as Mat
 import ./shader/glsl.bend as Glsl
@@ -476,22 +477,30 @@ def Render.hills(g: Hi.Ground) -> Maybe<&2, Hi.Area>:
     case Hi.Ground.Hills{a}:
       Some{a}
 
-# Before a frame: which squares of the ground it shows, and the one it fills. It looks first at
-# what is nearest to the point the camera looks at.
+# Where the ground is seen from: the eye, from the render origin. With no hills it is not used.
+def Render.eye(a: Maybe<&2, Hi.Area>, +cam: Cam.Cam) -> Lod.From:
+  match a:
+    case Some{+x}:
+      +o = Cam.render_origin(cam)
+      Lod.from(o, Cam.eye(Cam.relative(cam, o)), x)
+    case None{}:
+      Lod.From{Hi.zero(), Hi.zero(), V.V3{0.0, 0.0, 0.0}, 0.0}
+
+# Before a frame: which squares of the ground it shows, and the one it fills.
 def ground(+st: State, +scene: S.Scene, +cam: Cam.Cam) -> State:
   State{as, p, got, lost, +l} = st
-  +at = Pl.at(Cam.target(cam))
-  +m = Pl.local(at)
-  State{as, p, got, lost, Land.turned(l, Render.hills(Gr.of(scene)), Hi.meter(Pl.cell_x(at), V.x(m)), Hi.meter(Pl.cell_z(at), V.z(m)))}
+  +a = Render.hills(Gr.of(scene))
+  State{as, p, got, lost, Land.turned(l, a, Render.eye(a, cam))}
 
 # Some square of the ground is still to be filled: the picture must be drawn again.
 def loading(+st: State) -> Bool:
   Land.loading(land(st))
 
-def Render.land(has: Bool, +st: State, +scene: S.Scene, +origin: Pl.Place, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.land(has: Bool, +st: State, +scene: S.Scene, +cam: Cam.Cam, +aspect: F32, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match has:
     case True{}:
-      Land.numbers(land(st), Render.hills(Gr.of(scene)), origin, Sy.vis_land(plan(st)), acc)
+      +a = Render.hills(Gr.of(scene))
+      Land.numbers(land(st), a, Render.eye(a, cam), Cam.sides(cam, aspect), Sy.vis_land(plan(st)), acc)
     case False{}:
       acc
 
@@ -504,7 +513,7 @@ def frame(+st: State, +scene: S.Scene, +cam: Cam.Cam, +w: F32, +h: F32, block: A
   +aspect = (w / F32.max(h, 1.0) : F32)
   Render.rigs(Sy.rigs(plan(st)), scene, Gr.of(scene), origin, st,
   Render.items(Sy.items(plan(st)), scene, origin, assets(st),
-  Render.land(Sy.land(plan(st)), st, scene, origin,
+  Render.land(Sy.land(plan(st)), st, scene, cam, aspect,
     (B.put(Glsl.tint(), B.tint(),
      B.put(Glsl.sun(), B.sun(),
      B.put_once(W.fade(cam), B.fade(),
