@@ -5,12 +5,17 @@
 # character); code moves it, as a pure step(state, input, dt) a server can run again to check a
 # player (the study's decision: in-place clips, movement by code).
 #
-# The character reads two actions (engine/input/actions.bend), never keys: Walk, from -1 (back)
-# to 1 (ahead), and Turn, from -1 (right) to 1 (left). While Walk is held the character speeds
-# up to the walk's speed, turns at a steady rate, and slows down when let go. context() is the
-# keys a character walks with unless a game says otherwise: W and S walk, A and D turn, as two
-# axes (Unreal's Axis1D with Negate). The character faces its own +Z; turning left turns it
-# toward its +X.
+# The character reads two actions (engine/input/actions.bend), never keys: Walk, from -1 (toward
+# the person) to 1 (away from them), and Side, from -1 (left) to 1 (right), as the person sees the
+# World: read() turns them into a direction on the ground from where the camera looks. context() is
+# the keys a character walks with unless a game says otherwise: W and S, A and D, as two axes
+# (Unreal's Axis1D with Negate).
+#
+# The character turns to where it is asked to go and walks where it faces, so it always walks
+# forward: there is one walking clip, and walking another way with it would slide its feet. While
+# it still faces away it does not speed up, so it turns first and then goes. This is what Unreal's
+# third person template (Orient Rotation to Movement), Unity's starter controller and Godot's
+# platformer demo do. The character faces its own +Z. References: docs/references/movement.md.
 #
 # It runs only in Play (engine/play/), one fixed tick at a time: pressing Play is motion asked
 # for, as pressing Play on a clip is (engine/anim/figure.bend), so it runs with reduce motion on
@@ -24,7 +29,9 @@
 # - The ground is flat (y = 0); what rises from it is the scene's colliders.
 # - There is no falling clip: it falls in the pose it has.
 # - A character a script lifts falls back on the next tick: there is no way to turn falling off.
-# - Turning turns the whole body at once (no turn-in-place clip).
+# - Turning turns the whole body at once (no turn-in-place clip), and it cannot step back or
+#   sideways while facing ahead (no clips for it).
+# - A child character takes the direction as its parent's, not the World's.
 # - Every character in the scene reads the same actions: there is no "the player's character".
 
 import Base
@@ -40,22 +47,32 @@ import ../input/keys.bend as Keys
 import ../input/keyboard.bend as Kb
 import ../input/actions.bend as Act
 
+# Where the character is asked to go, on the World's ground: a direction, as long as how much of the
+# walk's speed is asked for (at most 1).
 type Input is Data:
-  Input{walk: F32, turn: F32}
+  Input{x: F32, z: F32}
 
 def still() -> Input:
   Input{0.0, 0.0}
 
 # The keys a character walks with unless a game says otherwise.
 def context() -> Act.Context:
-  Act.Context{"walk", [Act.Bind.Axis{"Walk", Keys.w(), Keys.s()}, Act.Bind.Axis{"Turn", Keys.a(), Keys.d()}]}
+  Act.Context{"walk", [Act.Bind.Axis{"Walk", Keys.w(), Keys.s()}, Act.Bind.Axis{"Side", Keys.d(), Keys.a()}]}
 
-# What the actions say this tick.
-def read(+b: Kb.Keyboard, +cs: List<&2, Act.Context>) -> Input:
-  Input{Act.value(b, cs, "Walk"), Act.value(b, cs, "Turn")}
+# Two keys at once ask for a direction between them, not for more speed.
+def Loco.asked(+x: F32, +z: F32) -> Input:
+  +k = F32.max(F32.sqrt((x * x + z * z : F32)), 1.0)
+  Input{(x / k : F32), (z / k : F32)}
+
+# What the actions say this tick, for a person who sees the World along `ahead` (on the ground, one
+# meter long: engine/scene/camera.bend's ahead). Their right is at (-z, x).
+def read(+b: Kb.Keyboard, +cs: List<&2, Act.Context>, +ahead: V.V3) -> Input:
+  +walk = Act.value(b, cs, "Walk")
+  +side = Act.value(b, cs, "Side")
+  Loco.asked((V.x(ahead) * walk - V.z(ahead) * side : F32), (V.z(ahead) * walk + V.x(ahead) * side : F32))
 
 def accel() -> F32: 3.0             # m/s², speeding up and slowing down
-def turn_rate() -> F32: 2.0         # rad/s while Turn is held
+def turn_rate() -> F32: 6.2831855   # rad/s toward where it goes: half a turn in half a second
 
 # The heading (radians around Y) of a place's rotation, and back.
 def y_part(q: Q.Q) -> F32:
@@ -100,12 +117,25 @@ def Loco.top(+t: S.Thing) -> F32:
 def Loco.moving(+t: S.Thing, +pace: F32, +fall: F32) -> S.Thing:
   S.with_parts(t, Part.put(S.parts(t), Part.Part.Motion{pace, fall}))
 
+# What is left to turn from heading h to face (x, z), the short way around: from -pi to pi.
+def Loco.turn_left(+h: F32, +x: F32, +z: F32) -> F32:
+  +s = F32.sin(h)
+  +c = F32.cos(h)
+  Q.atan2((x * c - z * s : F32), (z * c + x * s : F32))
+
+# Asked for nothing, it keeps facing where it does.
+def Loco.to_turn(+asked: F32, +h: F32, +x: F32, +z: F32) -> F32:
+  Fig.pick_f(F32.is_gt(asked, 0.0), Loco.turn_left(h, x, z), 0.0)
+
 # One tick of the actions, with nothing in the way.
 def run(+t: S.Thing, i: Input, +dt: F32) -> S.Thing:
-  Input{+w, +tn} = i
+  Input{+x, +z} = i
   +p = S.place(t)
-  +v = toward(Loco.pace(S.parts(t)), (w * Loco.top(t) : F32), (accel() * dt : F32))
-  +h = (heading(p) + tn * turn_rate() * dt : F32)
+  +asked = F32.sqrt((x * x + z * z : F32))
+  +left = Loco.to_turn(asked, heading(p), x, z)
+  +by = toward(0.0, left, (turn_rate() * dt : F32))
+  +h = (heading(p) + by : F32)
+  +v = toward(Loco.pace(S.parts(t)), (asked * Loco.top(t) * F32.max(F32.cos((left - by : F32)), 0.0) : F32), (accel() * dt : F32))
   +pos = V.add(Tr.position(p), V.scale(ahead(h), (v * dt : F32)))
   Loco.moving(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), v, Loco.fall(S.parts(t)))
 

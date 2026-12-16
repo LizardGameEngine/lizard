@@ -12,6 +12,7 @@ import ../../engine/physics/shape.bend as Sh
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/part.bend as Part
 import ../../engine/scene/place.bend as Pl
+import ../../engine/input/keyboard.bend as Kb
 import ../../mannequin/scene.bend as Mannequin
 
 type Check is Data:
@@ -29,13 +30,13 @@ def place(+s: S.Scene) -> Tr.Transform:
 def speed(+s: S.Scene) -> F32:
   Fig.param(S.figure(S.look(S.at(s, 0))), "speed")
 
-# n frames of 0.1 s each, with the same walk and turn held (-1 to 1).
-def run(fuel: Nat, +s: S.Scene, +w: F32, +t: F32) -> S.Scene:
+# n frames of 0.1 s each, asked to go toward (x, z).
+def run(fuel: Nat, +s: S.Scene, +x: F32, +z: F32) -> S.Scene:
   match fuel:
     case 0n:
       s
     case 1n+k:
-      run(k, Loco.drive(s, Loco.Input{w, t}, 0.1), w, t)
+      run(k, Loco.drive(s, Loco.Input{x, z}, 0.1), x, z)
 
 def start() -> S.Scene:
   Ch.start()
@@ -49,13 +50,13 @@ def hero() -> S.Thing:
 def crate(+tall: F32) -> S.Thing:
   S.with_parts(S.thing("Crate", Tr.at(V.V3{0.0, (tall / 2.0 : F32), 2.0}), S.Hidden{}), [Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Box{V.V3{4.0, tall, 1.0}}}])
 
-# n ticks with W held.
+# n ticks asked to go along +Z.
 def ahead(n: Nat, +s: S.Scene) -> S.Scene:
   match n:
     case 0n:
       s
     case 1n+k:
-      ahead(k, Loco.drive(s, Loco.Input{1.0, 0.0}, 0.016666668))
+      ahead(k, Loco.drive(s, Loco.Input{0.0, 1.0}, 0.016666668))
 
 def stood(+s: S.Scene) -> V.V3:
   Tr.position(place(s))
@@ -64,19 +65,55 @@ def stood(+s: S.Scene) -> V.V3:
 def far(+t: S.Thing) -> S.Thing:
   S.with_root_position(t, Pl.move(Pl.at(Tr.position(S.place(t))), V.V3{50000.0, 0.0, 0.0}))
 
+def goes(+i: Loco.Input, +x: F32, +z: F32) -> Bool:
+  Loco.Input{a, b} = i
+  (close(a, x) && close(b, z))
+
+def keys(+codes: List<&2, String>) -> Kb.Keyboard:
+  match codes:
+    case Nil{}:
+      Kb.empty()
+    case Con{c, t}:
+      Kb.feed_web(keys(t), c, True{})
+
+# What those keys ask for when the person looks along `ahead`.
+def asked(+codes: List<&2, String>, +ahead: V.V3) -> Loco.Input:
+  Loco.read(keys(codes), [Loco.context()], ahead)
+
+# The most a step of n ticks toward (x, z) goes anywhere but where the character faces.
+def slide(n: Nat, +s: S.Scene, +x: F32, +z: F32, +most: F32) -> F32:
+  match n:
+    case 0n:
+      most
+    case 1n+k:
+      +next = Loco.drive(s, Loco.Input{x, z}, 0.016666668)
+      +by = V.sub(Tr.position(place(next)), Tr.position(place(s)))
+      +h = Loco.heading(place(next))
+      +off = F32.sqrt(V.dot(by, by))
+      slide(k, next, x, z, F32.max(most, (off - V.dot(by, Loco.ahead(h)) : F32)))
+
 def checks() -> List<&2, Check>:
   +stopped = ahead(180n, S.scene([hero(), crate(1.0)]))
   +child = S.with_spatial(crate(1.0), S.place(crate(1.0)), S.Spatial{Id.Id{0, 0}, Pl.origin(), True{}})
   [Check{"holding Walk for a second reaches the walk's speed, 1.3 m/s",
-     close(speed(run(10n, start(), 1.0, 0.0)), 1.3)},
+     close(speed(run(10n, start(), 0.0, 1.0)), 1.3)},
    Check{"letting go for a second slows the character to a stop",
-     close(speed(run(10n, run(10n, start(), 1.0, 0.0), 0.0, 0.0)), 0.0)},
-   Check{"holding Walk moves the character forward, never sideways",
-     close(V.x(Tr.position(place(run(10n, start(), 1.0, 0.0)))), 0.0)},
-   Check{"holding Walk back moves it along its -Z",
-     F32.is_lt(V.z(Tr.position(place(run(10n, start(), neg(1.0), 0.0)))), 0.0)},
-   Check{"it walks back as fast as ahead",
-     close(V.z(Tr.position(place(run(20n, start(), neg(1.0), 0.0)))), neg(V.z(Tr.position(place(run(20n, start(), 1.0, 0.0))))))},
+     close(speed(run(10n, run(10n, start(), 0.0, 1.0), 0.0, 0.0)), 0.0)},
+   Check{"asked to go where it faces, it goes there, never sideways",
+     close(V.x(Tr.position(place(run(10n, start(), 0.0, 1.0)))), 0.0)},
+   Check{"asked to go behind it, it turns around and goes, facing where it goes",
+     (close(F32.cos(Loco.heading(place(run(20n, start(), 0.0, neg(1.0))))), neg(1.0)) && F32.is_lt(V.z(Tr.position(place(run(20n, start(), 0.0, neg(1.0))))), neg(1.0)))},
+   Check{"turning around it never slides: it only goes where it faces",
+     F32.is_lt(slide(60n, ahead(60n, S.scene([hero()])), 0.3, neg(0.9), 0.0), 0.0001)},
+   Check{"half a turn takes half a second", close(F32.cos(Loco.heading(place(run(5n, start(), 0.0, neg(1.0))))), neg(1.0))},
+   Check{"it turns the short way", F32.is_lt(Loco.heading(place(run(1n, start(), neg(1.0), 0.0))), 0.0)},
+   Check{"seen from behind, W goes away, S comes, A goes left and D right",
+     (goes(asked(["KeyW"], V.V3{0.0, 0.0, 1.0}), 0.0, 1.0) && goes(asked(["KeyS"], V.V3{0.0, 0.0, 1.0}), 0.0, neg(1.0))
+       && goes(asked(["KeyA"], V.V3{0.0, 0.0, 1.0}), 1.0, 0.0) && goes(asked(["KeyD"], V.V3{0.0, 0.0, 1.0}), neg(1.0), 0.0))},
+   Check{"seen from its front, they are the same for the person: the other way for it",
+     (goes(asked(["KeyW"], V.V3{0.0, 0.0, neg(1.0)}), 0.0, neg(1.0)) && goes(asked(["KeyD"], V.V3{0.0, 0.0, neg(1.0)}), 1.0, 0.0))},
+   Check{"two keys go between them, no faster",
+     goes(asked(["KeyW", "KeyD"], V.V3{0.0, 0.0, 1.0}), neg(0.70710677), 0.70710677)},
    Check{"a thing with a Collider stops the character at its radius, and it comes to stand",
      (close(V.z(stood(stopped)), (1.5 - 0.24461909 : F32)) && close(speed(stopped), 0.0))},
    Check{"the same thing without a Collider is walked through",
@@ -87,7 +124,5 @@ def checks() -> List<&2, Check>:
    Check{"a low box is stepped on", close(V.y(stood(ahead(100n, S.scene([hero(), crate(0.3)])))), 0.3)},
    Check{"50 km from the origin the box stops it at the same place",
      close(V.z(Pl.local(S.root_position(S.at(ahead(180n, S.scene([far(hero()), far(crate(1.0))])), 0)))), (1.5 - 0.24461909 : F32))},
-   Check{"holding Turn left for 0.8 s turns the character 1.6 rad toward +X",
-     close(Loco.heading(place(run(8n, start(), 0.0, 1.0))), 1.6)},
    Check{"with nothing held, nothing moves",
      close3(Tr.position(place(run(10n, start(), 0.0, 0.0))), V.V3{0.0, 0.0, 0.0})}]

@@ -103,6 +103,21 @@ def square(+x: F32, +z: F32) -> So.Solid:
 def ahead(+s: So.Solid) -> F32:
   Fo.clear([s], V.V3{0.0, 1.0, 0.0}, V.V3{0.0, 0.0, 1.0}, 5.0)
 
+# The character with its back against the wall, the camera pressed between the two.
+def cornered() -> Play.Session:
+  go(60n, Play.start(Play.edit(S.scene([hero(0.0), box(neg(0.76), 1.0, 4.0, 1.0)]))), False{})
+
+# From in front of the character, as Play opens on it.
+def facing() -> Cam.Cam:
+  Cam.Cam{V.V3{0.0, 0.0, 0.0}, 0.0, 0.2, 3.4}
+
+def facing_go(n: Nat, +x: Play.Session) -> Play.Session:
+  match n:
+    case 0n:
+      x
+    case 1n+k:
+      facing_go(k, Play.looked(Play.frame(x, dt(), False{}), facing(), dt(), False{}))
+
 def checks() -> List<&2, Check>:
   +still : Fo.Eased = Fo.Eased{0.0, 0.0}
   +walls = go(1n, Play.start(Play.edit(wall())), False{})
@@ -121,8 +136,14 @@ def checks() -> List<&2, Check>:
    Check{"nothing in the way: it is where the person put it", near(dist(go(60n, playing(step_at(0.3), "KeyW"), False{})), 3.4)},
    Check{"a wall behind brings it in front of the wall, in the first frame", near(V.z(Cam.eye(seen(walls))), neg((2.0 - Fo.probe() : F32)))},
    Check{"away from the wall it waits, then goes back all the way", (F32.is_lt(dist(go(25n, playing(wall(), "KeyW"), False{})), 2.0) && near(dist(go(360n, playing(wall(), "KeyW"), False{})), 3.4))},
-   Check{"it never goes under the ground", near(V.y(Cam.eye(Play.camera(Play.looked(Play.start(Play.edit(step_at(0.3))), Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}, dt(), False{}), Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}))), Fo.probe())},
+   Check{"it never goes under the ground", F32.is_ge(V.y(Cam.eye(Play.camera(Play.looked(Play.start(Play.edit(step_at(0.3))), Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}, dt(), False{}), Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}))), (Fo.probe() - 0.001 : F32))},
    Check{"paused, its height stands still", near(rise(Play.looked(paused, behind(), 1.0, False{})), rise(paused))},
    Check{"a probe stops one radius from a box", near(ahead(square(0.0, 3.0)), (2.5 - Fo.probe() : F32))},
    Check{"it passes beside a box it does not touch", near(ahead(square(0.61, 3.0)), 5.0)},
-   Check{"and not beside one it does", F32.is_lt(ahead(square(0.59, 3.0)), 2.6)}]
+   Check{"and not beside one it does", F32.is_lt(ahead(square(0.59, 3.0)), 2.6)},
+   Check{"with its back to a wall the camera is over its head, not in its body", F32.is_gt(V.y(Cam.eye(seen(cornered()))), (Fo.head() + Fo.probe() : F32))},
+   Check{"and still in front of the wall", F32.is_gt(V.z(Cam.eye(seen(cornered()))), neg(0.26))},
+   Check{"under a low ceiling it looks no higher than the ceiling", F32.is_le(Fo.lift(0.2, 0.3), 0.3)},
+   Check{"from far enough to see the whole body it looks at the hips", near(Fo.lift(Fo.whole(), 5.0), 0.0)},
+   Check{"W walks away from the person, though they see the character's face", F32.is_lt(V.z(feet(facing_go(120n, playing(step_at(0.3), "KeyW")))), neg(1.0))},
+   Check{"S walks toward them", F32.is_gt(V.z(feet(facing_go(60n, playing(step_at(0.3), "KeyS")))), 0.9)}]

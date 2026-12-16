@@ -46,6 +46,10 @@ def target(cam: Cam) -> V.V3:
   Cam{t, _, _, _} = cam
   t
 
+def distance(cam: Cam) -> F32:
+  Cam{_, _, _, d} = cam
+  d
+
 def Cam.anchor(near: Bool, +s: Pl.Place) -> Pl.Place:
   match near:
     case True{}:
@@ -83,6 +87,16 @@ def hips() -> F32:
 def follow(+cam: Cam, +feet: V.V3, +arm: F32) -> Cam:
   Cam{_, yaw, pitch, dist} = cam
   Cam{V.add(feet, V.V3{0.0, hips(), 0.0}), yaw, pitch, (dist * arm : F32)}
+
+# The same, looking at a point `by` meters higher.
+def raised(+cam: Cam, +by: F32) -> Cam:
+  Cam{p, yaw, pitch, dist} = cam
+  Cam{V.add(p, V.V3{0.0, by, 0.0}), yaw, pitch, dist}
+
+# Where the camera looks, along the ground, one meter long: "ahead" for the person.
+def ahead(+cam: Cam) -> V.V3:
+  Cam{_, +yaw, _, _} = cam
+  V.V3{(0.0 - F32.sin(yaw) : F32), 0.0, (0.0 - F32.cos(yaw) : F32)}
 
 # The camera's position in the World.
 def eye(cam: Cam) -> V.V3:

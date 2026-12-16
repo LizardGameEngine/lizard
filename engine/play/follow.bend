@@ -8,15 +8,18 @@
 #   its distance      a sphere goes from the character back to where the person put the camera. What
 #                     it meets brings the camera in front of it at once, so the character is never
 #                     hidden. After wait() with nothing in the way it goes back, slowly.
+#   close to it       a camera brought closer than where the whole body fits looks higher, up to over
+#                     the head: what it sees is the World ahead and not the inside of a hip.
 #   its angle         only the person's: it never turns, sways or shakes by itself.
 #
 # This is Unreal's spring arm (a probe, and a lag) with Cinemachine's one value for each axis. With
 # reduce motion on it moves less: the slack is a whole step, so steps alone never move it, and it
 # goes back in one cut, as the editor's camera does (editor/defaults/ACCESSIBILITY.bend).
 #
-#   looked(f, s, t, cam, running, dt, reduce)   the follow after a frame of dt seconds: t is the
+#   looked(v, s, t, cam, running, dt, reduce)   the sight after a frame of dt seconds: t is the
 #                                               character, cam the camera as the person left it
-#   camera(f, feet, cam)                        what is drawn
+#   camera(v, feet, cam)                        what is drawn
+#   ahead(v)                                    where the person looks, which is where W walks
 #
 # References: docs/references/camera.md.
 #
@@ -24,7 +27,8 @@
 # - Something thin that passes between the two brings the camera in as a wall does.
 # - What has no Collider does not stop the camera. Other characters never do, so that one walking by
 #   does not move it; what they carry does.
-# - With its back to a wall the camera can end inside the character: nothing is drawn faded yet.
+# - Under a ceiling as low as its head, with its back to a wall, the camera can still end inside the
+#   character: nothing is drawn faded yet.
 # - A solid that already touches the point the camera looks at does not stop it.
 # - slack(), wait() and back() are comfort values, chosen here and not read anywhere: they are to be
 #   tried by people.
@@ -124,16 +128,13 @@ def Follow.arm(+f: Follow) -> F32:
     case Follow.On{_, _, a, _, _}:
       at(a)
 
-# Is the camera on its way back? While paused the picture is drawn again only then.
-def moving(+f: Follow) -> Bool:
+def Follow.moving(+f: Follow) -> Bool:
   match f:
     case Follow.Fresh{}:
       False{}
     case Follow.On{_, _, _, _, m}:
       m
 
-def camera(+f: Follow, +feet: V.V3, +cam: Cam.Cam) -> Cam.Cam:
-  Cam.follow(cam, V.V3{V.x(feet), Follow.height(f, V.y(feet)), V.z(feet)}, Follow.arm(f))
 
 # ---------- Its height ----------
 
@@ -212,15 +213,49 @@ def Follow.ground(+from: V.V3, +dir: V.V3, +far: F32) -> F32:
 def clear(+ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
   F32.min(Follow.ground(from, dir, far), Follow.first(ss, from, dir, far))
 
-# The same for the camera `cam` (with its whole arm) and the scene around it, as a part of the arm.
-def Follow.clear_in(+s: S.Scene, +t: S.Thing, +cam: Cam.Cam) -> F32:
+# ---------- Close to the character ----------
+
+# A person's head is as far above their hips as their feet are below.
+def head() -> F32: (Cam.hips() * 2.0 : F32)
+
+# Nearer than this, a person's whole height does not fit the picture any more.
+def whole() -> F32: (Cam.hips() / F32.tan((Cam.fov() / 2.0 : F32)) : F32)
+
+# Nearer than this the camera is in the body: the mannequin's radius (0.245 m) and the probe.
+def body() -> F32: 0.345
+
+# The most it looks above the hips: over the head by the probe, and as much again for the hair.
+def Follow.over() -> F32: (head() + 2.0 * probe() - Cam.hips() : F32)
+
+# From 0 to 1 starting and ending with no speed.
+def Follow.gently(+t: F32) -> F32: (t * t * (3.0 - 2.0 * t) : F32)
+
+# How far above the hips the camera looks from `dist` meters away, with `up` meters free above them.
+def lift(+dist: F32, +up: F32) -> F32:
+  F32.min(up, (Follow.over() * Follow.gently(F32.clamp(((whole() - dist) / (whole() - body()) : F32), 0.0, 1.0)) : F32))
+
+# What is free around the character: above its hips in meters, and back to the camera as a part of
+# the whole arm.
+type Free is Data:
+  Free{up: F32, arm: F32}
+
+def Follow.free_back(+ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32, +up: F32) -> Free:
+  +level = clear(ss, from, dir, far)
+  +over = lift(F32.min(level, (arm * far : F32)), up)
+  Free{up, (F32.min(level, clear(ss, V.add(from, V.V3{0.0, over, 0.0}), dir, far)) / far : F32)}
+
+def Follow.free(+ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32) -> Free:
+  Follow.free_back(ss, from, dir, far, arm, clear(ss, from, V.V3{0.0, 1.0, 0.0}, Follow.over()))
+
+# For the camera `cam` (with its whole arm) among the solids of the scene.
+def Follow.free_in(+s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +arm: F32) -> Free:
   +origin = Cam.render_origin(cam)
   +c = Cam.relative(cam, origin)
   +from = Cam.target(c)
   +back = V.sub(Cam.eye(c), from)
   +far = F32.max(F32.sqrt(V.dot(back, back)), 0.001)
   +dir = V.scale(back, (1.0 / far : F32))
-  (clear(B.around(B.scenery(s), s, S.id(t), origin, V.add(from, V.scale(back, 0.5)), (far / 2.0 + probe() : F32)), from, dir, far) / far : F32)
+  Follow.free(B.around(B.scenery(s), s, S.id(t), origin, V.add(from, V.scale(back, 0.5)), (far / 2.0 + Follow.over() + probe() : F32)), from, dir, far, arm)
 
 # ---------- Its distance ----------
 
@@ -256,10 +291,42 @@ def Follow.reached(+f: Follow, +free: F32, +dt: F32, +reduce: Bool) -> Follow:
 
 # ---------- A frame ----------
 
-def Follow.looked(+f: Follow, +s: S.Scene, +t: S.Thing, +feet: V.V3, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Follow:
-  Follow.reached(f, Follow.clear_in(s, t, Cam.follow(cam, V.V3{V.x(feet), Follow.height(f, V.y(feet)), V.z(feet)}, 1.0)), dt, reduce)
+# What Play keeps of the camera from a frame to the next: where the person looks, what is free above
+# the character's hips, and the follow.
+type Sight is Data:
+  Sight{ahead: V.V3, up: F32, follow: Follow}
+
+# Before the first frame, ahead is where a character faces as it is built.
+def start() -> Sight:
+  Sight{V.V3{0.0, 0.0, 1.0}, 0.0, Follow.Fresh{}}
+
+def ahead(+v: Sight) -> V.V3:
+  Sight{a, _, _} = v
+  a
+
+# Is the camera on its way back? While paused the picture is drawn again only then.
+def moving(+v: Sight) -> Bool:
+  Sight{_, _, f} = v
+  Follow.moving(f)
+
+# The follow's camera, before it looks higher for being close.
+def Follow.level(+f: Follow, +feet: V.V3, +cam: Cam.Cam, +arm: F32) -> Cam.Cam:
+  Cam.follow(cam, V.V3{V.x(feet), Follow.height(f, V.y(feet)), V.z(feet)}, arm)
+
+def camera(+v: Sight, +feet: V.V3, +cam: Cam.Cam) -> Cam.Cam:
+  Sight{_, +up, +f} = v
+  +c = Follow.level(f, feet, cam, Follow.arm(f))
+  Cam.raised(c, lift(Cam.distance(c), up))
+
+def Follow.sight(+f: Follow, +free: Free, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Sight:
+  Free{up, arm} = free
+  Sight{Cam.ahead(cam), up, Follow.reached(f, arm, dt, reduce)}
+
+def Follow.looked(+f: Follow, +s: S.Scene, +t: S.Thing, +feet: V.V3, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Sight:
+  Follow.sight(f, Follow.free_in(s, t, Follow.level(f, feet, cam, 1.0), Follow.arm(f)), cam, dt, reduce)
 
 # While paused the height stands still with the scene; the distance still answers to the person's drag.
-def looked(+f: Follow, +s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +running: Bool, +dt: F32, +reduce: Bool) -> Follow:
+def looked(+v: Sight, +s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +running: Bool, +dt: F32, +reduce: Bool) -> Sight:
+  Sight{_, _, +f} = v
   +feet = Tr.position(S.place(t))
   Follow.looked(Follow.raised(f, V.y(feet), Follow.pick(running, dt, 0.0), reduce), s, t, feet, cam, dt, reduce)
