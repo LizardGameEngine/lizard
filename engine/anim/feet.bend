@@ -29,7 +29,7 @@
 #   as on a flat floor at the height of the body, because at an edge they would need a memory to not
 #   jump from one height to the other.
 # - A foot that touches the ground is not held in place: it slides as much as the clip does.
-# - The toes do not bend with the ground, and the body does not lean into a slope.
+# - The toes do not bend with the ground.
 # - A character turned over (its own Y away from the World's) has its feet as on a flat floor.
 # - Two legs, by their slots. Four-legged characters need their own slots first.
 
@@ -177,7 +177,7 @@ def Feet.climb(n: Nat, +s: Sk.Skeleton, +i: U32, +acc: List<&2, U32>) -> List<&2
 def Feet.over(+s: Sk.Skeleton, +i: U32) -> List<&2, U32>:
   Feet.climb(64n, s, i, Nil{})
 
-def Feet.found(+s: Sk.Skeleton, +slot: String) -> Bool:
+def found(+s: Sk.Skeleton, +slot: String) -> Bool:
   U32.is_lt(Sk.find_slot(s, slot), Sk.count(s))
 
 def Feet.flat_dist(+a: V.V3, +b: V.V3) -> F32:
@@ -199,10 +199,10 @@ def Feet.leg_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.M4>, +side: String
       +up = Sk.find_slot(s, "upper_leg." ++ side)
       +foot = Sk.find_slot(s, "foot." ++ side)
       +at = P.head(P.m4_at(rest, foot))
-      [Leg{Feet.over(s, up), up, Sk.find_slot(s, "lower_leg." ++ side), foot, V.y(at), Feet.toes(Feet.found(s, "toes." ++ side), rest, s, side, at)}]
+      [Leg{Feet.over(s, up), up, Sk.find_slot(s, "lower_leg." ++ side), foot, V.y(at), Feet.toes(found(s, "toes." ++ side), rest, s, side, at)}]
 
 def Feet.leg(+s: Sk.Skeleton, +rest: List<&2, V.M4>, +side: String) -> List<&2, Leg>:
-  Feet.leg_if((Feet.found(s, "hips") && Feet.found(s, "upper_leg." ++ side) && Feet.found(s, "lower_leg." ++ side) && Feet.found(s, "foot." ++ side)), s, rest, side)
+  Feet.leg_if((found(s, "hips") && found(s, "upper_leg." ++ side) && found(s, "lower_leg." ++ side) && found(s, "foot." ++ side)), s, rest, side)
 
 def Feet.first_ankle(ls: List<&2, Leg>) -> F32:
   match ls:
@@ -325,6 +325,16 @@ def Feet.lower_if(low: Bool, +p: P.Pose, +i: U32, +over: Joint, +by: F32) -> P.P
       Feet.lowered(p, i, over, by)
     case False{}:
       p
+
+def Feet.rise(+g: Spot) -> F32:
+  Spot{_, _, z} = g
+  z
+
+# How much the ground rises in a meter ahead of the body: the mean between `reach` behind it and
+# `reach` ahead. As much of it as the feet take.
+def ahead(+x: Legs, +f: Floor, +reach: F32) -> F32:
+  Legs{_, _, ls, _} = x
+  Feet.rise(Feet.spot(f, Feet.hold(f, Feet.first_ankle(ls)), 0.0, 0.0, reach))
 
 # ---------- A foot ----------
 

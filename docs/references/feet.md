@@ -1,6 +1,6 @@
-# References: feet on the ground
+# References: feet on the ground and the trunk on a slope
 
-Read on 2026-12-16 for `engine/anim/feet.bend`, `engine/anim/ik.bend` and the steep ground of
+Read on 2026-12-16 for `engine/anim/feet.bend`, `engine/anim/lean.bend`, `engine/anim/ik.bend` and the steep ground of
 `engine/physics/walk.bend`. ozz-animation is `744eb9d`
 (https://github.com/guillaumeblanc/ozz-animation/blob/744eb9d99f606eda849acb0b1204f7a3dc20bca1/samples/foot_ik/sample_foot_ik.cc),
 Jolt Physics is `7eeabd2`
@@ -53,3 +53,39 @@ Unreal's source and Gregory's *Game Engine Architecture* were not read for this.
   the same place and time draw the same feet.
 - The old two-bone rule turned a knee that was already bent the wrong way, so a foot missed its place
   by up to 4.5 cm. Only a straight arm was tested.
+
+## The trunk on a slope
+
+What the engines do:
+
+- Unreal's Slope Warping places the feet on the floor's normal and pulls the pelvis down. Its page
+  says nothing of the spine (https://dev.epicgames.com/documentation/en-us/unreal-engine/pose-warping-in-unreal-engine).
+  Its Game Animation Sample got slope animations for 5.8
+  (https://www.unrealengine.com/tech-blog/download-the-latest-game-animation-sample-project-now-updated-for-ue-5-8),
+  known here through a search's summary: the page could not be read, and the project was not opened.
+- Final IK, a package sold for Unity, bends the spine by a rule: `spineBend`, "the amount of spine
+  bending towards upward slopes", only when the character faces the slope
+  (http://www.root-motion.com/finalikdox/html/page9.html).
+- ALS-Community, an open locomotion system for Unreal, at `d044fcd`
+  (https://github.com/dyanikoglu/ALS-Community): its C++ leans the body with the acceleration, not with
+  the slope, and shares a turn of the spine equally between the bones.
+
+What people do: A. H. Dewolf, Y. Ivanenko, K. E. Zelik, F. Lacquaniti, P. A. Willems, "Kinematic
+patterns while walking on a slope at different speeds", J Appl Physiol, 2018
+(https://doi.org/10.1152/japplphysiol.01020.2017), figure 4B. The values were read off the chart, at
+1.39 m/s, so they are good to about half a degree for the trunk and one for the thigh. The trunk there
+is the line from the hip joint to where the chin meets the neck, its mean over a stride.
+
+| slope, degrees | -9 | -6 | -3 | 0 | 3 | 6 | 9 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| people's trunk, degrees ahead | -0.4 | -1.1 | 0.2 | 3.4 | 6.7 | 8.2 | 10.8 |
+| `Lean.trunk` | 0.0 | 0.0 | 1.0 | 3.4 | 5.8 | 8.2 | 10.6 |
+| people's thigh, degrees it swings | 33 | 36 | 38 | 41 | 47 | 56 | 62 |
+| the standard character's, with its feet on the ground | 31 | 34 | 37 | 46 | 50 | 54 | 56 |
+
+- The thigh needs no rule of its own: the foot's new height already swings it. The two last rows were
+  measured on the mannequin at places of a Terrain with each slope.
+- At 2.22 m/s the trunk leans 8 degrees on flat ground and 19.5 up 9 degrees: the ceiling of 20.
+- No measurement over 9 degrees was found that could be read.
+- Over a new Terrain's hills the trunk turns at 10 degrees a second at most, and changes its way about
+  once in two seconds.

@@ -59,6 +59,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/anim/hand.bend` | The fingers close by one grip number |
 | `engine/anim/ik.bend` | Two-bone IK (law of cosines) |
 | `engine/anim/feet.bend` | The feet on the ground: each at its own height and tilted with the slope, the hips as low as the walk needs |
+| `engine/anim/lean.bend` | The trunk of a walking character: ahead of the vertical uphill, upright downhill, the head level |
 | `engine/anim/helpers.bend` | One rule per Twist and Support bone, applied after the clip |
 | `engine/anim/skin.bend` | Skinning matrices, and the weight laws (16-bit, sum 65535) |
 | `engine/anim/figure.bend` | The character component: skeleton, skin, clips, helpers, parameters (time, speed, grip, bones) |

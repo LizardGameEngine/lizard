@@ -27,7 +27,7 @@
 #
 # Limits now:
 # - Uphill and downhill it walks at the same speed and with the same steps as on flat ground. Its feet
-#   follow the slope (engine/anim/feet.bend); its body does not lean into it.
+#   follow the slope (engine/anim/feet.bend) and its trunk leans with it (engine/anim/lean.bend).
 # - There is no falling clip: it falls in the pose it has.
 # - A character a script lifts falls back on the next tick: there is no way to turn falling off.
 # - Turning turns the whole body at once (no turn-in-place clip), and it cannot step back or

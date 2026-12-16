@@ -33,7 +33,7 @@ def Laws.reduce_motion_freezes_figures(f, dt):
 
 def Laws.a_stopped_figure_does_not_play(f, dt, reduce):
   match f:
-    case Fig.Figure{s, k, ps, i, w, h, r, v, cs, n, o, tr, lg}:
+    case Fig.Figure{s, k, ps, i, w, h, r, v, cs, n, o, tr, lg, ln}:
       {==}
 
 # A scene's things, advanced with reduce_motion on, are the same things:
