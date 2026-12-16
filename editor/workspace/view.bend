@@ -75,6 +75,8 @@ import ../code/completion.bend as Cp
 import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
+import ../inspector/collider.bend as Co
+import ../../engine/physics/bodies.bend as Bo
 import ../inspector/objects.bend as Ob
 import ./server.bend as Server
 
@@ -187,6 +189,9 @@ def selected(+st: W.St) -> U32:
 
 def gizmo_target(+st: W.St) -> Maybe<&2, W.GizmoTarget>:
   W.gizmo_target(st)
+
+def outlined(+st: W.St) -> Maybe<&2, Bo.Body>:
+  W.outlined(st)
 
 def transform_tool(+st: W.St) -> G.TransformTool:
   W.transform_tool(st)
@@ -461,6 +466,10 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
       W.r_num{k, a, v}
     case W.f_query{_} Web.typed{v}:
       W.f_query{v}
+    case W.o_center{a, _} Web.typed{v}:
+      W.o_center{a, v}
+    case W.o_size{n, _} Web.typed{v}:
+      W.o_size{n, v}
     case W.x_num{k, f, _} Web.typed{v}:
       W.x_num{k, f, v}
     case W.x_int{k, f, _} Web.typed{v}:
@@ -684,6 +693,16 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       Ce.save(st)
     case W.k_close{force}:
       Ce.close(st, force)
+    case W.o_add{}:
+      Co.added(st)
+    case W.o_drop{}:
+      Co.dropped(st)
+    case W.o_shape{n}:
+      Co.shaped(st, n)
+    case W.o_center{a, text}:
+      Co.centered(st, a, F32.read(text))
+    case W.o_size{n, text}:
+      Co.sized(st, n, F32.read(text))
     case W.x_add{name}:
       Xs.added(st, name)
     case W.x_add_to{i, name}:

@@ -8,7 +8,7 @@
 #
 # Pressing Play is motion asked for, as pressing Play on a clip is (engine/anim/figure.bend's
 # play): a tick moves the figures with reduce motion on too. What reduce motion changes in Play
-# is the camera's (engine/scene/camera.bend's follow).
+# is the camera's (engine/play/follow.bend).
 #
 # A project's systems (projects/<name>/systems/) run after the rules: their start once, on the tick
 # that answers Play starting (Unity's Start, Godot's _ready, Bevy's Startup), and their update on

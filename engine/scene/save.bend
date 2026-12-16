@@ -29,12 +29,15 @@
 # scene puts every attachment's fields over its script's defaults and turns names back into ids
 # (settled).
 #
+# A thing's parts (engine/scene/part.bend) are saved as its tags are: when they differ from the
+# code's (parted), and whole, so a part taken off a thing of the code stays off.
+#
 # Limits now:
-# - Places, object names, hierarchy, rules, tags and attached scripts are saved. Material values, shader
+# - Places, object names, hierarchy, rules, tags, parts and attached scripts are saved. Material values, shader
 #   choices and clips added to characters still need save support.
 # - Rules and attached scripts are saved whole, not as a difference from the code's: after the
 #   editor saved them, one changed in the project's code is not seen.
-# - Places, tags and scripts are found by name (the first match). Hierarchy rows use the
+# - Places, tags, parts and scripts are found by name (the first match). Hierarchy rows use the
 #   restored storage index guarded by the object's name.
 # - Saving needs `bun run dev`: a built copy (dist/) has no server to write the file.
 
@@ -45,6 +48,8 @@ import ../core/transform.bend as Tr
 import ./scene.bend as S
 import ./id.bend as Id
 import ./place.bend as Pl
+import ./part.bend as Part
+import ../physics/shape.bend as Sh
 import ../script/rule.bend as R
 import ../script/attach.bend as At
 import ../script/value.bend as Val
@@ -530,7 +535,9 @@ def text(+folder: String, +scene: String, +ps: List<&2, Placed>, +made: String, 
     "import ../../../../engine/core/vec.bend as V\n",
     "import ../../../../engine/core/quat.bend as Q\n",
     "import ../../../../engine/core/transform.bend as Tr\n",
+    "import ../../../../engine/physics/shape.bend as Sh\n",
     "import ../../../../engine/render/primitives.bend as Prim\n",
+    "import ../../../../engine/scene/part.bend as Part\n",
     "import ../../../../engine/scene/place.bend as Pl\n",
     "import ../../../../engine/scene/save.bend as Save\n",
     "import ../../../../engine/script/rule.bend as R\n",
@@ -565,6 +572,105 @@ def file(+folder: String, +scene: String) -> String:
 # A transform as Bend reads it back (projects/prefabs.bend writes the things made with it).
 def place_text(+t: Tr.Transform) -> String:
   Save.place(t)
+
+# ---------- Parts ----------
+
+# The parts of the thing with this name, saved when they differ from the code's.
+type Parted is Data:
+  Parted{name: String, parts: List<&2, Part.Part>}
+
+def Save.pick_parts(c: Bool, +a: List<&2, Part.Part>, +b: List<&2, Part.Part>) -> List<&2, Part.Part>:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+def Save.parts_of(gs: List<&2, Parted>, +name: String, +now: List<&2, Part.Part>) -> List<&2, Part.Part>:
+  match gs:
+    case Nil{}:
+      now
+    case Con{Parted{n, ps}, +t}:
+      Save.pick_parts(String.eq(n, name), ps, Save.parts_of(t, name, now))
+
+def Save.part_things(xs: List<&2, S.Thing>, +gs: List<&2, Parted>) -> List<&2, S.Thing>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case Con{+h, t}:
+      S.with_parts(h, Save.parts_of(gs, S.name(h), S.parts(h))) <> Save.part_things(t, gs)
+
+# The scene with every saved thing's parts put back.
+def part(+s: S.Scene, +gs: List<&2, Parted>) -> S.Scene:
+  S.with_things(s, Save.part_things(S.things(s), gs))
+
+def Save.shape(+x: Sh.Shape) -> String:
+  match x:
+    case Sh.Shape.Box{v}:
+      "Sh.Shape.Box{" ++ Save.v3(v) ++ "}"
+    case Sh.Shape.Sphere{radius}:
+      "Sh.Shape.Sphere{" ++ number(radius) ++ "}"
+    case Sh.Shape.Capsule{radius, height}:
+      "Sh.Shape.Capsule{" ++ number(radius) ++ ", " ++ number(height) ++ "}"
+
+# One part as Bend: Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Sphere{0.5}}.
+def Save.part_text(+p: Part.Part) -> String:
+  match p:
+    case Part.Part.Collider{center, shape}:
+      "Part.Part.Collider{" ++ Save.v3(center) ++ ", " ++ Save.shape(shape) ++ "}"
+    case Part.Part.Motion{pace, fall}:
+      "Part.Part.Motion{" ++ number(pace) ++ ", " ++ number(fall) ++ "}"
+
+def parts_text(ps: List<&2, Part.Part>) -> String:
+  match ps:
+    case Nil{}:
+      ""
+    case Con{+h, Nil{}}:
+      Save.part_text(h)
+    case Con{+h, +t}:
+      Save.part_text(h) ++ ", " ++ parts_text(t)
+
+def Save.base_parts(xs: List<&2, S.Thing>, +name: String) -> List<&2, Part.Part>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      Save.pick_parts(String.eq(S.name(h), name), S.parts(h), Save.base_parts(t, name))
+
+def Save.keep_parts(c: Bool, +g: Parted, rest: List<&2, Parted>) -> List<&2, Parted>:
+  match c:
+    case True{}:
+      g <> rest
+    case False{}:
+      rest
+
+# Two lists of parts are the same when they are written the same way.
+def Save.parts_changed_go(now: List<&2, S.Thing>, +base: List<&2, S.Thing>) -> List<&2, Parted>:
+  match now:
+    case Nil{}:
+      Nil{}
+    case Con{+h, t}:
+      Save.keep_parts(Bool.not(String.eq(parts_text(S.parts(h)), parts_text(Save.base_parts(base, S.name(h))))),
+        Parted{S.name(h), S.parts(h)}, Save.parts_changed_go(t, base))
+
+# The parts of `now` that differ from the project's own scene `base`.
+def parts_changed(+base: S.Scene, +now: S.Scene) -> List<&2, Parted>:
+  Save.parts_changed_go(S.things(now), S.things(base))
+
+def Save.parted_lines(gs: List<&2, Parted>) -> String:
+  match gs:
+    case Nil{}:
+      ""
+    case Con{Parted{n, ps}, t}:
+      ",\n   Save.Parted{" ++ String.quote(n) ++ ", [" ++ parts_text(ps) ++ "]}" ++ Save.parted_lines(t)
+
+# Written only when there is something to write: a file without parted() keeps the code's parts.
+def parted_text(gs: List<&2, Parted>) -> String:
+  match gs:
+    case Nil{}:
+      ""
+    case Con{+h, +t}:
+      "\ndef parted() -> List<&2, Save.Parted>:\n  [" ++ String.drop(Save.parted_lines(h <> t), 5n) ++ "]\n"
 
 # ---------- Renaming ----------
 

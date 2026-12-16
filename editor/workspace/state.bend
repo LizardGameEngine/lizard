@@ -16,6 +16,7 @@
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../engine/scene/scene.bend as S
+import ../../engine/physics/bodies.bend as Bo
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/spatial.bend as Sp
 import ../../engine/core/transform.bend as Tr
@@ -215,6 +216,11 @@ type Ev is Data:
   k_checked{text: String, found: Bool, problem: Pb.Problem}   # Bend's checker answered for text (server.bend)
   k_save{}                           # Save the script (its button)
   k_close{force: Bool}               # Close the script editor; force: drop what is not saved
+  o_add{}                            # Add Component > Collider, on the thing selected
+  o_drop{}                           # its collider removed
+  o_shape{n: U32}                    # its collider's shape picked: n among shape.bend's kinds
+  o_center{a: U32, text: String}     # a number typed in the collider's center, on axis a
+  o_size{n: U32, text: String}       # a number typed in the collider's shape: its number n
   x_add{name: String}                # Add Component > Script: this script, on the thing selected
   x_add_to{index: U32, name: String}  # script dropped on a thing
   x_drop{k: U32}                     # its script k removed
@@ -1056,6 +1062,13 @@ def gizmo_enabled(+st: St) -> Bool:
   +t = S.at(s, selected(st))
   (U32.is_eq(play_mode(st), 0) && in_scene(st) && Bool.not(shows_asset(st))
     && Bool.not(hidden(st, S.id(t))) && Bool.not(locked(st, S.id(t))))
+
+# The Collider outlined over the scene (editor/viewport/collider-outline.bend): the selected
+# thing's, in Play too, unless the thing is hidden in the editor.
+def outlined(+st: St) -> Maybe<&2, Bo.Body>:
+  +s = scene(st)
+  +t = S.at(s, selected(st))
+  Bool.pick(Maybe<&2, Bo.Body>, (in_scene(st) && Bool.not(shows_asset(st)) && Bool.not(hidden(st, S.id(t)))), Bo.of_thing(s, t), None{})
 
 def W.target_if(enabled: Bool, +st: St) -> Maybe<&2, GizmoTarget>:
   match enabled:

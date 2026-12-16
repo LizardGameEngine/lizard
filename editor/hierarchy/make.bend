@@ -219,7 +219,7 @@ def save_text(+st: W.St, +base: S.Scene, +now: S.Scene) -> String:
   +names = Save.names_changed(base, now)
   +named = Save.renamed(names, Save.without(base, W.removed(c)))
   Save.text(W.project_folder(W.files(st)), W.scene_name(c), Save.changed(named, now), Pre.lines(made_now(W.made(c), now)), W.removed(c), W.own_rules(st), W.rules(st), Save.tags_changed(named, now), Save.attachments(now)) ++
-    Save.renamed_text(names) ++ Save.spatial_text(now) ++ Save.tag_options_text(W.custom_tags(st))
+    Save.renamed_text(names) ++ Save.parted_text(Save.parts_changed(named, now)) ++ Save.spatial_text(now) ++ Save.tag_options_text(W.custom_tags(st))
 
 # Where the scene's saved file goes.
 def save_path(+st: W.St) -> String:

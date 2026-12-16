@@ -4,6 +4,7 @@
 import Base
 import ../scene/scene.bend as S
 import ./play.bend as Play
+import ../scene/camera.bend as Cam
 import ../input/keyboard.bend as Kb
 import ../script/problem.bend as Pb
 
@@ -81,3 +82,19 @@ law no_play_while_a_script_does_not_compile:
 law play_starts_when_every_script_compiles:
   for s: S.Scene
   {Play.to_mode_checked(Play.edit(s), 1, []) == Play.to_mode(Play.edit(s), 1) : Play.Session}
+
+# ---------- The camera ----------
+
+# LAW: while editing, the camera is the person's, as they left it.
+law the_editing_camera_is_the_persons:
+  for s: S.Scene
+  for c: Cam.Cam
+  {Play.camera(Play.edit(s), c) == c : Cam.Cam}
+
+# LAW: while editing, no frame moves the camera.
+law no_frame_moves_the_editing_camera:
+  for s: S.Scene
+  for c: Cam.Cam
+  for dt: F32
+  for r: Bool
+  {Play.looked(Play.edit(s), c, dt, r) == Play.edit(s) : Play.Session}

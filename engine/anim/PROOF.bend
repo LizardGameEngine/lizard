@@ -44,16 +44,16 @@ def frozen_things(xs: List<&2, S.Thing>, dt: F32) -> {xs == S.advance_go(xs, dt,
       {==}
     case h <> t:
       match h:
-        case S.Thing{i, n, p, l, g, a, b, sp}:
+        case S.Thing{i, n, p, l, g, a, b, sp, ps}:
           match l:
             case S.Hidden{}:
-              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Hidden{}, g, a, b, sp} <> t == S.Thing{i, n, p, S.Hidden{}, g, a, b, sp} <> _ : List<&2, S.Thing>}
+              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Hidden{}, g, a, b, sp, ps} <> t == S.Thing{i, n, p, S.Hidden{}, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
               {==}
             case S.Shown{sh, m}:
-              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Shown{sh, m}, g, a, b, sp} <> t == S.Thing{i, n, p, S.Shown{sh, m}, g, a, b, sp} <> _ : List<&2, S.Thing>}
+              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Shown{sh, m}, g, a, b, sp, ps} <> t == S.Thing{i, n, p, S.Shown{sh, m}, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
               {==}
             case S.Rigged{f}:
-              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Rigged{f}, g, a, b, sp} <> t == S.Thing{i, n, p, S.Rigged{f}, g, a, b, sp} <> _ : List<&2, S.Thing>}
+              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Rigged{f}, g, a, b, sp, ps} <> t == S.Thing{i, n, p, S.Rigged{f}, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
               {==}
 
 def Laws.reduce_motion_freezes_scenes(s, dt):

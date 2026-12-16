@@ -53,6 +53,7 @@ import ./blend.bend as B
 import ../render/material.bend as Mat
 import ../core/transform.bend as Tr
 import ../core/vec.bend as V
+import ../core/ray.bend as R
 import ./skin.bend as Skin
 import ./helpers.bend as H
 import ./ik.bend as IK
@@ -217,6 +218,34 @@ def shows_bones(+f: Figure) -> Bool:
 # where `place` puts it.
 def lines(+f: Figure, +place: Tr.Transform) -> List<&2, F32>:
   P.lines(skeleton(f), pose(f), place)
+
+# The room the character takes standing: from the ground (its origin) to the top of its skeleton,
+# around its own Y axis, and as far to each side as its two shoulders are apart, so the arms hanging
+# beside the body are inside. It comes from the rest pose: the same whatever clip plays, and arms
+# held out (the T-pose) do not widen it. A skeleton without both shoulders is as wide as its bones
+# reach. It is never wider than tall, so a capsule fits in it standing.
+def Fig.shoulder(+f: Figure, +slot: String) -> V.V3:
+  P.head(P.m4_at(rest_model(f), Sk.find_slot(skeleton(f), slot)))
+
+def Fig.has(+f: Figure, +slot: String) -> Bool:
+  U32.is_gt(Sk.slot_count(skeleton(f), slot), 0)
+
+def Fig.widest(+b: R.Box) -> F32:
+  R.Box{+lo, +hi} = b
+  F32.max(F32.max(F32.abs(V.x(lo)), F32.abs(V.x(hi))), F32.max(F32.abs(V.z(lo)), F32.abs(V.z(hi))))
+
+def Fig.top(+b: R.Box) -> F32:
+  R.Box{_, hi} = b
+  V.y(hi)
+
+def Fig.standing(+reach: F32, +top: F32) -> R.Box:
+  +r = F32.min(reach, (top / 2.0 : F32))
+  R.Box{V.V3{(0.0 - r : F32), 0.0, (0.0 - r : F32)}, V.V3{r, top, r}}
+
+def room(+f: Figure) -> R.Box:
+  +bones = R.around6(P.lines_go(Sk.bones(skeleton(f)), rest_model(f)))
+  Fig.standing(pick_f((Fig.has(f, "upper_arm.L") && Fig.has(f, "upper_arm.R")),
+    V.dist(Fig.shoulder(f, "upper_arm.L"), Fig.shoulder(f, "upper_arm.R")), Fig.widest(bones)), Fig.top(bones))
 
 # The skinning matrices of the figure's pose (engine/anim/skin.bend), 16 floats
 # per bone, standing where `place` puts it.

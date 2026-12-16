@@ -1,10 +1,11 @@
-# The selected object's Transform handles on screen, as a page written in Bend (Bend-UI's
+# The selected object's Transform handles on screen, and its Collider's outline under them, as a page written in Bend (Bend-UI's
 # Web.bend): an SVG over the scene, drawn from transform-gizmo.bend's paths. The page keeps what
 # it draws from (the selected thing, the tool, the camera and the scene's size, handed over
 # before each picture) and the drag that owns the pointer.
 #
 #   start()                           nothing selected
-#   seen(state, target, tool, cam, w, h)   what the next picture is drawn from
+#   seen(state, target, tool, solid, cam, w, h)   what the next picture is drawn from: `solid` is the
+#                                     Collider to outline (collider-outline.bend), or none
 #   press_event(x, y)                 the pointer went down on the scene at (x, y)
 #   holding(state)                    a handle took that press
 #   moved(state, x, y)                the pointer moved to (x, y) while a handle is held: the
@@ -21,20 +22,22 @@ import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/camera.bend as Cam
 import ../workspace/state.bend as W
 import ./transform-gizmo.bend as G
+import ./collider-outline.bend as Co
+import ../../engine/physics/bodies.bend as B
 
 type St is Data:
-  Seen{target: Maybe<&2, W.GizmoTarget>, tool: G.TransformTool, cam: Cam.Cam, w: F32, h: F32, drag: Maybe<&2, G.Drag>}
+  Seen{target: Maybe<&2, W.GizmoTarget>, tool: G.TransformTool, cam: Cam.Cam, w: F32, h: F32, drag: Maybe<&2, G.Drag>, outline: String}
 
 type Ev is Data:
   press{x: F32, y: F32}
   release{}
 
 def start() -> Web.Update<St, Ev>:
-  Web.update{Seen{None{}, G.TransformTool.Move{}, Cam.start(), 0.0, 0.0, None{}}, Web.none{}}
+  Web.update{Seen{None{}, G.TransformTool.Move{}, Cam.start(), 0.0, 0.0, None{}, ""}, Web.none{}}
 
-def seen(+st: St, +target: Maybe<&2, W.GizmoTarget>, +tool: G.TransformTool, +cam: Cam.Cam, +w: F32, +h: F32) -> St:
-  Seen{_, _, _, _, _, drag} = st
-  Seen{target, tool, cam, w, h, drag}
+def seen(+st: St, +target: Maybe<&2, W.GizmoTarget>, +tool: G.TransformTool, +solid: Maybe<&2, B.Body>, +cam: Cam.Cam, +w: F32, +h: F32) -> St:
+  Seen{_, _, _, _, _, drag, _} = st
+  Seen{target, tool, cam, w, h, drag, Co.path(solid, cam, w, h)}
 
 def press_event(+x: F32, +y: F32) -> Ev: press{x, y}
 def release_event() -> Ev: release{}
@@ -47,7 +50,7 @@ def View.is_some(d: Maybe<&2, G.Drag>) -> Bool:
       False{}
 
 def holding(+st: St) -> Bool:
-  Seen{_, _, _, _, _, drag} = st
+  Seen{_, _, _, _, _, drag, _} = st
   View.is_some(drag)
 
 # The handle under a press, if the selected thing has one there.
@@ -73,16 +76,16 @@ def View.moved(drag: Maybe<&2, G.Drag>, +target: Maybe<&2, W.GizmoTarget>, +tool
       None{}
 
 def moved(+st: St, +x: F32, +y: F32) -> Maybe<&2, W.Ev>:
-  Seen{target, tool, _, _, _, drag} = st
+  Seen{target, tool, _, _, _, drag, _} = st
   View.moved(drag, target, tool, x, y)
 
 def View.held(+st: St, +x: F32, +y: F32) -> St:
-  Seen{+target, +tool, +cam, +w, +h, _} = st
-  Seen{target, tool, cam, w, h, View.grabbed(target, tool, cam, w, h, x, y)}
+  Seen{+target, +tool, +cam, +w, +h, _, o} = st
+  Seen{target, tool, cam, w, h, View.grabbed(target, tool, cam, w, h, x, y), o}
 
 def View.let_go(+st: St) -> St:
-  Seen{target, tool, cam, w, h, _} = st
-  Seen{target, tool, cam, w, h, None{}}
+  Seen{target, tool, cam, w, h, _, o} = st
+  Seen{target, tool, cam, w, h, None{}, o}
 
 def step(+ev: Ev, +st: St) -> St:
   match ev:
@@ -171,10 +174,17 @@ def View.handles(target: Maybe<&2, W.GizmoTarget>, +tool: G.TransformTool, +cam:
     case None{}:
       Nil{}
 
+def View.outlined(+d: String, +tone: String, +width: F32) -> Web.HTML<Ev>:
+  Web.node{"path", [Web.attr{"class", "transform-gizmo__line"}, Web.attr{"d", d}, Web.attr{"stroke", tone}, Web.attr{"stroke-width", num(width)}], []}
+
+# The Collider's outline, drawn as the handles' lines are: a wider one under its own tone.
+def View.outline(+d: String) -> List<&2, Web.HTML<Ev>>:
+  Bool.pick(List<&2, Web.HTML<Ev>>, String.is_empty(d), [], [View.outlined(d, G.outline_tone(), G.outline()), View.outlined(d, Co.tone(), G.stroke())])
+
 # The overlay, as the child of the editor's <div id="transform-gizmo">: an SVG the size of the
 # scene, in the scene's pixels.
 def render(+st: St) -> Web.HTML<Ev>:
-  Seen{target, tool, cam, w, h, drag} = st
+  Seen{target, tool, cam, w, h, drag, outline} = st
   Web.node{"div", [], [
     Web.node{"svg", [Web.attr{"class", "transform-gizmo__picture"}, Web.attr{"viewBox", String.concat(["0 0 ", num(F32.max(w, 1.0)), " ", num(F32.max(h, 1.0))])}],
-      View.handles(target, tool, cam, w, h, View.active(drag))}]}
+      List.append(&2, Web.HTML<Ev>, View.outline(outline), View.handles(target, tool, cam, w, h, View.active(drag)))}]}

@@ -5,21 +5,33 @@
 # character); code moves it, as a pure step(state, input, dt) a server can run again to check a
 # player (the study's decision: in-place clips, movement by code).
 #
-# The character reads two actions (engine/input/actions.bend), never keys: Walk, from -1 (back)
-# to 1 (ahead), and Turn, from -1 (right) to 1 (left). While Walk is held the character speeds
-# up to the walk's speed, turns at a steady rate, and slows down when let go. context() is the
-# keys a character walks with unless a game says otherwise: W and S walk, A and D turn, as two
-# axes (Unreal's Axis1D with Negate). The character faces its own +Z; turning left turns it
-# toward its +X.
+# The character reads two actions (engine/input/actions.bend), never keys: Walk, from -1 (toward
+# the person) to 1 (away from them), and Side, from -1 (left) to 1 (right), as the person sees the
+# World: read() turns them into a direction on the ground from where the camera looks. context() is
+# the keys a character walks with unless a game says otherwise: W and S, A and D, as two axes
+# (Unreal's Axis1D with Negate).
+#
+# The character turns to where it is asked to go and walks where it faces, so it always walks
+# forward: there is one walking clip, and walking another way with it would slide its feet. While
+# it still faces away it does not speed up, so it turns first and then goes. This is what Unreal's
+# third person template (Orient Rotation to Movement), Unity's starter controller and Godot's
+# platformer demo do. The character faces its own +Z. References: docs/references/movement.md.
 #
 # It runs only in Play (engine/play/), one fixed tick at a time: pressing Play is motion asked
 # for, as pressing Play on a clip is (engine/anim/figure.bend), so it runs with reduce motion on
-# too. What reduce motion changes in Play is the camera's (engine/scene/camera.bend's follow).
+# too. What reduce motion changes in Play is the camera's (engine/play/follow.bend).
+#
+# What is solid stops it (engine/physics/walk.bend): it slides along walls, climbs low steps, and
+# falls where there is no floor. The figure's speed is how fast it really went, reached no faster
+# than it speeds up, so a character against a wall comes to stand and does not walk in place.
 #
 # Limits now:
-# - Flat ground: the character's height never changes.
-# - Nothing blocks it: no collision.
-# - Turning turns the whole body at once (no turn-in-place clip).
+# - The ground is flat (y = 0); what rises from it is the scene's colliders.
+# - There is no falling clip: it falls in the pose it has.
+# - A character a script lifts falls back on the next tick: there is no way to turn falling off.
+# - Turning turns the whole body at once (no turn-in-place clip), and it cannot step back or
+#   sideways while facing ahead (no clips for it).
+# - A child character takes the direction as its parent's, not the World's.
 # - Every character in the scene reads the same actions: there is no "the player's character".
 
 import Base
@@ -29,26 +41,38 @@ import ../core/transform.bend as Tr
 import ./figure.bend as Fig
 import ./clip.bend as C
 import ../scene/scene.bend as S
+import ../scene/part.bend as Part
+import ../physics/bodies.bend as B
 import ../input/keys.bend as Keys
 import ../input/keyboard.bend as Kb
 import ../input/actions.bend as Act
 
+# Where the character is asked to go, on the World's ground: a direction, as long as how much of the
+# walk's speed is asked for (at most 1).
 type Input is Data:
-  Input{walk: F32, turn: F32}
+  Input{x: F32, z: F32}
 
 def still() -> Input:
   Input{0.0, 0.0}
 
 # The keys a character walks with unless a game says otherwise.
 def context() -> Act.Context:
-  Act.Context{"walk", [Act.Bind.Axis{"Walk", Keys.w(), Keys.s()}, Act.Bind.Axis{"Turn", Keys.a(), Keys.d()}]}
+  Act.Context{"walk", [Act.Bind.Axis{"Walk", Keys.w(), Keys.s()}, Act.Bind.Axis{"Side", Keys.d(), Keys.a()}]}
 
-# What the actions say this tick.
-def read(+b: Kb.Keyboard, +cs: List<&2, Act.Context>) -> Input:
-  Input{Act.value(b, cs, "Walk"), Act.value(b, cs, "Turn")}
+# Two keys at once ask for a direction between them, not for more speed.
+def Loco.asked(+x: F32, +z: F32) -> Input:
+  +k = F32.max(F32.sqrt((x * x + z * z : F32)), 1.0)
+  Input{(x / k : F32), (z / k : F32)}
+
+# What the actions say this tick, for a person who sees the World along `ahead` (on the ground, one
+# meter long: engine/scene/camera.bend's ahead). Their right is at (-z, x).
+def read(+b: Kb.Keyboard, +cs: List<&2, Act.Context>, +ahead: V.V3) -> Input:
+  +walk = Act.value(b, cs, "Walk")
+  +side = Act.value(b, cs, "Side")
+  Loco.asked((V.x(ahead) * walk - V.z(ahead) * side : F32), (V.z(ahead) * walk + V.x(ahead) * side : F32))
 
 def accel() -> F32: 3.0             # m/s², speeding up and slowing down
-def turn_rate() -> F32: 2.0         # rad/s while Turn is held
+def turn_rate() -> F32: 6.2831855   # rad/s toward where it goes: half a turn in half a second
 
 # The heading (radians around Y) of a place's rotation, and back.
 def y_part(q: Q.Q) -> F32:
@@ -68,16 +92,52 @@ def ahead(+h: F32) -> V.V3:
 def toward(+v: F32, +target: F32, +by: F32) -> F32:
   F32.clamp(target, (v - by : F32), (v + by : F32))
 
-# One tick of the actions.
+# How the character was moving: the part Play keeps on it.
+def Loco.pace(ps: List<&2, Part.Part>) -> F32:
+  match ps:
+    case Nil{}:
+      0.0
+    case Con{Part.Part.Motion{v, _}, _}:
+      v
+    case Con{_, rest}:
+      Loco.pace(rest)
+
+def Loco.fall(ps: List<&2, Part.Part>) -> F32:
+  match ps:
+    case Nil{}:
+      0.0
+    case Con{Part.Part.Motion{_, f}, _}:
+      f
+    case Con{_, rest}:
+      Loco.fall(rest)
+
+def Loco.top(+t: S.Thing) -> F32:
+  C.speed(Fig.walk(S.figure(S.look(t))))
+
+def Loco.moving(+t: S.Thing, +pace: F32, +fall: F32) -> S.Thing:
+  S.with_parts(t, Part.put(S.parts(t), Part.Part.Motion{pace, fall}))
+
+# What is left to turn from heading h to face (x, z), the short way around: from -pi to pi.
+def Loco.turn_left(+h: F32, +x: F32, +z: F32) -> F32:
+  +s = F32.sin(h)
+  +c = F32.cos(h)
+  Q.atan2((x * c - z * s : F32), (z * c + x * s : F32))
+
+# Asked for nothing, it keeps facing where it does.
+def Loco.to_turn(+asked: F32, +h: F32, +x: F32, +z: F32) -> F32:
+  Fig.pick_f(F32.is_gt(asked, 0.0), Loco.turn_left(h, x, z), 0.0)
+
+# One tick of the actions, with nothing in the way.
 def run(+t: S.Thing, i: Input, +dt: F32) -> S.Thing:
-  Input{+w, +tn} = i
+  Input{+x, +z} = i
   +p = S.place(t)
-  +fig = S.figure(S.look(t))
-  +top = C.speed(Fig.walk(fig))
-  +v = toward(Fig.param(fig, "speed"), (w * top : F32), (accel() * dt : F32))
-  +h = (heading(p) + tn * turn_rate() * dt : F32)
+  +asked = F32.sqrt((x * x + z * z : F32))
+  +left = Loco.to_turn(asked, heading(p), x, z)
+  +by = toward(0.0, left, (turn_rate() * dt : F32))
+  +h = (heading(p) + by : F32)
+  +v = toward(Loco.pace(S.parts(t)), (asked * Loco.top(t) * F32.max(F32.cos((left - by : F32)), 0.0) : F32), (accel() * dt : F32))
   +pos = V.add(Tr.position(p), V.scale(ahead(h), (v * dt : F32)))
-  S.with_look(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), S.Rigged{Fig.set_param(fig, "speed", F32.abs(v))})
+  Loco.moving(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), v, Loco.fall(S.parts(t)))
 
 def Loco.when_rigged(rigged: Bool, +t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
   match rigged:
@@ -90,13 +150,32 @@ def Loco.when_rigged(rigged: Bool, +t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
 def drive_thing(+t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
   Loco.when_rigged(S.is_rigged(t), t, i, dt)
 
-def drive_go(xs: List<&2, S.Thing>, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+# The figure walks as fast as the character went, changing no faster than it can speed up.
+def Loco.shown(+t: S.Thing, +speed: F32, +dt: F32) -> S.Thing:
+  +fig = S.figure(S.look(t))
+  S.with_look(t, S.Rigged{Fig.set_param(fig, "speed", toward(Fig.param(fig, "speed"), speed, (accel() * dt : F32)))})
+
+# Never faster than it was asked to: being pushed is not walking.
+def Loco.ended(h: B.Held, +dt: F32) -> S.Thing:
+  B.Held{+t, speed, fall} = h
+  +v = Loco.pace(S.parts(t))
+  Loco.shown(Loco.moving(t, v, fall), F32.min(speed, F32.abs(v)), dt)
+
+# The character after its move, where the scene's solids leave it.
+def Loco.held(rigged: Bool, +s: S.Scene, +bs: List<&2, B.Body>, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
+  match rigged:
+    case True{}:
+      Loco.ended(B.held(s, bs, before, after, Loco.fall(S.parts(before)), Loco.top(before), dt), dt)
+    case False{}:
+      after
+
+def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: List<&2, B.Body>, +i: Input, +dt: F32) -> List<&2, S.Thing>:
   match xs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      drive_thing(h, i, dt) <> drive_go(t, i, dt)
+      Loco.held(S.is_rigged(h), s, bs, h, drive_thing(h, i, dt), dt) <> drive_go(t, s, bs, i, dt)
 
-# Every character in the scene, driven by the same input.
+# Every character in the scene, driven by the same input, among the solids where the tick began.
 def drive(+s: S.Scene, +i: Input, +dt: F32) -> S.Scene:
-  S.with_things(s, drive_go(S.things(s), i, dt))
+  S.with_things(s, drive_go(S.things(s), s, B.bodies(s), i, dt))

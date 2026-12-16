@@ -1,0 +1,88 @@
+# Numerical tests of engine/physics/solid.bend and walk.bend: a capsule as wide and tall as the
+# mannequin's, walking at its walk's speed against boxes, stairs, ramps and edges.
+#
+# Limits now:
+# - Places after a number of ticks, not every place on the way.
+
+import Base
+import ../../engine/core/vec.bend as V
+import ../../engine/physics/solid.bend as So
+import ../../engine/physics/walk.bend as W
+
+type Check is Data:
+  Check{name: String, ok: Bool}
+
+def close(+a: F32, +b: F32) -> Bool:
+  F32.is_lt(F32.abs((a - b : F32)), 0.01)
+
+def up() -> V.V3: V.V3{0.0, 1.0, 0.0}
+def right() -> V.V3: V.V3{1.0, 0.0, 0.0}
+
+# An upright box, by the middle of its floor and its sides.
+def block(+x: F32, +z: F32, +wide: F32, +tall: F32, +deep: F32) -> So.Solid:
+  So.Solid{V.V3{x, (tall / 2.0 : F32), z}, right(), up(), V.V3{0.0, 0.0, 1.0}, V.V3{(wide / 2.0 : F32), (tall / 2.0 : F32), (deep / 2.0 : F32)}, 0.0}
+
+# A slab 4 m long through the ground at z = 2, rising ahead by `angle` radians.
+def ramp(+angle: F32) -> So.Solid:
+  +c = F32.cos(angle)
+  +s = F32.sin(angle)
+  So.Solid{V.V3{0.0, 0.0, 2.0}, right(), V.V3{0.0, c, (0.0 - s : F32)}, V.V3{0.0, s, c}, V.V3{2.0, 0.1, 2.0}, 0.0}
+
+def ball(+x: F32, +z: F32, +r: F32) -> So.Solid:
+  So.Solid{V.V3{x, r, z}, right(), up(), V.V3{0.0, 0.0, 1.0}, V.V3{0.0, 0.0, 0.0}, r}
+
+def at(+x: F32, +y: F32, +z: F32) -> W.Stand:
+  W.Stand{So.Capsule{V.V3{x, y, z}, 0.24, 1.66}, 0.0}
+
+def dt() -> F32: 0.016666668
+
+# n ticks of the same move, in m/s along X and Z.
+def go(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32) -> W.Stand:
+  match n:
+    case 0n:
+      m
+    case 1n+k:
+      go(k, ss, W.walk(ss, m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt()), vx, vz)
+
+def feet(+m: W.Stand) -> V.V3:
+  So.foot(W.capsule(m))
+
+def stands(+m: W.Stand, +x: F32, +y: F32, +z: F32) -> Bool:
+  +p = feet(m)
+  (close(V.x(p), x) && close(V.y(p), y) && close(V.z(p), z))
+
+# The most the feet rose or fell in one of n ticks straight ahead.
+def jolt(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +most: F32) -> F32:
+  match n:
+    case 0n:
+      most
+    case 1n+k:
+      +next = go(1n, ss, m, 0.0, 1.3)
+      jolt(k, ss, next, F32.max(most, F32.abs((V.y(feet(next)) - V.y(feet(m)) : F32))))
+
+def stairs() -> List<&2, So.Solid>:
+  [block(0.0, 1.2, 4.0, 0.3, 0.4), block(0.0, 1.6, 4.0, 0.6, 0.4), block(0.0, 2.0, 4.0, 0.9, 0.4)]
+
+def checks() -> List<&2, Check>:
+  +wall : List<&2, So.Solid> = [block(0.0, 1.5, 40.0, 2.0, 1.0)]
+  +corner : List<&2, So.Solid> = block(1.5, 0.0, 1.0, 2.0, 40.0) <> wall
+  +low : List<&2, So.Solid> = [block(0.0, 1.5, 4.0, 0.39, 1.0)]
+  +ceiling = So.carried(block(0.0, 1.5, 4.0, 0.2, 1.0), V.V3{0.0, 1.85, 0.0})
+  [Check{"nothing in the way: 1.3 m in a second", stands(go(60n, [], at(0.0, 0.0, 0.0), 0.0, 1.3), 0.0, 0.0, 1.3)},
+   Check{"a wall stops the capsule at its radius", stands(go(180n, wall, at(0.0, 0.0, 0.0), 0.0, 1.3), 0.0, 0.0, 0.76)},
+   Check{"walking into a wall at 45° slides along it, at the speed it has along it", stands(go(180n, wall, at(0.0, 0.0, 0.0), 0.9, 0.9), 2.7, 0.0, 0.76)},
+   Check{"a corner holds it on both sides", stands(go(180n, corner, at(0.0, 0.0, 0.0), 0.9, 0.9), 0.76, 0.0, 0.76)},
+   Check{"a gap narrower than the capsule is not entered", F32.is_lt(V.z(feet(go(180n, [block((0.0 - 1.2 : F32), 1.5, 2.0, 2.0, 1.0), block(1.2, 1.5, 2.0, 2.0, 1.0)], at(0.0, 0.0, 0.0), 0.0, 1.3))), 1.0)},
+   Check{"it goes around a ball", F32.is_gt(V.z(feet(go(180n, [ball(0.05, 1.5, 0.5)], at(0.0, 0.0, 0.0), 0.0, 1.3))), 2.0)},
+   Check{"a 39 cm step is climbed", stands(go(72n, low, at(0.0, 0.0, 0.0), 0.0, 1.3), 0.0, 0.39, 1.56)},
+   Check{"a 41 cm step is a wall", stands(go(180n, [block(0.0, 1.5, 4.0, 0.41, 1.0)], at(0.0, 0.0, 0.0), 0.0, 1.3), 0.0, 0.0, 0.76)},
+   Check{"stairs are climbed one after the other", close(V.y(feet(go(94n, stairs(), at(0.0, 0.0, 0.0), 0.0, 1.3))), 0.9)},
+   Check{"up a step, over it and down, the feet never rise or fall more than 2.2 cm in a tick: the camera does not jolt", F32.is_lt(jolt(150n, low, at(0.0, 0.0, 0.0), 0.0), 0.022)},
+   Check{"a 30° ramp is walked up", F32.is_gt(V.y(feet(go(150n, [ramp(0.5235988)], at(0.0, 0.0, 0.0), 0.0, 1.3))), 0.7)},
+   Check{"a 50° ramp is a wall", close(V.y(feet(go(240n, [ramp(0.87266463)], at(0.0, 0.0, 0.0), 0.0, 1.3))), 0.0)},
+   Check{"a ceiling lower than its head stops it", stands(go(180n, [So.carried(block(0.0, 1.5, 4.0, 0.4, 1.0), V.V3{0.0, 1.3, 0.0})], at(0.0, 0.0, 0.0), 0.0, 1.3), 0.0, 0.0, 0.76)},
+   Check{"a step with no headroom over it is not climbed through", F32.is_lt(V.z(feet(go(180n, [ceiling, block(0.0, 1.5, 4.0, 0.3, 1.0)], at(0.0, 0.0, 0.0), 0.0, 1.3))), 1.1)},
+   Check{"with no floor it falls, faster and faster, and stops on the ground", (F32.is_gt(W.fall(go(30n, [], at(0.0, 2.0, 0.0), 0.0, 0.0)), 4.0) && stands(go(60n, [], at(0.0, 2.0, 0.0), 0.0, 0.0), 0.0, 0.0, 0.0) && F32.is_eq(W.fall(go(60n, [], at(0.0, 2.0, 0.0), 0.0, 0.0)), 0.0))},
+   Check{"it lands on a box under it", stands(go(60n, [block(0.0, 0.0, 1.0, 0.5, 1.0)], at(0.0, 2.0, 0.0), 0.0, 0.0), 0.0, 0.5, 0.0)},
+   Check{"put inside a low box it stands on top of it", stands(go(1n, [block(0.0, 0.0, 1.0, 0.5, 1.0)], at(0.0, 0.0, 0.0), 0.0, 0.0), 0.0, 0.5, 0.0)},
+   Check{"standing still on an edge it stays", stands(go(300n, low, at(0.0, 0.39, 1.1), 0.0, 0.0), 0.0, 0.39, 1.1)}]

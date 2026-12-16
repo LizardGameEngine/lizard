@@ -4,16 +4,13 @@
 # numbers here; every move is decided in this file.
 #
 # In Play the same camera follows the character (follow): its target goes
-# where the character's hips are, every tick, and nothing else changes. It
-# keeps the angle and the distance the person gave it, never turns or sways
-# by itself and never eases after the character: camera sway, shake and a
-# camera that moves by itself are what makes people motion sick
-# (tothinkabout/Input e Play.html, section 5), so this is the same with
-# reduce motion on or off. Drag, right-drag and the wheel still work.
+# where the character's hips are. It keeps the angle the person gave it and
+# never turns or sways by itself: that is what makes people motion sick.
+# How it goes up and down and keeps out of walls is engine/play/follow.bend.
+# Drag and the wheel still work.
 #
 # Limits now:
-# - The camera does not keep out of walls: there are none yet.
-# - It follows the first character of the scene.
+# - While editing, the camera goes through everything.
 
 import Base
 import ../core/vec.bend as V
@@ -49,6 +46,10 @@ def target(cam: Cam) -> V.V3:
   Cam{t, _, _, _} = cam
   t
 
+def distance(cam: Cam) -> F32:
+  Cam{_, _, _, d} = cam
+  d
+
 def Cam.anchor(near: Bool, +s: Pl.Place) -> Pl.Place:
   match near:
     case True{}:
@@ -81,10 +82,21 @@ def relative(+cam: Cam, +origin: Pl.Place) -> Cam:
 def hips() -> F32:
   V.y(target(close_up()))
 
-# In Play: the camera looks at a character standing at `feet`.
-def follow(+cam: Cam, +feet: V.V3) -> Cam:
+# In Play: the camera looks at a character standing at `feet`, from `arm` (0 to 1) of the distance
+# the person gave it.
+def follow(+cam: Cam, +feet: V.V3, +arm: F32) -> Cam:
   Cam{_, yaw, pitch, dist} = cam
-  Cam{V.add(feet, V.V3{0.0, hips(), 0.0}), yaw, pitch, dist}
+  Cam{V.add(feet, V.V3{0.0, hips(), 0.0}), yaw, pitch, (dist * arm : F32)}
+
+# The same, looking at a point `by` meters higher.
+def raised(+cam: Cam, +by: F32) -> Cam:
+  Cam{p, yaw, pitch, dist} = cam
+  Cam{V.add(p, V.V3{0.0, by, 0.0}), yaw, pitch, dist}
+
+# Where the camera looks, along the ground, one meter long: "ahead" for the person.
+def ahead(+cam: Cam) -> V.V3:
+  Cam{_, +yaw, _, _} = cam
+  V.V3{(0.0 - F32.sin(yaw) : F32), 0.0, (0.0 - F32.cos(yaw) : F32)}
 
 # The camera's position in the World.
 def eye(cam: Cam) -> V.V3:
