@@ -2,6 +2,8 @@
 #
 #   bodies(s)                          every Collider of the scene, where it stands now
 #   of_thing(s, t)                     one thing's, or none
+#   scenery(s)                         the same without the characters' own: what stops the camera
+#   around(bs, s, me, ...)             those near a point, without the ones `me` is or carries
 #   held(s, bs, before, after, ...)    the thing `after` its move, where the solids leave it
 #
 # Every thing with a Collider (engine/scene/part.bend) is solid, characters too. A character walks as
@@ -98,6 +100,23 @@ def Body.all(xs: List<&2, S.Thing>, +s: S.Scene) -> List<&2, Body>:
 def bodies(+s: S.Scene) -> List<&2, Body>:
   Body.all(S.things(s), s)
 
+def Body.unless(c: Bool, +h: S.Thing, rest: List<&2, S.Thing>) -> List<&2, S.Thing>:
+  match c:
+    case True{}:
+      rest
+    case False{}:
+      h <> rest
+
+def Body.no_characters(xs: List<&2, S.Thing>) -> List<&2, S.Thing>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      Body.unless(S.is_rigged(h), h, Body.no_characters(t))
+
+def scenery(+s: S.Scene) -> List<&2, Body>:
+  Body.all(Body.no_characters(S.things(s)), s)
+
 # ---------- Around a character ----------
 
 def Body.solid_if(other: Bool, +b: So.Solid, rest: List<&2, So.Solid>) -> List<&2, So.Solid>:
@@ -126,6 +145,10 @@ def Body.near(bs: List<&2, Body>, +s: S.Scene, +me: Id.Id, +origin: Pl.Place, +m
     case Con{Body{+i, +at, +b}, t}:
       +by = Pl.delta(origin, at)
       Body.near_if(Body.close(b, by, middle, far), s, me, i, b, by, Body.near(t, s, me, origin, middle, far))
+
+# The solids measured from `origin` that could touch something within `far` of `middle`.
+def around(+bs: List<&2, Body>, +s: S.Scene, +me: Id.Id, +origin: Pl.Place, +middle: V.V3, +far: F32) -> List<&2, So.Solid>:
+  Body.near(bs, s, me, origin, middle, far)
 
 # ---------- The capsule a character walks as ----------
 

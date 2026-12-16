@@ -32,6 +32,6 @@ Unreal's source and Gregory's *Game Engine Architecture* were not read for this.
   (riding, running) needs the sweep.
 - No padding: it exists to make sweeps hit less.
 - In Jolt a step is climbed in one tick. Here the feet rise no faster than the character walks, so
-  the camera that follows them never jolts (motion sickness: `engine/scene/camera.bend`).
+  the camera that follows them never jolts (motion sickness: `engine/play/follow.bend`).
 - A slide that ends farther than the move it came from is dropped: one solid pushed the capsule
   through another.

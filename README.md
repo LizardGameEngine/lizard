@@ -44,7 +44,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `projects/water/` | The Water project: a plane with a material |
 | `projects/character/` | The Character project: the hand-written test arm (`arm.bend`) and its scene |
 | `engine/scene/world.bend` | The World: origin, axes, units, ground grid, sky, grid fade |
-| `engine/scene/camera.bend` | The camera: orbit, pan, zoom, view and projection, the ray through a pixel; `close_up()` frames a person; `follow()` in Play |
+| `engine/scene/camera.bend` | The camera: orbit, pan, zoom, view and projection, the ray through a pixel; `close_up()` frames a person; `follow()` puts it behind a character |
 | `engine/scene/place.bend` | Places in an open World: a 1 km cell and a position inside it, so nothing loses precision kilometers from the origin; `delta(a, b)` gives meters around a chosen origin |
 | `engine/core/vec.bend`, `engine/core/quat.bend`, `engine/core/transform.bend` | Vectors, 4x4 matrices, quaternions, position/rotation/scale |
 | `engine/core/text.bend` | A long text's lines, read as a loop (Base's own walk fills the stack past some 15,000 characters) |
@@ -63,7 +63,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/anim/figure.bend` | The character component: skeleton, skin, clips, helpers, parameters (time, speed, grip, bones) |
 | `engine/anim/locomotion.bend` | Walking through the World in Play: reads the actions Walk and Turn, never keys; `context()` is W/S and A/D |
 | `engine/input/` | Input: `keys.bend` (Bend's key codes, and the browser's KeyboardEvent.code for each), `keyboard.bend` (held, pressed, let go: a fold over Bend's events; focus lost lets go of all), `actions.bend` (buttons and axes, contexts with priority), `pointer.bend` (a click is a press let go within 8 px) |
-| `engine/play/` | Play mode: `tick.bend` (60 fixed ticks a second, at most 8 a frame), `game.bend` (one tick: input, rules, clocks), `play.bend` (the session: Edit, Playing, Paused, Step; Stop gives back the edited scene; the camera follows the character) |
+| `engine/play/` | Play mode: `tick.bend` (60 fixed ticks a second, at most 8 a frame), `game.bend` (one tick: input, rules, clocks), `play.bend` (the session: Edit, Playing, Paused, Step; Stop gives back the edited scene), `follow.bend` (the camera behind the character: level on small bumps, smooth in height, in front of what would hide them) |
 | `engine/script/` | Scripts: `rule.bend` and `respond.bend` (rules: a thing, a trigger, a response), `problem.bend` (a script that does not compile; Play and the build wait for it), and scripts attached to things, as Unity's MonoBehaviour: `attach.bend` (an attachment and its fields), `value.bend` (fields and message bodies as data), `me.bend` (what a script gets: its own thing), `world.bend` (the World to read, indexed: by id, name, tag, script, and near a place), `message.bend` (messages to a thing or a tag, delivered on the next tick), `run.bend` (one tick of every attached script) |
 | `engine/core/ray.bend`, `engine/scene/pick.bend` | Rays and boxes (the slab method), and which thing is under a pixel |
 | `engine/scene/part.bend` | The components only some things have (`Collider`; `Motion`, which Play puts on a character), one of each kind per thing |

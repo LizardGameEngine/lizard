@@ -87,6 +87,8 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
         moved(Play.shown(session));
         redraw();
       }
+      session = Play.looked(session, Info.cam(defaults.state), dt, reduce);
+      if (Play.camera_moves(session)) redraw();
     },
   });
   const redraw = loop.redraw;

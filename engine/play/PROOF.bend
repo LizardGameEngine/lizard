@@ -6,12 +6,12 @@ import ./play.bend as Play
 
 def Laws.play_starts_from_the_edited_scene(x):
   match x:
-    case Play.Session{m, e, r, k, c, cs, sc}:
+    case Play.Session{m, e, r, k, c, cs, sc, fo}:
       {==}
 
 def Laws.stop_gives_back_the_edited_scene(x):
   match x:
-    case Play.Session{m, e, r, k, c, cs, sc}:
+    case Play.Session{m, e, r, k, c, cs, sc, fo}:
       {==}
 
 def Laws.play_then_stop_is_the_scene(s):
@@ -31,7 +31,7 @@ def Laws.keys_are_not_heard_while_editing(s, c, d):
 
 def Laws.play_starts_with_no_key_held(x):
   match x:
-    case Play.Session{m, e, r, k, c, cs, sc}:
+    case Play.Session{m, e, r, k, c, cs, sc, fo}:
       {==}
 
 def Laws.step_needs_pause(s):
@@ -47,4 +47,10 @@ def Laws.no_play_while_a_script_does_not_compile(s, p, ps):
   {==}
 
 def Laws.play_starts_when_every_script_compiles(s):
+  {==}
+
+def Laws.the_editing_camera_is_the_persons(s, c):
+  {==}
+
+def Laws.no_frame_moves_the_editing_camera(s, c, dt, r):
   {==}

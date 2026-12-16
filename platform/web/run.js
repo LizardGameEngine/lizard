@@ -8,7 +8,7 @@
 // decided here.
 //
 // Limits now:
-// - The camera follows the first character (engine/scene/camera.bend's follow); the person can
+// - The camera follows the first character (engine/play/follow.bend); the person can
 //   orbit it with a drag and zoom with the wheel.
 
 import { createRenderer } from "./gpu-driver.js";
@@ -28,6 +28,8 @@ export function runGame(canvas, game, { skins = {}, shaders = {} } = {}) {
         session = game.frame(session, dt, reduce);
         loop.redraw();
       }
+      session = game.looked(session, cam, dt, reduce);
+      if (game.camera_moves(session)) loop.redraw();
     },
   });
   const renderer = createRenderer(canvas, game.shown(session), { skins, redraw: loop.redraw, shaders });

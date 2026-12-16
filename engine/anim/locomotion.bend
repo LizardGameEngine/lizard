@@ -14,7 +14,7 @@
 #
 # It runs only in Play (engine/play/), one fixed tick at a time: pressing Play is motion asked
 # for, as pressing Play on a clip is (engine/anim/figure.bend), so it runs with reduce motion on
-# too. What reduce motion changes in Play is the camera's (engine/scene/camera.bend's follow).
+# too. What reduce motion changes in Play is the camera's (engine/play/follow.bend).
 #
 # What is solid stops it (engine/physics/walk.bend): it slides along walls, climbs low steps, and
 # falls where there is no floor. The figure's speed is how fast it really went, reached no faster
