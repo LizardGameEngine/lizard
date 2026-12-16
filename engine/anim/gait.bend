@@ -16,8 +16,8 @@
 #
 # Limits now:
 # - The shapes are sines, tuned by eye: a stylized walk, not captured
-#   motion. Feet can slide a little: engine/anim/ik.bend only lifts a foot that
-#   would sink, it does not pin a foot that touches the floor.
+#   motion. Feet can slide a little: engine/anim/feet.bend puts a foot
+#   on the ground, it does not pin one that touches it.
 # - Only the body's big bones are in these clips. Fingers come from
 #   engine/anim/hand.bend, twist and support bones from engine/anim/helpers.bend.
 # - The arms come down from the T-pose by a fixed turn (72°), which suits

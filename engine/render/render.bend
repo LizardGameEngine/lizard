@@ -47,6 +47,7 @@ import ../scene/camera.bend as Cam
 import ../scene/hierarchy.bend as H
 import ../scene/place.bend as Pl
 import ../anim/figure.bend as Fig
+import ../anim/feet.bend as Feet
 import ../core/vec.bend as V
 
 # What arrived (a skin's file, a part's picture) and what did not, by id, and the ground's squares.
@@ -393,17 +394,17 @@ def Render.items(xs: List<&2, Sy.Item>, +s: S.Scene, +origin: Pl.Place, +as: As.
       +thing = S.at(s, Sy.item_thing(h))
       Render.items(t, s, origin, as, Render.item(H.drawn(s, thing, origin), h, S.material(S.look(thing)), as, acc))
 
-def Render.palette_if(has: Bool, +f: Fig.Figure, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Render.palette_if(has: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   match has:
     case True{}:
-      B.put_some(U32.to_nat((bones * 16 : U32)), Fig.palette_matrix(f, m), at, buf)
+      B.put_some(U32.to_nat((bones * 16 : U32)), Fig.palette_on(f, on, m), at, buf)
     case False{}:
       buf
 
-def Render.lines_if(shown: Bool, +f: Fig.Figure, +m: V.M4, +n: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Render.lines_if(shown: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +n: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   match shown:
     case True{}:
-      B.put_some(U32.to_nat(n), Fig.lines_matrix(f, m), at, buf)
+      B.put_some(U32.to_nat(n), Fig.lines_on(f, on, m), at, buf)
     case False{}:
       buf
 
@@ -440,7 +441,7 @@ def Render.pictures_settled(ps: List<&2, As.Part>, +k: U32, +p: U32, +got: List<
       As.Part{_, _, url} = h
       ((String.is_empty(url) || Render.has(got, Sy.skin_texture(k, p)) || Render.has(lost, Sy.skin_texture(k, p))) && Render.pictures_settled(t, k, (p + 1 : U32), got, lost))
 
-def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +on: Feet.Floor, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match m:
     case Some{+mx}:
       (buf, vis) = acc
@@ -451,21 +452,21 @@ def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +st: State, acc: 
       +has = Bool.not(String.is_empty(As.skin_name(sk)))
       +settled = (has && Render.has(arrived(st), Sy.skin_mesh(k)) && Render.pictures_settled(As.skin_parts(sk), k, 0, arrived(st), absent(st)))
       (Render.flags(As.skin_parts(sk), k, 0, Sy.rig_flags(r), arrived(st),
-         Render.lines_if((Sy.rig_shown(r) && U32.is_gt(n, 0)), f, mx, n, Sy.rig_lines_at(r),
-         Render.palette_if(has, f, mx, As.skin_bones(sk), Sy.rig_palette(r), buf))),
+         Render.lines_if((Sy.rig_shown(r) && U32.is_gt(n, 0)), f, on, mx, n, Sy.rig_lines_at(r),
+         Render.palette_if(has, f, on, mx, As.skin_bones(sk), Sy.rig_palette(r), buf))),
        Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 1), Sy.vis_skin(i), Render.bit(settled)))
     case None{}:
       (buf, vis) = acc
       +i = Sy.rig_thing(r)
       (buf, Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 0), Sy.vis_skin(i), 0))
 
-def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +origin: Pl.Place, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match xs:
     case Nil{}:
       acc
     case +h <> t:
       +thing = S.at(s, Sy.rig_thing(h))
-      Render.rigs(t, s, origin, st, Render.rig(H.drawn(s, thing, origin), h, S.figure(S.look(thing)), st, acc))
+      Render.rigs(t, s, g, origin, st, Render.rig(H.drawn(s, thing, origin), h, S.figure(S.look(thing)), Feet.floor(g, H.world(s, thing)), st, acc))
 
 # The area of the scene's Terrain, if it has one that is enabled.
 def Render.hills(g: Hi.Ground) -> Maybe<&2, Hi.Area>:
@@ -501,7 +502,7 @@ def Render.land(has: Bool, +st: State, +scene: S.Scene, +origin: Pl.Place, acc: 
 def frame(+st: State, +scene: S.Scene, +cam: Cam.Cam, +w: F32, +h: F32, block: Array<F32>, vis: Array<U32>) -> Array<F32> & Array<U32>:
   +origin = Cam.render_origin(cam)
   +aspect = (w / F32.max(h, 1.0) : F32)
-  Render.rigs(Sy.rigs(plan(st)), scene, origin, st,
+  Render.rigs(Sy.rigs(plan(st)), scene, Gr.of(scene), origin, st,
   Render.items(Sy.items(plan(st)), scene, origin, assets(st),
   Render.land(Sy.land(plan(st)), st, scene, origin,
     (B.put(Glsl.tint(), B.tint(),

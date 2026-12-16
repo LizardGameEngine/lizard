@@ -26,8 +26,8 @@
 # than it speeds up, so a character against a wall comes to stand and does not walk in place.
 #
 # Limits now:
-# - Uphill and downhill it walks at the same speed and with the same steps as on flat ground, and its
-#   feet do not turn with the slope.
+# - Uphill and downhill it walks at the same speed and with the same steps as on flat ground. Its feet
+#   follow the slope (engine/anim/feet.bend); its body does not lean into it.
 # - There is no falling clip: it falls in the pose it has.
 # - A character a script lifts falls back on the next tick: there is no way to turn falling off.
 # - Turning turns the whole body at once (no turn-in-place clip), and it cannot step back or

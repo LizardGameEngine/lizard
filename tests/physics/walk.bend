@@ -85,6 +85,35 @@ def over(n: Nat, +ss: List<&2, So.Solid>, +m: W.Stand, +vx: F32, +vz: F32) -> W.
     case 1n+k:
       over(k, ss, W.walk(ss, hills(), m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt()), vx, vz)
 
+# Hills 60 m high and 32 m wide: most of their sides are steeper than 45 degrees.
+def cliffs() -> Hi.Under:
+  Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 60.0, 32.0})}, Pl.origin()}
+
+# From a place, n ticks toward (vx, vz): how many of them climbed more than 45 degrees.
+def scaled(n: Nat, +m: W.Stand, +vx: F32, +vz: F32, +count: U32) -> U32:
+  match n:
+    case 0n:
+      count
+    case 1n+k:
+      +next = W.walk([], cliffs(), m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt())
+      +a = feet(m)
+      +b = feet(next)
+      +flat = F32.sqrt(((V.x(b) - V.x(a)) * (V.x(b) - V.x(a)) + (V.z(b) - V.z(a)) * (V.z(b) - V.z(a)) : F32))
+      scaled(k, next, vx, vz, Bool.pick(U32, F32.is_gt((V.y(b) - V.y(a) : F32), (flat * 1.01 + 0.0001 : F32)), (count + 1 : U32), count))
+
+# The most the feet are over the ground in n ticks.
+def leaves(n: Nat, +m: W.Stand, +vx: F32, +vz: F32, +most: F32) -> F32:
+  match n:
+    case 0n:
+      most
+    case 1n+k:
+      +next = W.walk([], cliffs(), m, V.V3{(vx * dt() : F32), 0.0, (vz * dt() : F32)}, 1.3, dt())
+      +p = feet(next)
+      leaves(k, next, vx, vz, F32.max(most, F32.abs((V.y(p) - Hi.under(cliffs(), V.x(p), V.z(p)) : F32))))
+
+def on_cliff(+x: F32, +z: F32) -> W.Stand:
+  at(x, Hi.under(cliffs(), x, z), z)
+
 # On the ground at (x, z).
 def grounded(+x: F32, +z: F32) -> W.Stand:
   at(x, Hi.under(hills(), x, z), z)
@@ -118,4 +147,6 @@ def checks() -> List<&2, Check>:
    Check{"over the hills, up and down, the feet stay on the ground", F32.is_lt(apart(1800n, [], grounded(0.0, 0.0), 0.9, 0.9, 0.0), 0.001)},
    Check{"a hill is climbed: half a minute's walk ends higher than it began", F32.is_gt(V.y(feet(over(1800n, [], grounded(0.0, 0.0), 0.9, 0.9))), 1.0)},
    Check{"a wall on a hill stops it as on flat ground", close(V.z(feet(over(600n, [So.carried(block(40.0, 44.0, 40.0, 40.0, 1.0), V.V3{0.0, (0.0 - 10.0 : F32), 0.0})], grounded(40.0, 40.0), 0.0, 1.3))), 43.26)},
-   Check{"dropped over a hill it lands on it", F32.is_lt(apart(1n, [], over(120n, [], at(40.0, (Hi.under(hills(), 40.0, 40.0) + 2.0 : F32), 40.0), 0.0, 0.0), 0.0, 0.0, 0.0), 0.001)}]
+   Check{"dropped over a hill it lands on it", F32.is_lt(apart(1n, [], over(120n, [], at(40.0, (Hi.under(hills(), 40.0, 40.0) + 2.0 : F32), 40.0), 0.0, 0.0), 0.0, 0.0, 0.0), 0.001)},
+   Check{"a hillside steeper than 45 degrees is not climbed", U32.is_le((scaled(900n, on_cliff(30.0, 10.0), 1.3, 0.0, 0) + scaled(900n, on_cliff(30.0, 10.0), 0.0, 1.3, 0) + scaled(900n, on_cliff((0.0 - 30.0 : F32), 25.0), 0.9, 0.9, 0) : U32), 2)},
+   Check{"down a steep hillside the feet stay on it", (F32.is_lt(leaves(900n, on_cliff(30.0, 10.0), 1.3, 0.0, 0.0), 0.001) && F32.is_lt(leaves(900n, on_cliff((0.0 - 30.0 : F32), 25.0), 0.0, 1.3, 0.0), 0.001))}]

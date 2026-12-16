@@ -5,6 +5,7 @@
 #   rise(a, u, v)          the ground's height there, in meters
 #   at(g, p)               the same at any Place, between the points too
 #   under(u, x, z)         the same in meters from a Place, as physics and the camera work
+#   climb(u, x, z)         how much it rises in a meter along X and along Z there
 #
 # The World has a point of ground on every whole meter. Between four of them the ground is two
 # triangles, the two that are drawn (engine/render/mesh.bend's plane cuts a square the same way), so
@@ -220,3 +221,28 @@ def is_flat(+u: Under) -> Bool:
 def under(+u: Under, +x: F32, +z: F32) -> F32:
   Under{g, o} = u
   at(g, Pl.move(o, V.V3{x, 0.0, z}))
+
+# How much the triangle under a point rises in a meter, along X and along Z.
+type Climb is Data:
+  Climb{x: F32, z: F32}
+
+def Height.climb_in(first: Bool, +a: Area, +u: U32, +v: U32) -> Climb:
+  match first:
+    case True{}:
+      +c = rise(a, u, v)
+      Climb{(rise(a, (u + 1 : U32), v) - c : F32), (rise(a, u, (v + 1 : U32)) - c : F32)}
+    case False{}:
+      +c = rise(a, (u + 1 : U32), (v + 1 : U32))
+      Climb{(c - rise(a, u, (v + 1 : U32)) : F32), (c - rise(a, (u + 1 : U32), v) : F32)}
+
+def Height.climb_at(+a: Area, +p: Pl.Place) -> Climb:
+  +m = Pl.local(p)
+  Height.climb_in(F32.is_le((V.x(m) - F32.floor(V.x(m)) + V.z(m) - F32.floor(V.z(m)) : F32), 1.0), a, meter(Pl.cell_x(p), V.x(m)), meter(Pl.cell_z(p), V.z(m)))
+
+def climb(+u: Under, +x: F32, +z: F32) -> Climb:
+  Under{g, o} = u
+  match g:
+    case Ground.Flat{}:
+      Climb{0.0, 0.0}
+    case Ground.Hills{a}:
+      Height.climb_at(a, Pl.settle(Pl.move(o, V.V3{x, 0.0, z})))
