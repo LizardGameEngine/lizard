@@ -120,7 +120,7 @@ def Outline.segments(ls: List<&2, Line>, +p: G.Projection, +w: F32, +h: F32) -> 
 
 # The solid where it stands from the camera's render origin, as the scene is drawn.
 def Outline.body(+b: B.Body, +cam: Cam.Cam, +w: F32, +h: F32) -> String:
-  B.Body{_, at, s} = b
+  B.Body{_, _, at, s} = b
   +origin = Cam.render_origin(cam)
   +c = Cam.relative(cam, origin)
   +m = V.mul(Cam.proj((F32.max(w, 1.0) / F32.max(h, 1.0) : F32)), Cam.view(c))

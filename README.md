@@ -46,7 +46,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/scene/world.bend` | The World: origin, axes, units, ground grid, sky, grid fade |
 | `engine/scene/camera.bend` | The camera: orbit, pan, zoom, view and projection, the ray through a pixel; `close_up()` frames a person; `follow()` puts it behind a character |
 | `engine/scene/place.bend` | Places in an open World: a 1 km cell and a position inside it, so nothing loses precision kilometers from the origin; `delta(a, b)` gives meters around a chosen origin |
-| `engine/core/vec.bend`, `engine/core/quat.bend`, `engine/core/transform.bend` | Vectors, 4x4 matrices, quaternions, position/rotation/scale |
+| `engine/core/vec.bend`, `engine/core/quat.bend`, `engine/core/transform.bend`, `engine/core/affine.bend` | Vectors, 4x4 matrices, quaternions, position/rotation/scale, and a matrix of 12 numbers for what only turns, stretches and moves |
 | `engine/core/text.bend` | A long text's lines, read as a loop (Base's own walk fills the stack past some 15,000 characters) |
 | `engine/scene/scene.bend` | The scene as data: things with a place and a look (Shown, Rigged, Hidden) |
 | `engine/render/mesh.bend`, `engine/render/material.bend`, `engine/render/shader/` | Meshes, material graphs, GLSL written by Bend (incl. the skinned shaders) |
@@ -61,7 +61,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/anim/feet.bend` | The feet on the ground: each at its own height and tilted with the slope, the hips as low as the walk needs |
 | `engine/anim/lean.bend` | The trunk of a walking character: ahead of the vertical uphill, upright downhill, the head level |
 | `engine/anim/helpers.bend` | One rule per Twist and Support bone, applied after the clip |
-| `engine/anim/skin.bend` | Skinning matrices, and the weight laws (16-bit, sum 65535) |
+| `engine/anim/skin.bend` | Skinning matrices, written straight into the frame's numbers, and the weight laws (16-bit, sum 65535) |
 | `engine/anim/figure.bend` | The character component: skeleton, skin, clips, helpers, parameters (time, speed, grip, bones) |
 | `engine/anim/locomotion.bend` | Walking through the World in Play: reads the actions Walk and Side, never keys, and goes where they point from the camera, turning to face it; `context()` is W/S and A/D |
 | `engine/input/` | Input: `keys.bend` (Bend's key codes, and the browser's KeyboardEvent.code for each), `keyboard.bend` (held, pressed, let go: a fold over Bend's events; focus lost lets go of all), `actions.bend` (buttons and axes, contexts with priority), `pointer.bend` (a click is a press let go within 8 px) |
@@ -69,7 +69,7 @@ Export the same scene with `bun run export web arena --scene Transform` and run 
 | `engine/script/` | Scripts: `rule.bend` and `respond.bend` (rules: a thing, a trigger, a response), `problem.bend` (a script that does not compile; Play and the build wait for it), and scripts attached to things, as Unity's MonoBehaviour: `attach.bend` (an attachment and its fields), `value.bend` (fields and message bodies as data), `me.bend` (what a script gets: its own thing), `world.bend` (the World to read, indexed: by id, name, tag, script, and near a place), `message.bend` (messages to a thing or a tag, delivered on the next tick), `run.bend` (one tick of every attached script) |
 | `engine/core/ray.bend`, `engine/scene/pick.bend` | Rays and boxes (the slab method), and which thing is under a pixel |
 | `engine/scene/part.bend` | The components only some things have (`Collider`; `Terrain`; `Motion`, which Play puts on a character), one of each kind per thing, on or off |
-| `engine/physics/` | Collision: `shape.bend` (box, sphere, capsule), `solid.bend` (a shape where it stands: how far out of it, and where feet rest on it), `walk.bend` (one tick of a character: slide, step, fall), `bodies.bend` (the scene's colliders, and a character held by them) |
+| `engine/physics/` | Collision: `shape.bend` (box, sphere, capsule), `solid.bend` (a shape where it stands: how far out of it, and where feet rest on it), `walk.bend` (one tick of a character: slide, step, fall), `bodies.bend` (the scene's colliders, and a character held by them), `grid.bend` (who is near whom, without asking everyone) |
 | `engine/terrain/` | The ground: `land.bend` (the numbers of a Terrain), `height.bend` (how high the World is at a place: one function for the picture, the feet and the camera), `patch.bend` (its shape in squares, for the GPU), `lod.bend` (which squares are drawn: fine near, coarse far, to 10 km), `ground.bend` (the ground of a scene) |
 | `engine/scene/save.bend` | Saving: the places, tags and parts that differ from a scene's code, the things made or deleted in the editor, the rules and the attached scripts with their fields, written as Bend to `projects/<name>/scenes/saved/<Scene>.bend` |
 | `engine/scene/id.bend` | A thing's id: an index and a generation, given by the scene's book, never the id of another thing even after it is gone |

@@ -28,61 +28,69 @@
 import Base
 import ../core/vec.bend as V
 import ../core/transform.bend as Tr
+import ../core/affine.bend as A
 import ./skeleton.bend as Sk
 import ./pose.bend as P
 
-# The inverse of a rotation + translation matrix: Rᵀ and −Rᵀ·t.
-def rigid_inverse(m: V.M4) -> V.M4:
-  V.M4{c0, c1, c2, c3} = m
-  V.V4{+a, +b, +c, _} = c0
-  V.V4{+d, +e, +f, _} = c1
-  V.V4{+g, +h, +i, _} = c2
-  V.V4{+x, +y, +z, _} = c3
-  V.M4{
-    V.V4{a, d, g, 0.0},
-    V.V4{b, e, h, 0.0},
-    V.V4{c, f, i, 0.0},
-    V.V4{(0.0 - (a * x + b * y + c * z) : F32), (0.0 - (d * x + e * y + f * z) : F32), (0.0 - (g * x + h * y + i * z) : F32), 1.0}}
-
-def inverses_go(ms: List<&2, V.M4>) -> List<&2, V.M4>:
+def inverses_go(ms: List<&2, V.M4>) -> List<&2, A.Affine>:
   match ms:
     case Nil{}:
       Nil{}
     case h <> t:
-      rigid_inverse(h) <> inverses_go(t)
+      A.inverse(A.of_m4(h)) <> inverses_go(t)
 
 # Every bone's inverse rest matrix (glTF's inverseBindMatrices).
-def inverse_rest(+s: Sk.Skeleton) -> List<&2, V.M4>:
+def inverse_rest(+s: Sk.Skeleton) -> List<&2, A.Affine>:
   inverses_go(P.model(s, P.rest(s)))
 
-# The 16 numbers of a matrix, column by column.
-def numbers(m: V.M4) -> List<&2, F32>:
-  V.M4{c0, c1, c2, c3} = m
-  V.V4{ax, ay, az, aw} = c0
-  V.V4{bx, by, bz, bw} = c1
-  V.V4{cx, cy, cz, cw} = c2
-  V.V4{dx, dy, dz, dw} = c3
-  [ax, ay, az, aw, bx, by, bz, bw, cx, cy, cz, cw, dx, dy, dz, dw]
-
-def palette_go(ws: List<&2, V.M4>, vs: List<&2, V.M4>) -> List<&2, F32>:
-  match ws:
+# Matrix k of a list (the first is 0).
+def Skin.at(xs: List<&2, A.Affine>, +k: U32) -> A.Affine:
+  match xs:
     case Nil{}:
-      Nil{}
-    case w <> wt:
-      match vs:
+      A.identity()
+    case h <> t:
+      match k:
+        case 0:
+          h
+        case _:
+          Skin.at(t, (k - 1 : U32))
+
+# The matrix bone i hangs from: where the character stands for the first, its parent's for the others.
+def Skin.over(+i: U32, +base: A.Affine, done: List<&2, A.Affine>, +parent: U32) -> A.Affine:
+  match i:
+    case 0:
+      base
+    case _:
+      Skin.at(done, ((i - 1 : U32) - parent : U32))
+
+# One pass over the bones, their local transforms and their inverses together. `done` holds the
+# bones' matrices so far, newest first, so bone i's parent p sits at position i - 1 - p.
+def Skin.put_go(n: Nat, bs: List<&2, Sk.Bone>, ls: List<&2, Tr.Transform>, vs: List<&2, A.Affine>, +base: A.Affine, +i: U32, +done: List<&2, A.Affine>, +at: U32, buf: Array<F32>) -> Array<F32>:
+  match n:
+    case 0n:
+      buf
+    case 1n+m:
+      match bs:
         case Nil{}:
-          Nil{}
-        case i <> it:
-          List.append(&2, F32, numbers(V.mul(w, i)), palette_go(wt, it))
+          buf
+        case b <> bt:
+          match ls:
+            case Nil{}:
+              buf
+            case l <> lt:
+              match vs:
+                case Nil{}:
+                  buf
+                case v <> vt:
+                  +now = A.mul(Skin.over(i, base, done, Sk.parent(b)), A.of(l))
+                  Skin.put_go(m, bt, lt, vt, base, (i + 1 : U32), now <> done, (at + 16 : U32), A.put(A.mul(now, v), at, buf))
 
-# The skinning matrices of a pose, 16 floats per bone in the skeleton's
-# order, with the character standing where `place` puts it. `inverse` is
-# inverse_rest(s), computed once per skeleton (engine/anim/figure.bend keeps it).
-def palette(+s: Sk.Skeleton, p: P.Pose, +place: Tr.Transform, inverse: List<&2, V.M4>) -> List<&2, F32>:
-  palette_go(P.world(s, p, place), inverse)
-
-def palette_matrix(+s: Sk.Skeleton, p: P.Pose, +m: V.M4, inverse: List<&2, V.M4>) -> List<&2, F32>:
-  palette_go(P.world_matrix(s, p, m), inverse)
+# The skinning matrices of a pose, 16 numbers per bone in the skeleton's order, written straight into
+# the frame's block from `at` on, with the character standing where `m` puts it. At most `bones` of
+# them: a place in the block never grows past what was laid out. `inverse` is inverse_rest(s),
+# computed once per skeleton (engine/anim/figure.bend keeps it).
+def put(+s: Sk.Skeleton, p: P.Pose, +m: V.M4, inverse: List<&2, A.Affine>, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+  Skin.put_go(U32.to_nat(bones), Sk.bones(s), P.locals(p), inverse, A.of_m4(m), 0, Nil{}, at, buf)
 
 # Weights
 # =======

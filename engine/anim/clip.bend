@@ -20,7 +20,8 @@
 #
 # Limits now:
 # - Linear keys only (glTF's STEP and CUBICSPLINE are not read).
-# - Finding the keys around a time walks the track from the start.
+# - Finding the keys around a time walks the track from the start: the longer the clip, the more its
+#   end costs.
 # - Only rotation and position: no scale tracks.
 
 import Base
@@ -89,22 +90,29 @@ def between(+t: F32, +a: F32, +b: F32) -> F32:
 # Rotations
 # =========
 
-def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
 # The rotation at time t, from key h and the keys after it.
+# `before`: t comes before the key n, so it is between h and n; if not, the keys after n are looked at.
+def Clip.turn_between(rest: List<&2, Turn>, before: Bool, +h: Turn, +n: Turn, +t: F32) -> Q.Q:
+  match rest:
+    case Nil{}:
+      match before:
+        case True{}:
+          Q.slerp(turn_rotation(h), turn_rotation(n), between(t, turn_time(h), turn_time(n)))
+        case False{}:
+          turn_rotation(n)
+    case +m <> more:
+      match before:
+        case True{}:
+          Q.slerp(turn_rotation(h), turn_rotation(n), between(t, turn_time(h), turn_time(n)))
+        case False{}:
+          Clip.turn_between(more, F32.is_lt(t, turn_time(m)), n, m, t)
+
 def turn_from(ks: List<&2, Turn>, +h: Turn, +t: F32) -> Q.Q:
   match ks:
     case Nil{}:
       turn_rotation(h)
-    case +n <> +rest:
-      pick_q(F32.is_lt(t, turn_time(n)),
-        Q.slerp(turn_rotation(h), turn_rotation(n), between(t, turn_time(h), turn_time(n))),
-        turn_from(rest, n, t))
+    case +n <> rest:
+      Clip.turn_between(rest, F32.is_lt(t, turn_time(n)), h, n, t)
 
 def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Q:
   match ks:
@@ -116,26 +124,32 @@ def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Q:
 # Positions
 # =========
 
-def pick_v(c: Bool, a: V.V3, b: V.V3) -> V.V3:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
 def lerp3(a: V.V3, b: V.V3, +t: F32) -> V.V3:
   V.V3{ax, ay, az} = a
   V.V3{bx, by, bz} = b
   V.V3{F32.lerp(ax, bx, t), F32.lerp(ay, by, t), F32.lerp(az, bz, t)}
 
+def Clip.shift_between(rest: List<&2, Shift>, before: Bool, +h: Shift, +n: Shift, +t: F32) -> V.V3:
+  match rest:
+    case Nil{}:
+      match before:
+        case True{}:
+          lerp3(shift_position(h), shift_position(n), between(t, shift_time(h), shift_time(n)))
+        case False{}:
+          shift_position(n)
+    case +m <> more:
+      match before:
+        case True{}:
+          lerp3(shift_position(h), shift_position(n), between(t, shift_time(h), shift_time(n)))
+        case False{}:
+          Clip.shift_between(more, F32.is_lt(t, shift_time(m)), n, m, t)
+
 def shift_from(ks: List<&2, Shift>, +h: Shift, +t: F32) -> V.V3:
   match ks:
     case Nil{}:
       shift_position(h)
-    case +n <> +rest:
-      pick_v(F32.is_lt(t, shift_time(n)),
-        lerp3(shift_position(h), shift_position(n), between(t, shift_time(h), shift_time(n))),
-        shift_from(rest, n, t))
+    case +n <> rest:
+      Clip.shift_between(rest, F32.is_lt(t, shift_time(n)), h, n, t)
 
 def shift_at(ks: List<&2, Shift>, +t: F32) -> V.V3:
   match ks:

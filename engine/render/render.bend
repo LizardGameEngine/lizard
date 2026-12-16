@@ -22,9 +22,9 @@
 #
 # Limits now:
 # - frame() finds each drawn thing in the scene's list by its number, so its cost grows with the
-#   square of the things drawn (render-plan.md, R9, the frame's CPU budget).
-# - A character's bone matrices and bone lines are made as lists and copied into the block
-#   (docs/references/render-r0.md, E5: 16 ms for the mannequin's matrices; R9 writes them in place).
+#   square of the things drawn; with 300 of them that is still little (docs/references/characters.md).
+# - Characters out of the picture are left out; other things are drawn wherever they are.
+# - Every character is a draw for each part of its skin, and all its bones are sent in every frame.
 # - edited() compares thing i's material and every character's "bones shown"; a character whose
 #   skin name changes is seen at the next rebuild.
 # - No capabilities and no settings: one backend (WebGL2) and one look (render-plan.md, R3).
@@ -398,7 +398,7 @@ def Render.items(xs: List<&2, Sy.Item>, +s: S.Scene, +origin: Pl.Place, +as: As.
 def Render.palette_if(has: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   match has:
     case True{}:
-      B.put_some(U32.to_nat((bones * 16 : U32)), Fig.palette_on(f, on, m), at, buf)
+      Fig.put_palette(f, on, m, bones, at, buf)
     case False{}:
       buf
 
@@ -461,13 +461,29 @@ def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +on: Feet.Floor, 
       +i = Sy.rig_thing(r)
       (buf, Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 0), Sy.vis_skin(i), 0))
 
-def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+# A character's matrix, if the camera sees any of it: out of the picture it is not posed and not drawn.
+def Render.seen_if(sees: Bool, +m: V.M4) -> Maybe<&2, V.M4>:
+  match sees:
+    case True{}:
+      Some{m}
+    case False{}:
+      None{}
+
+def Render.seen(m: Maybe<&2, V.M4>, +f: Fig.Figure, +eye: V.V3, +sides: List<&2, V.V3>) -> Maybe<&2, V.M4>:
+  match m:
+    case None{}:
+      None{}
+    case Some{+mx}:
+      Render.seen_if(Cam.sees(sides, V.sub(Fig.middle(f, mx), eye), Fig.reach(f, mx)), mx)
+
+def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +eye: V.V3, +sides: List<&2, V.V3>, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match xs:
     case Nil{}:
       acc
     case +h <> t:
       +thing = S.at(s, Sy.rig_thing(h))
-      Render.rigs(t, s, g, origin, st, Render.rig(H.drawn(s, thing, origin), h, S.figure(S.look(thing)), Feet.floor(g, H.world(s, thing)), st, acc))
+      +f = S.figure(S.look(thing))
+      Render.rigs(t, s, g, origin, eye, sides, st, Render.rig(Render.seen(H.drawn(s, thing, origin), f, eye, sides), h, f, Feet.floor(g, H.world(s, thing)), st, acc))
 
 # The area of the scene's Terrain, if it has one that is enabled.
 def Render.hills(g: Hi.Ground) -> Maybe<&2, Hi.Area>:
@@ -511,7 +527,7 @@ def Render.land(has: Bool, +st: State, +scene: S.Scene, +cam: Cam.Cam, +aspect: 
 def frame(+st: State, +scene: S.Scene, +cam: Cam.Cam, +w: F32, +h: F32, block: Array<F32>, vis: Array<U32>) -> Array<F32> & Array<U32>:
   +origin = Cam.render_origin(cam)
   +aspect = (w / F32.max(h, 1.0) : F32)
-  Render.rigs(Sy.rigs(plan(st)), scene, Gr.of(scene), origin, st,
+  Render.rigs(Sy.rigs(plan(st)), scene, Gr.of(scene), origin, Cam.eye(Cam.relative(cam, origin)), Cam.sides(cam, aspect), st,
   Render.items(Sy.items(plan(st)), scene, origin, assets(st),
   Render.land(Sy.land(plan(st)), st, scene, cam, aspect,
     (B.put(Glsl.tint(), B.tint(),

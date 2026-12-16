@@ -73,8 +73,8 @@ def checks() -> List<&2, Check>:
    Check{"at rest, every helper stays at rest",
      closeq(Tr.rotation(P.local_at(H.apply(H.prepare(Arm.skeleton(), Arm.rules()), rest()), 3)), Q.identity())},
    Check{"a fist brings the fingertip closer to the hand",
-     F32.is_lt(V.dist(fingertip(Hand.grip(Arm.skeleton(), rest(), 1.0)), hand(rest())), V.dist(fingertip(rest()), hand(rest())))},
+     F32.is_lt(V.dist(fingertip(Hand.grip(Hand.curls(Arm.skeleton()), rest(), 1.0)), hand(rest())), V.dist(fingertip(rest()), hand(rest())))},
    Check{"grip 0 leaves the fingers as they are",
-     close3(fingertip(Hand.grip(Arm.skeleton(), rest(), 0.0)), fingertip(rest()))},
+     close3(fingertip(Hand.grip(Hand.curls(Arm.skeleton()), rest(), 0.0)), fingertip(rest()))},
    Check{"in the idle the arm hangs: the hand is below the shoulder",
      F32.is_lt(V.y(hand(C.sample(G.idle(Arm.skeleton()), rest(), 0.0))), 1.2)}]

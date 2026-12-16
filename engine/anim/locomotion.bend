@@ -47,6 +47,7 @@ import ../scene/place.bend as Pl
 import ../scene/spatial.bend as Sp
 import ../scene/hierarchy.bend as H
 import ../physics/bodies.bend as B
+import ../physics/grid.bend as Grid
 import ../terrain/height.bend as Hi
 import ../terrain/ground.bend as Gr
 import ../input/keys.bend as Keys
@@ -168,14 +169,14 @@ def Loco.ended(h: B.Held, +dt: F32) -> S.Thing:
   Loco.shown(Loco.moving(t, v, fall), F32.min(speed, F32.abs(v)), dt)
 
 # The character after its move, where the scene's solids leave it.
-def Loco.held(rigged: Bool, +s: S.Scene, +bs: List<&2, B.Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
+def Loco.held(rigged: Bool, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
   match rigged:
     case True{}:
       Loco.ended(B.held(s, bs, g, before, after, Loco.fall(S.parts(before)), Loco.top(before), dt), dt)
     case False{}:
       after
 
-def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: List<&2, B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Thing>:
   match xs:
     case Nil{}:
       Nil{}
@@ -184,7 +185,7 @@ def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: List<&2, B.Body>, +g: Hi.G
 
 # Every character in the scene, driven by the same input, among the solids where the tick began.
 def drive(+s: S.Scene, +i: Input, +dt: F32) -> S.Scene:
-  S.with_things(s, drive_go(S.things(s), s, B.bodies(s), Gr.of(s), i, dt))
+  S.with_things(s, drive_go(S.things(s), s, B.crowd(s), Gr.of(s), i, dt))
 
 # ---------- Before the first tick ----------
 

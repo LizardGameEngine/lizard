@@ -46,16 +46,22 @@ def share(+segment: U32) -> F32:
     case _:
       1.0
 
-def set_if(found: Bool, +s: Sk.Skeleton, +p: P.Pose, +i: U32, +turn: Q.Q) -> P.Pose:
+# A finger's segment made ready for a skeleton, worked out once: its bone, its rotation at rest, the
+# axis it closes around as the bone itself sees it, and how far it turns with a full grip. Looking
+# the 28 of them up by name in every frame was most of what a character cost.
+type Curl is Data:
+  Curl{bone: U32, rest: Q.Q, axis: V.V3, angle: F32}
+
+def Hand.curl_if(found: Bool, +s: Sk.Skeleton, +i: U32, +axis: V.V3, +angle: F32) -> List<&2, Curl>:
   match found:
     case True{}:
-      P.set(p, i, Tr.with_rotation(P.local_at(p, i), P.turned(s, i, turn)))
+      [Curl{i, Tr.rotation(Sk.rest(Sk.at(s, i))), Q.rotate(Q.conj(P.rest_rotation(s, i)), axis), angle}]
     case False{}:
-      p
+      Nil{}
 
-def curl_one(+s: Sk.Skeleton, +p: P.Pose, +slot: String, +angle: F32, +axis: V.V3) -> P.Pose:
+def Hand.curl(+s: Sk.Skeleton, +slot: String, +angle: F32, +axis: V.V3) -> List<&2, Curl>:
   +i = Sk.find_slot(s, slot)
-  set_if(U32.is_lt(i, Sk.count(s)), s, p, i, Q.axis_angle(axis, angle))
+  Hand.curl_if(U32.is_lt(i, Sk.count(s)), s, i, axis, angle)
 
 def forward_axis() -> V.V3: V.V3{0.0, 0.0, 1.0}
 
@@ -64,19 +70,38 @@ def up_axis() -> V.V3: V.V3{0.0, 1.0, 0.0}
 def slot(+finger: String, +segment: U32, +side: String) -> String:
   String.concat([finger, "_", U32.show(segment), ".", side])
 
+def Hand.segment(+s: Sk.Skeleton, +name: String, +n: U32, +side: String) -> List<&2, Curl>:
+  Hand.curl(s, slot(name, n, side), (side_sign(side) * share(n) : F32), forward_axis())
+
 # One finger's three segments.
-def finger(+s: Sk.Skeleton, +p: P.Pose, +name: String, +side: String, +grip: F32) -> P.Pose:
-  +k = (side_sign(side) * grip : F32)
-  curl_one(s, curl_one(s, curl_one(s, p, slot(name, 1, side), (k * share(1) : F32), forward_axis()), slot(name, 2, side), (k * share(2) : F32), forward_axis()), slot(name, 3, side), (k * share(3) : F32), forward_axis())
+def Hand.finger(+s: Sk.Skeleton, +side: String, +name: String) -> List<&2, Curl>:
+  List.concat(&2, Curl, [Hand.segment(s, name, 1, side), Hand.segment(s, name, 2, side), Hand.segment(s, name, 3, side)])
 
-def thumb(+s: Sk.Skeleton, +p: P.Pose, +side: String, +grip: F32) -> P.Pose:
-  +k = (side_sign(side) * grip * 0.6 : F32)
-  curl_one(s, curl_one(s, p, slot("thumb", 2, side), k, up_axis()), slot("thumb", 3, side), k, up_axis())
+def Hand.thumb(+s: Sk.Skeleton, +side: String) -> List<&2, Curl>:
+  +k = (side_sign(side) * 0.6 : F32)
+  List.append(&2, Curl, Hand.curl(s, slot("thumb", 2, side), k, up_axis()), Hand.curl(s, slot("thumb", 3, side), k, up_axis()))
 
-def hand(+s: Sk.Skeleton, +p: P.Pose, +side: String, +g: F32) -> P.Pose:
-  thumb(s, finger(s, finger(s, finger(s, finger(s, p, "index", side, g), "middle", side, g), "ring", side, g), "little", side, g), side, g)
+def Hand.side(+s: Sk.Skeleton, +side: String) -> List<&2, Curl>:
+  List.concat(&2, Curl, [Hand.finger(s, side, "index"), Hand.finger(s, side, "middle"), Hand.finger(s, side, "ring"), Hand.finger(s, side, "little"), Hand.thumb(s, side)])
 
-# Both hands closed by `grip` (clamped to 0..1).
-def grip(+s: Sk.Skeleton, +p: P.Pose, +g: F32) -> P.Pose:
-  +c = F32.clamp(g, 0.0, 1.0)
-  hand(s, hand(s, p, "L", c), "R", c)
+def Hand.bone(c: Curl) -> U32:
+  Curl{b, _, _, _} = c
+  b
+
+def Hand.before(a: Curl, b: Curl) -> Bool:
+  U32.is_le(Hand.bone(a), Hand.bone(b))
+
+# The fingers of a skeleton, once for a skeleton, in its order (P.turn_all walks the pose once).
+def curls(+s: Sk.Skeleton) -> List<&2, Curl>:
+  List.sort(~Curl, ~Hand.before, List.append(&2, Curl, Hand.side(s, "L"), Hand.side(s, "R")))
+
+def Hand.turns(cs: List<&2, Curl>, +g: F32) -> List<&2, P.Turned>:
+  match cs:
+    case Nil{}:
+      Nil{}
+    case Con{Curl{i, rest, axis, angle}, t}:
+      P.Turned{i, Q.normalize(Q.mul(rest, Q.axis_angle(axis, (angle * g : F32))))} <> Hand.turns(t, g)
+
+# Both hands closed by `g` (clamped to 0..1).
+def grip(cs: List<&2, Curl>, p: P.Pose, +g: F32) -> P.Pose:
+  P.turn_all(p, Hand.turns(cs, F32.clamp(g, 0.0, 1.0)))

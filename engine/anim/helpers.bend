@@ -63,12 +63,23 @@ def prepare_one(+s: Sk.Skeleton, r: Rule) -> Prepared:
   +gd = P.rest_rotation(s, d)
   Prepared{b, d, p, a, local_rest(s, b), local_rest(s, d), Q.mul(Q.conj(gp), gd)}
 
-def prepare(+s: Sk.Skeleton, rs: List<&2, Rule>) -> List<&2, Prepared>:
+def Helpers.prepared(+s: Sk.Skeleton, rs: List<&2, Rule>) -> List<&2, Prepared>:
   match rs:
     case Nil{}:
       Nil{}
     case h <> t:
-      prepare_one(s, h) <> prepare(s, t)
+      prepare_one(s, h) <> Helpers.prepared(s, t)
+
+def ready_bone(r: Prepared) -> U32:
+  Prepared{b, _, _, _, _, _, _} = r
+  b
+
+def Helpers.before(a: Prepared, b: Prepared) -> Bool:
+  U32.is_le(ready_bone(a), ready_bone(b))
+
+# The rules made ready, in the skeleton's order (P.turn_all walks the pose once).
+def prepare(+s: Sk.Skeleton, rs: List<&2, Rule>) -> List<&2, Prepared>:
+  List.sort(~Prepared, ~Helpers.before, Helpers.prepared(s, rs))
 
 # Turning
 # =======
@@ -109,29 +120,21 @@ def turn(r: Prepared, +driver_now: Q.Q) -> Q.Q:
   +part = times(chosen(p, Q.mul(Q.conj(drest), driver_now)), a)
   Q.normalize(Q.mul(Q.mul(frame, Q.mul(part, Q.conj(frame))), rest))
 
-def ready_bone(r: Prepared) -> U32:
-  Prepared{b, _, _, _, _, _, _} = r
-  b
-
 def ready_driver(r: Prepared) -> U32:
   Prepared{_, d, _, _, _, _, _} = r
   d
 
-def apply_one(+p: P.Pose, +r: Prepared) -> P.Pose:
-  +b = ready_bone(r)
-  +now = Tr.rotation(P.local_at(p, ready_driver(r)))
-  P.set(p, b, Tr.with_rotation(P.local_at(p, b), turn(r, now)))
-
-def apply_go(rs: List<&2, Prepared>, +p: P.Pose) -> P.Pose:
+def Helpers.turns(rs: List<&2, Prepared>, +p: P.Pose) -> List<&2, P.Turned>:
   match rs:
     case Nil{}:
-      p
-    case h <> t:
-      apply_go(t, apply_one(p, h))
+      Nil{}
+    case +h <> t:
+      P.Turned{ready_bone(h), turn(h, Tr.rotation(P.local_at(p, ready_driver(h))))} <> Helpers.turns(t, p)
 
-# The pose after every helper took its part.
+# The pose after every helper took its part. They all read the pose as it came: no helper drives
+# another.
 def apply(rs: List<&2, Prepared>, +p: P.Pose) -> P.Pose:
-  apply_go(rs, p)
+  P.turn_all(p, Helpers.turns(rs, p))
 
 # The law's check
 # ===============
