@@ -63,7 +63,7 @@ type Source is Data:
 # Where a texture's texels come from.
 type Pixels is Data:
   Picture{url: String}              # a picture file
-  Texels{w: U32, h: U32, at: U32}   # w x h texels of 4 floats, the frame block's numbers from `at`, every frame
+  Texels{w: U32, h: U32, at: U32, rows: U32}   # w x h texels of 4 floats, the frame block's numbers from `at`: in each frame only the rows that the two numbers at `rows` say (the first, and how many), drawn or not
   Single{w: U32, h: U32, at: U32, fresh: U32, mark: F32}   # w x h texels of 1 float, the same, only in a frame whose number at `fresh` is `mark`, drawn or not
 
 # How a pipeline uses the depth buffer. `offset`: filled surfaces are pushed back by

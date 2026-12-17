@@ -147,6 +147,17 @@ def pair(+s: Solid, +c: Capsule) -> Near:
   Solid.least(Solid.pair_from(3n, s, c, V.y(center(s))),
     Solid.least(Solid.pair_from(3n, s, c, low), Solid.pair_from(3n, s, c, (low + height(c) : F32))))
 
+# ---------- Out of reach ----------
+
+# Is an upright line through (x, z), however long, more than `far` from the solid's box? It is measured
+# on the ground, to the upright box around it, so it never says so of a solid that is nearer. Most of
+# who is near in a crowd is out of reach, and this says it without looking for the nearest point.
+def Solid.off(+s: Solid, +x: F32, +z: F32, +far: F32) -> Bool:
+  Solid{+c, +a, +b, +d, +h, _} = s
+  +i = F32.max((F32.abs((x - V.x(c) : F32)) - (F32.abs(V.x(a)) * V.x(h) + F32.abs(V.x(b)) * V.y(h) + F32.abs(V.x(d)) * V.z(h)) : F32), 0.0)
+  +k = F32.max((F32.abs((z - V.z(c) : F32)) - (F32.abs(V.z(a)) * V.x(h) + F32.abs(V.z(b)) * V.y(h) + F32.abs(V.z(d)) * V.z(h)) : F32), 0.0)
+  F32.is_gt((i * i + k * k : F32), (far * far : F32))
+
 # ---------- Out of it ----------
 
 type Push is Data:
@@ -237,8 +248,16 @@ def Solid.push_near(+m: Near, +s: Solid, +c: Capsule) -> Push:
   +r = (radius(c) + round(s) : F32)
   Solid.push_at(F32.is_gt(gap, (r - touch() : F32)), F32.is_lt(gap, touch()), s, c, V.sub(p, b), gap, r)
 
+def Solid.push_if(off: Bool, +s: Solid, +c: Capsule) -> Push:
+  match off:
+    case True{}:
+      Push.None{}
+    case False{}:
+      Solid.push_near(pair(s, c), s, c)
+
 def push(+s: Solid, +c: Capsule) -> Push:
-  Solid.push_near(pair(s, c), s, c)
+  +p = foot(c)
+  Solid.push_if(Solid.off(s, V.x(p), V.z(p), (radius(c) + round(s) : F32)), s, c)
 
 # ---------- Its floor ----------
 
@@ -305,9 +324,16 @@ def Solid.falling(n: Nat, +f: Fall, at: Drop) -> Maybe<&2, F32>:
     case 1n+k Drop.At{+y}:
       Solid.falling(k, f, Solid.lower(f, y))
 
+def Solid.land_if(off: Bool, +s: Solid, +p: V.V3, +r: F32, +up: F32, +down: F32) -> Maybe<&2, F32>:
+  match off:
+    case True{}:
+      None{}
+    case False{}:
+      Solid.falling(32n, Fall{s, V.x(p), V.z(p), r, (V.y(p) + up : F32), (V.y(p) + r - down : F32)}, Drop.At{(V.y(p) + r + up : F32)})
+
 # Where the capsule's feet rest on the solid, from `up` above them to `down` below; none when the
 # solid is not under them there, is too steep, or is higher than `up`.
 def land(+s: Solid, +c: Capsule, +up: F32, +down: F32) -> Maybe<&2, F32>:
   +p = foot(c)
   +r = radius(c)
-  Solid.falling(32n, Fall{s, V.x(p), V.z(p), r, (V.y(p) + up : F32), (V.y(p) + r - down : F32)}, Drop.At{(V.y(p) + r + up : F32)})
+  Solid.land_if(Solid.off(s, V.x(p), V.z(p), (r + round(s) + touch() : F32)), s, p, r, up, down)

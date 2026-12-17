@@ -35,7 +35,8 @@
 #   (tools/gltf.ts).
 # - Cost: the mannequin (171 bones) takes about 0.1 ms per frame for
 #   pose + skin matrices on the JS target (docs/references/characters.md).
-#   A character far away costs as much as one that is near.
+#   One far away costs about a quarter less for each pose, and takes fewer
+#   of them (engine/anim/lod.bend).
 # - A shown clip takes the whole body. There is no blend into it or out of it, no mask by
 #   body part, no state machine: the clip shows, or locomotion does.
 # - A clip is made for the skeleton when it is added; a figure whose
@@ -61,7 +62,7 @@ import ./lean.bend as Lean
 import ./hand.bend as Hand
 
 type Figure is Data:
-  Figure{skeleton: Sk.Skeleton, skin: String, params: List<&2, Mat.Value>, idle: C.Clip, walk: C.Clip, helpers: List<&2, H.Prepared>, rest_model: List<&2, V.M4>, inverse: List<&2, A.Affine>, clips: List<&2, C.Clip>, shown: U32, on: Bool, trial: C.Clip, legs: Feet.Legs, lean: List<&2, Lean.Turn>, fingers: List<&2, Hand.Curl>, room: R.Box}
+  Figure{skeleton: Sk.Skeleton, skin: String, params: List<&2, Mat.Value>, idle: C.Clip, walk: C.Clip, helpers: H.Rules, rest_model: List<&2, V.M4>, inverse: List<&2, A.Affine>, clips: List<&2, C.Clip>, shown: U32, on: Bool, trial: C.Clip, legs: Feet.Legs, lean: List<&2, Lean.Turn>, fingers: List<&2, Hand.Curl>, room: R.Box}
 
 # No clip: one second of nothing.
 def no_clip() -> C.Clip:
@@ -103,7 +104,7 @@ def Fig.room_of(+s: Sk.Skeleton, +rest: List<&2, V.M4>) -> R.Box:
     V.dist(Fig.head_of(s, rest, "upper_arm.L"), Fig.head_of(s, rest, "upper_arm.R")), Fig.widest(bones)), Fig.top(bones))
 
 def Fig.made(+s: Sk.Skeleton, +skin: String, rules: List<&2, H.Rule>, +walk: C.Clip, +rest: List<&2, V.M4>) -> Figure:
-  Figure{s, skin, [Mat.Value{"time", [0.0]}, Mat.Value{"speed", [0.0]}, Mat.Value{"grip", [0.0]}, Mat.Value{"bones", [pick_n(String.eq(skin, ""), 1.0, 0.0)]}], G.idle(s), walk, H.prepare(s, rules), rest, Skin.inverse_rest(s), Nil{}, 0, False{}, no_clip(), Feet.legs(s, rest, walk), Lean.turns(s, rest), Hand.curls(s), Fig.room_of(s, rest)}
+  Figure{s, skin, [Mat.Value{"time", [0.0]}, Mat.Value{"speed", [0.0]}, Mat.Value{"grip", [0.0]}, Mat.Value{"bones", [pick_n(String.eq(skin, ""), 1.0, 0.0)]}], C.ordered(G.idle(s)), C.ordered(walk), H.prepare(s, rules), rest, Skin.inverse_rest(s), Nil{}, 0, False{}, no_clip(), Feet.legs(s, rest, walk), Lean.turns(s, rest), Hand.curls(s), Fig.room_of(s, rest)}
 
 # A figure for a skeleton, standing at time 0, with the code-made clips
 # and the rules of its helper bones (engine/anim/helpers.bend). Its bones show
@@ -134,7 +135,7 @@ def walk(f: Figure) -> C.Clip:
   Figure{_, _, _, _, w, _, _, _, _, _, _, _, _, _, _, _} = f
   w
 
-def helpers(f: Figure) -> List<&2, H.Prepared>:
+def helpers(f: Figure) -> H.Rules:
   Figure{_, _, _, _, _, h, _, _, _, _, _, _, _, _, _, _} = f
   h
 
@@ -244,14 +245,45 @@ def clip_at(cs: List<&2, C.Clip>, +n: U32, other: C.Clip) -> C.Clip:
 def shown_clip(+f: Figure) -> C.Clip:
   clip_at(clips(f), shown(f), trial(f))
 
-# The body's pose before the hands, the floor and the helpers: locomotion
-# (the idle and the walk, mixed by speed), or the shown clip alone.
-def body(locomotion: Bool, +f: Figure, +rest: P.Pose) -> P.Pose:
+# Locomotion: the idle and the walk, mixed by speed.
+def Fig.mixed(+f: Figure, +rest: P.Pose) -> P.Pose:
+  B.mix(C.sample(idle(f), rest, param(f, "time")), C.sample(walk(f), rest, walk_time(f)), walk_weight(f))
+
+# The same with one of them alone when the other counts for less than this, a millimeter or so of a hand:
+# a character among others is never quite at the walk's speed.
+def Fig.nothing() -> F32: 0.002
+
+def Fig.gait(stands: Bool, walks: Bool, +f: Figure, +rest: P.Pose) -> P.Pose:
+  match stands walks:
+    case True{} _:
+      C.sample(idle(f), rest, param(f, "time"))
+    case False{} True{}:
+      C.sample(walk(f), rest, walk_time(f))
+    case False{} False{}:
+      Fig.mixed(f, rest)
+
+def Fig.locomotion(short: Bool, +f: Figure, +rest: P.Pose) -> P.Pose:
+  match short:
+    case True{}:
+      Fig.gait(F32.is_le(walk_weight(f), Fig.nothing()), F32.is_ge(walk_weight(f), (1.0 - Fig.nothing() : F32)), f, rest)
+    case False{}:
+      Fig.mixed(f, rest)
+
+# The body's pose before the hands, the floor and the helpers: locomotion, or the shown clip alone.
+def body(locomotion: Bool, +short: Bool, +f: Figure, +rest: P.Pose) -> P.Pose:
   match locomotion:
     case True{}:
-      B.mix(C.sample(idle(f), rest, param(f, "time")), C.sample(walk(f), rest, walk_time(f)), walk_weight(f))
+      Fig.locomotion(short, f, rest)
     case False{}:
       C.sample(shown_clip(f), rest, param(f, "time"))
+
+# The clip that says how it moves: the walk in locomotion, or the one that shows.
+def playing(+f: Figure) -> C.Clip:
+  Bool.pick(C.Clip, U32.is_eq(shown(f), 0), walk(f), shown_clip(f))
+
+# How fast its time runs while it plays: seconds of it in a second.
+def pace(+f: Figure) -> F32:
+  pick_f(U32.is_eq(shown(f), 0), rate(f), 1.0)
 
 # How much of what shows is the walk: none of a clip that is not locomotion.
 def Fig.walking(+f: Figure) -> F32:
@@ -260,13 +292,16 @@ def Fig.walking(+f: Figure) -> F32:
 # The pose the figure takes now on a floor: the body (locomotion or the
 # shown clip); the hands closed by grip; the trunk leaning as the slope
 # asks (engine/anim/lean.bend); the feet on the floor (engine/anim/feet.bend); then the helper bones' rules on top. Gregory's
-# pipeline: sample, blend, post-process.
-def pose_on(+f: Figure, +floor: Feet.Floor) -> P.Pose:
+# pipeline: sample, blend, post-process. `short` leaves out what does not show from afar.
+def Fig.posed(+short: Bool, +f: Figure, +floor: Feet.Floor) -> P.Pose:
   +s = skeleton(f)
   +rest = P.rest(s)
   +walking = Fig.walking(f)
-  +held = Hand.grip(fingers(f), body(U32.is_eq(shown(f), 0), f, rest), param(f, "grip"))
+  +held = Hand.grip(fingers(f), body(U32.is_eq(shown(f), 0), short, f, rest), param(f, "grip"))
   H.apply(helpers(f), Feet.stand(Lean.lean(held, lean(f), legs(f), floor, Lean.step(walk(f)), walking), legs(f), floor, walking))
+
+def pose_on(+f: Figure, +floor: Feet.Floor) -> P.Pose:
+  Fig.posed(False{}, f, floor)
 
 # The same on its own flat floor.
 def pose(+f: Figure) -> P.Pose:
@@ -308,7 +343,12 @@ def lines_matrix(+f: Figure, +m: V.M4) -> List<&2, F32>:
 # The two a renderer draws: standing where m puts it, on a floor. The first is the skinning matrices
 # of its pose (engine/anim/skin.bend), written into the frame's block; the second, its bones' lines.
 def put_palette(+f: Figure, +floor: Feet.Floor, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
-  Skin.put(skeleton(f), pose_on(f, floor), m, inverse(f), bones, at, buf)
+  Skin.put(skeleton(f), pose_on(f, floor), m, inverse(f), False{}, bones, at, buf)
+
+# The first of a character far away, measured from its own feet: the shorter way, which is the same to
+# a millimeter or so.
+def put_far(+f: Figure, +floor: Feet.Floor, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+  Skin.put(skeleton(f), Fig.posed(True{}, f, floor), Tr.to_m4(Tr.identity()), inverse(f), True{}, bones, at, buf)
 
 def lines_on(+f: Figure, +floor: Feet.Floor, +m: V.M4) -> List<&2, F32>:
   P.lines_matrix(skeleton(f), pose_on(f, floor), m)

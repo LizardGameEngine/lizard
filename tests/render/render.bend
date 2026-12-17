@@ -179,7 +179,7 @@ def line_names_declared() -> Bool:
 def skin_names_declared() -> Bool:
   (declares(Builtin.skinned_vert(), "u_vp") && declares(Builtin.skinned_vert(), "u_bones") && declares(Builtin.skinned_frag(), "u_tex")
     && declares(Builtin.skinned_frag(), "u_textured") && declares(Builtin.skinned_frag(), "u_tint") && declares(Builtin.skinned_frag(), "u_sun")
-    && declares(Builtin.skinned_frag(), "u_eye"))
+    && declares(Builtin.skinned_frag(), "u_eye") && declares(Builtin.skinned_vert(), "u_place") && declares(Builtin.skinned_vert(), "u_pose"))
 
 def mesh_names_declared() -> Bool:
   (declares(Builtin.mesh_vert(), "u_vp") && declares(Builtin.mesh_vert(), "u_model"))

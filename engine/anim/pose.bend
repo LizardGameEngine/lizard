@@ -133,6 +133,34 @@ def turn_all(p: Pose, +ts: List<&2, Turned>) -> Pose:
   Pose{xs} = p
   Pose{Pose.turn_go(xs, Pose.next_is(ts, 0), ts, 0)}
 
+def Pose.is_next(bones: List<&2, U32>, +i: U32) -> Bool:
+  match bones:
+    case Nil{}:
+      False{}
+    case h <> _:
+      U32.is_eq(h, i)
+
+def Pose.rotations_go(ls: List<&2, Tr.Transform>, here: Bool, +bones: List<&2, U32>, +i: U32) -> List<&2, Q.Q>:
+  match ls:
+    case Nil{}:
+      Nil{}
+    case l <> lt:
+      match here:
+        case False{}:
+          Pose.rotations_go(lt, Pose.is_next(bones, (i + 1 : U32)), bones, (i + 1 : U32))
+        case True{}:
+          match bones:
+            case Nil{}:
+              Nil{}
+            case _ <> +t:
+              Tr.rotation(l) <> Pose.rotations_go(lt, Pose.is_next(t, (i + 1 : U32)), t, (i + 1 : U32))
+
+# The local rotations of some bones, in one walk of the pose. The bones come in the skeleton's order,
+# each once, and are in the pose: turn_all's rule.
+def rotations(p: Pose, +bones: List<&2, U32>) -> List<&2, Q.Q>:
+  Pose{xs} = p
+  Pose.rotations_go(xs, Pose.is_next(bones, 0), bones, 0)
+
 # Model pose
 # ==========
 

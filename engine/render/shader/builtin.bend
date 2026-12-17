@@ -104,10 +104,14 @@ def mesh_frag(+base: N.Node) -> IR.Program:
 # in a float texture, one bone per row of 4 texels (one matrix column
 # each), because WebGL2 only promises 256 uniform vectors in a vertex
 # shader: about 60 bones as uniforms, and the reference rig has 171.
+#
+# The texture has two poses, one after the other, and u_pose says where each
+# begins and how far from the older to the newer the skin is (engine/render/frame/
+# crowd.bend). At 1 only the newer is read. u_place is where the character stands.
 
-# Bone i's matrix: the four texels of row i of u_bones.
-def bone(i: IR.Expr) -> IR.Expr:
-  +row = IR.call1(IR.ToInt{}, i)
+# Bone i's matrix: the four texels of row i of u_bones, of the pose that begins at row `first`.
+def bone(i: IR.Expr, first: IR.Expr) -> IR.Expr:
+  +row = IR.add(IR.call1(IR.ToInt{}, i), IR.call1(IR.ToInt{}, first))
   +tex = var("u_bones", IR.Tex{})
   IR.Make{IR.M4{}, IR.args4(
     IR.call2(IR.Fetch{}, tex, IR.Make{IR.IV2{}, IR.args2(IR.LitI{0}, row)}),
@@ -115,28 +119,36 @@ def bone(i: IR.Expr) -> IR.Expr:
     IR.call2(IR.Fetch{}, tex, IR.Make{IR.IV2{}, IR.args2(IR.LitI{2}, row)}),
     IR.call2(IR.Fetch{}, tex, IR.Make{IR.IV2{}, IR.args2(IR.LitI{3}, row)}))}
 
-def skinned_vert() -> IR.Program:
+# A vertex's four bones in a pose, by their weights.
+def bones(+first: IR.Expr) -> IR.Expr:
   +w = var("a_weights", IR.V4{})
   +j = var("a_joints", IR.UV4{})
+  IR.add(IR.add(IR.add(
+    IR.mul(IR.Part{w, "x"}, bone(IR.Part{j, "x"}, first)),
+    IR.mul(IR.Part{w, "y"}, bone(IR.Part{j, "y"}, first))),
+    IR.mul(IR.Part{w, "z"}, bone(IR.Part{j, "z"}, first))),
+    IR.mul(IR.Part{w, "w"}, bone(IR.Part{j, "w"}, first)))
+
+def skinned_vert() -> IR.Program:
   +m = var("m", IR.M4{})
+  +pose = var("u_pose", IR.V3{})
+  +place = var("u_place", IR.M4{})
+  +mix : IR.Expr = IR.Part{pose, "z"}
   IR.Program{IR.Vertex{},
-    [slot("u_vp", IR.M4{})],
+    [slot("u_vp", IR.M4{}), slot("u_place", IR.M4{}), slot("u_pose", IR.V3{})],
     [slot("u_bones", IR.Tex{})],
     [slot("a_pos", IR.V3{}), slot("a_normal", IR.V3{}), slot("a_uv", IR.V2{}),
      slot("a_joints", IR.UV4{}), slot("a_weights", IR.V4{})],
     [slot("v_normal", IR.V3{}), slot("v_uv", IR.V2{}), slot("v_world", IR.V3{})],
-    IR.Let{"m", IR.M4{},
-      IR.add(IR.add(IR.add(
-        IR.mul(IR.Part{w, "x"}, bone(IR.Part{j, "x"})),
-        IR.mul(IR.Part{w, "y"}, bone(IR.Part{j, "y"}))),
-        IR.mul(IR.Part{w, "z"}, bone(IR.Part{j, "z"}))),
-        IR.mul(IR.Part{w, "w"}, bone(IR.Part{j, "w"}))),
-    IR.Set{IR.Out{"v_normal"}, IR.mul(IR.call1(IR.Mat3Of{}, m), var("a_normal", IR.V3{})),
+    IR.Let{"m", IR.M4{}, bones(IR.Part{pose, "x"}),
+    IR.When{IR.Bin{IR.Lt{}, mix, IR.Lit{1.0}},
+      IR.Set{IR.Local{"m"}, IR.add(IR.mul(mix, m), IR.mul(IR.sub(IR.Lit{1.0}, mix), bones(IR.Part{pose, "y"}))), IR.Stop{}},
+    IR.Set{IR.Out{"v_normal"}, IR.mul(IR.call1(IR.Mat3Of{}, place), IR.mul(IR.call1(IR.Mat3Of{}, m), var("a_normal", IR.V3{}))),
     IR.Set{IR.Out{"v_uv"}, var("a_uv", IR.V2{}),
-    IR.Let{"world", IR.V4{}, IR.mul(m, IR.vec4_of(var("a_pos", IR.V3{}), IR.Lit{1.0})),
+    IR.Let{"world", IR.V4{}, IR.mul(place, IR.mul(m, IR.vec4_of(var("a_pos", IR.V3{}), IR.Lit{1.0}))),
     IR.Set{IR.Out{"v_world"}, IR.Part{var("world", IR.V4{}), "xyz"},
     IR.Set{IR.Position{}, IR.mul(var("u_vp", IR.M4{}), var("world", IR.V4{})),
-    IR.Stop{}}}}}}}}
+    IR.Stop{}}}}}}}}}
 
 # Light: one sun and the sky. Wrapped diffuse ("half Lambert": the shadow
 # side never goes black) keeps a stylized, soft look; a faint rim from the

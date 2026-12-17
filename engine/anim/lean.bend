@@ -129,21 +129,42 @@ def Lean.turns_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.M4>) -> List<&2,
     case False{}:
       Nil{}
 
-# The bones of a skeleton that lean, once for a skeleton. `rest` is its rest model pose. One without
+def Lean.bone(t: Turn) -> U32:
+  Turn{b, _, _} = t
+  b
+
+def Lean.before(a: Turn, b: Turn) -> Bool:
+  U32.is_le(Lean.bone(a), Lean.bone(b))
+
+# The bones of a skeleton that lean, in its order, once for a skeleton. `rest` is its rest model pose. One without
 # hips, a back bone, a neck or legs does not lean.
 def turns(+s: Sk.Skeleton, +rest: List<&2, V.M4>) -> List<&2, Turn>:
-  Lean.turns_if((Feet.found(s, "hips") && Feet.found(s, "neck") && Feet.found(s, "upper_leg.L") && F32.is_gt(Lean.count(Lean.back(), s), 0.0)), s, rest)
+  List.sort(~Turn, ~Lean.before, Lean.turns_if((Feet.found(s, "hips") && Feet.found(s, "neck") && Feet.found(s, "upper_leg.L") && F32.is_gt(Lean.count(Lean.back(), s), 0.0)), s, rest))
 
 # ---------- The pose ----------
 
-# Every bone turned by its share of `by`, in radians.
-def bend(ts: List<&2, Turn>, +p: P.Pose, +by: F32) -> P.Pose:
+def Lean.bones(ts: List<&2, Turn>) -> List<&2, U32>:
   match ts:
     case Nil{}:
-      p
-    case Con{Turn{+i, axis, share}, t}:
-      +own = P.local_at(p, i)
-      bend(t, P.set(p, i, Tr.with_rotation(own, Q.normalize(Q.mul(Q.axis_angle(axis, (share * by : F32)), Tr.rotation(own))))), by)
+      Nil{}
+    case h <> t:
+      Lean.bone(h) <> Lean.bones(t)
+
+# `now` is how each of them is turned.
+def Lean.bent(ts: List<&2, Turn>, now: List<&2, Q.Q>, +by: F32) -> List<&2, P.Turned>:
+  match ts:
+    case Nil{}:
+      Nil{}
+    case Con{Turn{i, axis, share}, t}:
+      match now:
+        case Nil{}:
+          Nil{}
+        case own <> more:
+          P.Turned{i, Q.normalize(Q.mul(Q.axis_angle(axis, (share * by : F32)), own))} <> Lean.bent(t, more, by)
+
+# Every bone turned by its share of `by`, in radians. The bones are in the skeleton's order (turns).
+def bend(+ts: List<&2, Turn>, +p: P.Pose, +by: F32) -> P.Pose:
+  P.turn_all(p, Lean.bent(ts, P.rotations(p, Lean.bones(ts)), by))
 
 def Lean.walked(walks: Bool, +p: P.Pose, +ts: List<&2, Turn>, +x: Feet.Legs, +f: Feet.Floor, +step: F32, +walking: F32) -> P.Pose:
   match walks:

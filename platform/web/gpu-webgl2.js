@@ -117,15 +117,16 @@ export function createBackend(canvas, { antialias }) {
       textures.set(id, { texture });
     },
 
-    // w x h texels of four floats, filled every frame from the block's numbers at `at`.
-    texels(id, w, h, at) {
+    // w x h texels of four floats, the block's numbers at `at`. A frame fills the rows its two numbers
+    // at `rows` say: the first, and how many.
+    texels(id, w, h, at, rows) {
       dropTexture(id);
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      textures.set(id, { texture, w, h, at });
+      textures.set(id, { texture, w, h, at, rows });
     },
 
     // w x h texels of one float, filled from the block's numbers at `at` in a frame whose number at
@@ -172,7 +173,13 @@ export function createBackend(canvas, { antialias }) {
         gl.bindTexture(gl.TEXTURE_2D, tex.texture);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tex.w, tex.h, gl.RED, gl.FLOAT, block.subarray(tex.at, tex.at + tex.w * tex.h));
       }
-      const filled = new Set();   // block textures and streams already filled in this frame
+      for (const tex of textures.values()) if (tex.rows !== undefined && block[tex.rows + 1] > 0) {
+        const first = block[tex.rows], count = block[tex.rows + 1], row = tex.w * 4;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex.texture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, tex.w, count, gl.RGBA, gl.FLOAT, block.subarray(tex.at + first * row, tex.at + (first + count) * row));
+      }
+      const filled = new Set();   // streams already filled in this frame
       for (const draw of pass.draws) {
         if (!vis[draw.vis]) continue;
         const mesh = meshes.get(draw.mesh), pipeline = pipelines.get(draw.pipeline), bound = binds.get(draw.bind);
@@ -190,10 +197,6 @@ export function createBackend(canvas, { antialias }) {
             const tex = textures.get(entry.texture);
             gl.activeTexture(gl.TEXTURE0 + entry.unit);
             gl.bindTexture(gl.TEXTURE_2D, tex ? tex.texture : null);
-            if (tex && tex.at !== undefined && tex.mark === undefined && !filled.has(tex)) {
-              filled.add(tex);
-              gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tex.w, tex.h, gl.RGBA, gl.FLOAT, block.subarray(tex.at, tex.at + tex.w * tex.h * 4));
-            }
             gl.uniform1i(uniform.at, entry.unit);
           } else if (uniform.set) uniform.set(uniform.at, block.subarray(entry.at, entry.at + entry.count));
         }

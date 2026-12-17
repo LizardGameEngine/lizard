@@ -107,7 +107,8 @@ type Item is Data:
 
 # A character: its place in the scene's list, its skin (no name: none) and the skin's place in
 # the assets, how many numbers its bone lines are, whether they are shown, and where its bone
-# matrices, its parts' "has a picture" numbers and its bone lines begin in the frame block.
+# matrices (two poses of them, frame/crowd.bend), its parts' "has a picture" numbers and its bone
+# lines begin in the frame block.
 type Rig is Data:
   Rig{thing: U32, skin: As.Skin, index: U32, lines: U32, shown: Bool, palette: U32, flags: U32, lines_at: U32}
 
@@ -285,9 +286,20 @@ def Sync.rigs(xs: List<&2, S.Thing>, +i: U32, +s: S.Scene, +as: As.Assets) -> Li
     case +h <> t:
       List.append(&2, Rig, Sync.rig_if(S.is_rigged(h), i, s, h, as), Sync.rigs(t, (i + 1 : U32), s, as))
 
-# What a rig takes of the frame block: 16 numbers a bone, one a part, and its bone lines.
+# What a rig takes of the frame block for its skin, besides its parts' numbers: two poses of 16 numbers
+# a bone, and then its own: the matrix of its place (16); the first row of the pose drawn, the first
+# row of the one before, and how far from that one to it (3); the first of the rows that are new in this
+# frame, and how many (2).
+def own() -> U32: 21
+def pose_at() -> U32: 16
+def rows_at() -> U32: 19
+
+def Sync.poses(+sk: As.Skin) -> U32:
+  (As.skin_bones(sk) * 32 : U32)
+
+# What it takes of it all: that, one number a part, and its bone lines.
 def Sync.rig_width(+sk: As.Skin, +lines: U32) -> U32:
-  (As.skin_bones(sk) * 16 + Sync.parts(sk) + lines : U32)
+  (Sync.poses(sk) + own() + Sync.parts(sk) + lines : U32)
 
 def Sync.rigs_placed(xs: List<&2, Rig>, +at: U32) -> List<&2, Rig>:
   match xs:
@@ -295,7 +307,7 @@ def Sync.rigs_placed(xs: List<&2, Rig>, +at: U32) -> List<&2, Rig>:
       Nil{}
     case h <> t:
       Rig{i, +sk, k, +n, shown, _, _, _} = h
-      +flags = (at + As.skin_bones(sk) * 16 : U32)
+      +flags = (at + Sync.poses(sk) + own() : U32)
       Rig{i, sk, k, n, shown, at, flags, (flags + Sync.parts(sk) : U32)} <> Sync.rigs_placed(t, (at + Sync.rig_width(sk, n) : U32))
 
 def Sync.rigs_end(xs: List<&2, Rig>, +at: U32) -> U32:
@@ -422,6 +434,11 @@ def rig_shown(r: Rig) -> Bool:
 def rig_palette(r: Rig) -> U32:
   Rig{_, _, _, _, _, p, _, _} = r
   p
+
+# Where its own numbers begin: after its two poses, before its parts'.
+def rig_own(r: Rig) -> U32:
+  Rig{_, _, _, _, _, _, f, _} = r
+  (f - own() : U32)
 
 def rig_flags(r: Rig) -> U32:
   Rig{_, _, _, _, _, _, f, _} = r
@@ -601,6 +618,8 @@ def Sync.part_binds(ps: List<&2, As.Part>, +i: U32, +k: U32, +p: U32, +flags: U3
       As.Part{_, _, url} = h
       G.Bind{of_thing(i, (its_part() + p : U32)), skin_pipeline(),
         [G.Floats{"u_vp", B.vp(), 16},
+         G.Floats{"u_place", (flags - own() : U32), 16},
+         G.Floats{"u_pose", (flags - own() + pose_at() : U32), 3},
          G.Sampler{"u_bones", 1, of_thing(i, its_bones())},
          G.Sampler{"u_tex", 0, Sync.picture_id(Bool.not(String.is_empty(url)), k, p)},
          G.Floats{"u_textured", (flags + p : U32), 1},
@@ -611,7 +630,7 @@ def Sync.part_binds(ps: List<&2, As.Part>, +i: U32, +k: U32, +p: U32, +flags: U3
 def Sync.skinned_if(has: Bool, +i: U32, +sk: As.Skin, +k: U32, +palette: U32, +flags: U32) -> List<&2, G.Cmd>:
   match has:
     case True{}:
-      G.Texture{of_thing(i, its_bones()), G.Texels{4, As.skin_bones(sk), palette}} <> Sync.part_binds(As.skin_parts(sk), i, k, 0, flags)
+      G.Texture{of_thing(i, its_bones()), G.Texels{4, (As.skin_bones(sk) * 2 : U32), palette, (flags - own() + rows_at() : U32)}} <> Sync.part_binds(As.skin_parts(sk), i, k, 0, flags)
     case False{}:
       Nil{}
 

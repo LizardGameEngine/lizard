@@ -1,8 +1,8 @@
 # References: many characters
 
 For `engine/anim/skin.bend`, `engine/anim/pose.bend` (turn_all), `engine/anim/hand.bend`,
-`engine/anim/helpers.bend`, `engine/core/affine.bend`, `engine/physics/grid.bend` and the characters in
-`engine/render/render.bend`. Worked on 2026-12-16 on a Mac M5, with other programs running: every
+`engine/anim/helpers.bend`, `engine/anim/lod.bend`, `engine/core/affine.bend`, `engine/physics/grid.bend`,
+`engine/physics/solid.bend` (Solid.off) and the characters in `engine/render/` (`render.bend`, `frame/crowd.bend`). Worked on 2026-12-16 on a Mac M5, with other programs running: every
 number here moves by a third or so from one run to the next.
 
 ## What was found
@@ -70,9 +70,79 @@ A world with thousands of large things will need a tree, or layers, for them.
 
 Gregory's *Game Engine Architecture*, and the source of Unreal and Unity, were not read for this.
 
+## Fewer poses for who is far
+
+`engine/anim/lod.bend` has the rules and the levers, `engine/render/frame/crowd.bend` what each character does
+in a frame. Everything above this section was measured before it.
+
+Read on 2026-12-16:
+
+- Unreal, Animation Budget Allocator
+  (https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine):
+  a fixed time for animation (1 ms unless told otherwise), characters ranked, the first ones posed more often,
+  and a mix between two poses for the others. Its Skeletal Mesh LODs
+  (https://dev.epicgames.com/documentation/en-us/unreal-engine/skeletal-mesh-lods-in-unreal-engine) take bones
+  out by level. The sizes at which it skips frames were looked for and not found.
+- Unity, LOD Group (https://docs.unity3d.com/Manual/class-LODGroup.html) and its page on animation performance
+  (https://docs.unity3d.com/Manual/MecanimPeformanceandOptimization.html): levels of a mesh by its size in the
+  picture, and no animation out of the picture. Posing far ones less often is left to who makes the game.
+- O3DE, `SimpleLODComponent.cpp`
+  (https://github.com/o3de/o3de/blob/development/Gems/EMotionFX/Code/Source/Integration/Components/SimpleLODComponent.cpp):
+  distances of 10, 20, 30 m, each with its bones and its poses a second.
+- Gregory, *Game Engine Architecture* (2009): levels by size in the picture, only for the mesh.
+
+Chosen: Unreal's ranking with fixed rates, and not a budget, so a scene looks the same on every run. The pose
+is worked out ahead and the GPU mixes the last two, so in a steady walk nothing is shown late, and a new pose
+never jumps.
+
+| Level | Poses a second | Half are wrong by at most | The worst |
+| --- | --- | --- | --- |
+| The 20 biggest in the picture | every frame | 0 | 0 |
+| A person up to 16 m | 30 | 1 mm | 18 mm |
+| 16 to 22 m | 15 | 5 mm | 41 mm |
+| Farther | 10 | 12 mm | 62 mm |
+
+Forty mannequins walking at one speed, against the pose of the moment. What is counted is the worst of the 171
+bones of each character in each frame: the toes, as they meet the ground. In the half second in which a walk
+begins it gets to 10 cm (12 on a hill), because the pose ahead was made for the speed of before. The picture
+does not change pace more sharply than the exact pose does (45 mm in a frame squared, against 41). A clip with
+a bone faster than 10 radians a second takes more poses.
+
+Fewer bones far away (no fingers, no helper bones) was tried and left out: about a fifth of a pose, under 1 ms
+of a frame at 12 m with the processor four times slower.
+
+A pose also costs less now for everyone: the clip, the helper rules and the trunk each read the bones in one
+walk. 459,648 numbers of 168 poses are equal to those of before, and the five test pictures are the same to
+the pixel.
+
+## Who is out of reach
+
+Nearly all of a tick was the nearest point between neighbors, looked for also when they were clearly apart.
+`Solid.off` (`engine/physics/solid.bend`) says first, from the box around the solid, that it is out of reach. A tick
+of 100 people 1.1 m apart went from 2.3 to 0.7 ms, 0.5 m apart from 6.2 to 1.3, and of 300 from 8.6 to 2.4.
+Random crowds end in the same places to the last digit: 72,000 ticks among boxes, balls and capsules.
+
+## The frame after both
+
+Frames a second in the exported game, 1440 x 900 at two pixels a point, everyone walking, on the M5 with other
+programs running (load 11), one run after the other. In "before" and "now" everyone collides.
+
+| Characters | Processor | Camera | Before | Now | Now, if only one collides |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 4x slower | 12 m | 7 to 10 | 67 to 70 | 69 to 71 |
+| 300 | 4x slower | 12 m | 2 | 18 to 24 | 29 to 35 |
+| 100 | 4x slower | whole crowd | 6 | 14 to 18 | 25 to 37 |
+| 300 | 4x slower | whole crowd | 1 to 2 | 5 to 6 | 6 to 9 |
+| 300 | M5 | 12 m | 41 to 50 | 120 | 120 |
+| 300 | M5 | whole crowd | 10 to 16 | 92 to 118 | 57 to 100 |
+
+**From 12 m about 45 of the 100 are in the picture**; the others walk and collide out of it. With all 100 in the
+picture the processor four times slower does not reach 60. With the machine quieter (load 4) that row was 32.
+
 ## Not done
 
-- **Not measured on a phone**, nor in Firefox or Safari.
-- A far character has as many bones, and moves as often, as a near one. Unreal lowers both with distance
-  (remembered, not read). It is what 100 characters on a phone need next.
-- The GPU gets all the bones of everyone in every frame, and a draw for each part of each skin.
+- **Not measured on a phone**, a weak PC, nor in Firefox or Safari. "4x slower" slows the processor only.
+- All in the picture at once, far away, still costs too much: a person 10 pixels high takes 10 poses a second and
+  has all its bones and its whole mesh.
+- The levers do not follow the machine: nothing measures the frame, as Unreal's budget does.
+- The GPU gets only the poses that are new, but there is still a draw for each part of each skin.
