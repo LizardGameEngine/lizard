@@ -33,6 +33,10 @@ def frames(n: Nat, +s: S.Scene) -> S.Scene:
 def probe() -> S.Scene:
   S.scene([S.with_scripts(S.actor("Probe", Tr.identity(), S.Hidden{}), [At.of("Lifecycle", Arena.defaults("Lifecycle"))])])
 
+# The scene with its first actor turned on or off, as the hierarchy's checkbox does.
+def switched(+s: S.Scene, +to: Bool) -> S.Scene:
+  S.put(s, 0, S.with_enabled(S.at(s, 0), to))
+
 def Test.first(as: List<&2, At.Attached>) -> Val.Value:
   match as:
     case Nil{}:
@@ -46,5 +50,7 @@ def log(+s: S.Scene, +i: U32) -> String:
 
 def checks() -> List<&2, Check>:
   [Check{"before a frame, nothing was called", String.eq(log(probe(), 0), "")},
-   Check{"the first frame: on_create, awake, then start, then update", String.eq(log(frames(1n, probe()), 0), "casu")},
-   Check{"the frames after only update", String.eq(log(frames(3n, probe()), 0), "casuuu")}]
+   Check{"the first frame: on_create, awake, on_enable, then start, then update", String.eq(log(frames(1n, probe()), 0), "caesu")},
+   Check{"the frames after only update", String.eq(log(frames(3n, probe()), 0), "caesuuu")},
+   Check{"on an actor that is off, the script wakes and starts, and is not enabled and does not update", String.eq(log(frames(3n, switched(probe(), False{})), 0), "cas")},
+   Check{"...and when the actor is turned on, it is enabled and updates", String.eq(log(frames(2n, switched(frames(3n, switched(probe(), False{})), True{})), 0), "caseuu")}]

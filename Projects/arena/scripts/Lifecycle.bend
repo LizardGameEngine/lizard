@@ -2,7 +2,7 @@
 # the tests (Tests/script/lifecycle.bend), and to read: the functions a script may define are in it,
 # in the order the engine calls them.
 #
-#   c on_create   a awake   s start   u update
+#   c on_create   a awake   e on_enable   s start   u update
 
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
@@ -30,6 +30,11 @@ def on_create(+s: State) -> State:
 # PostInitializeComponents).
 def awake(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
   (game_object, script, Lifecycle.logged(s, "a"))
+
+# It was turned on: after awake when it wakes on, and each time its own switch or its actor's turns
+# it on again (Unity's OnEnable, Unreal's Activate).
+def on_enable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "e"))
 
 # Every script of the scene has woken (Unity's Start, Unreal's BeginPlay).
 def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:

@@ -112,7 +112,7 @@ export const noHooks = { has: () => false, ticks: [] };
 const CALLS = [
   { pattern: "Create{}", def: "on_create", fields: true },
   { pattern: "Awake{}", def: "awake", more: "" },
-  { pattern: "Enable{}" },
+  { pattern: "Enable{}", def: "on_enable", more: "" },
   { pattern: "Start{}", def: "start", more: "" },
   { pattern: "Disable{}" },
   { pattern: "Destroy{why}" },
