@@ -197,8 +197,9 @@ slower: the rows above "Before" were measured another way and are not to be comp
 ## Not done
 
 - **Not measured on a phone**, a weak PC, nor in Firefox or Safari. "4x slower" slows the processor only.
-- 300 in the picture with the processor four times slower: 6 frames a second. Sharing poses (Unreal's Animation
-  Sharing, Unity's Animation Instancing) and a client that walks only its own character are what is left.
+- 300 in the picture with the processor four times slower: 7 frames a second. With far characters walking
+  less often only while the machine falls behind (`docs/references/authority.md`), 19. Sharing poses
+  (Unreal's Animation Sharing, Unity's Animation Instancing) is what is left.
 - Every character has all its bones and its whole mesh at any distance.
 - The levers do not follow the machine: nothing measures the frame, as Unreal's budget does.
 - The GPU gets only the poses that are new, but there is still a draw for each part of each skin.

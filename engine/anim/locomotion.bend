@@ -33,7 +33,8 @@
 # - Turning turns the whole body at once (no turn-in-place clip), and it cannot step back or
 #   sideways while facing ahead (no clips for it).
 # - A child character takes the direction as its parent's, not the World's.
-# - Every character in the scene reads the same actions: there is no "the player's character".
+# - Every character in the scene reads the same actions. In Play the first one is the player's; when
+#   the machine falls behind, far ones walk less often (engine/play/authority.bend).
 
 import Base
 import ../core/vec.bend as V
@@ -186,6 +187,25 @@ def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.
 # Every character in the scene, driven by the same input, among the solids where the tick began.
 def drive(+s: S.Scene, +i: Input, +dt: F32) -> S.Scene:
   S.with_things(s, drive_go(S.things(s), s, B.crowd(s), Gr.of(s), i, dt))
+
+# ---------- Some of them ----------
+
+# drive, for the characters whose place in `walks` is True: the others stay as they are. A thing past
+# the end of `walks` walks (engine/play/authority.bend).
+def Loco.some_go(ws: List<&2, Bool>, xs: List<&2, S.Thing>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+  match ws:
+    case Nil{}:
+      drive_go(xs, s, bs, g, i, dt)
+    case Con{+w, wt}:
+      match xs:
+        case Nil{}:
+          Nil{}
+        case +h <> t:
+          +go = (w && S.is_rigged(h))
+          Loco.held(go, s, bs, g, h, Loco.when_rigged(go, h, i, dt), dt) <> Loco.some_go(wt, t, s, bs, g, i, dt)
+
+def drive_some(+s: S.Scene, +i: Input, +dt: F32, ws: List<&2, Bool>) -> S.Scene:
+  S.with_things(s, Loco.some_go(ws, S.things(s), s, B.crowd(s), Gr.of(s), i, dt))
 
 # ---------- Before the first tick ----------
 
