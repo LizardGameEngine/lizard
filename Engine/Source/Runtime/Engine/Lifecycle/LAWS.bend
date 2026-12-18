@@ -49,6 +49,11 @@ law a_switch_keeps_the_function:
   for to: Bool
   {Tick.slot(Tick.with_enabled(r, to)) == Tick.slot(r) : U32}
 
+# LAW: a function turned to what it already is does not change.
+law a_switch_to_the_same_changes_nothing:
+  for r: Tick.Running
+  {Tick.with_enabled(r, Tick.enabled(Tick.function(r))) == r : Tick.Running}
+
 # LAW: a function that waits for nobody is ready at once: a new one waits for nobody.
 law a_new_function_waits_for_nobody:
   for f: Tick.Function

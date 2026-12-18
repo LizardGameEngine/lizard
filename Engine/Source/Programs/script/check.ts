@@ -75,6 +75,7 @@ const SHAPE: Record<string, string> = {
   "scripts.on_disable": "def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
   "scripts.fixed_update": "def fixed_update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
   "scripts.late_update": "def late_update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
+  "scripts.ticks": "def ticks() -> List<&2, Tick.Function>",
   "scripts.start": "def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
   "scripts.update": "def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
   "scripts.initial": "def initial() -> State",
@@ -99,7 +100,7 @@ function systemProbe(name: string): string {
 }
 
 // The probe for an attached script: the registry's own code for it (Engine/Source/Programs/script/shape.js).
-function scriptProbe(name: string, fields: Array<{ name: string; kind: string }>, hooks: { has: (name: string) => boolean; ticks: Array<{ name: string; group: string }> }): string {
+function scriptProbe(name: string, fields: Array<{ name: string; kind: string }>, hooks: { has: (name: string) => boolean; declares: boolean; ticks: string[] }): string {
   return [
     "import Base",
     "import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject",
@@ -179,7 +180,8 @@ function problemOf(e: any, kind: Kind, name: string, text: string, folder: strin
   if (f.ns === "") {
     const def = defAt(probe, at.line, kindOf);
     const there = defPlace(text, def);
-    const what = SHAPE[`${kindOf}.${def}`]!;
+    // A function that is none of the engine's own is one the script's ticks() names.
+    const what = SHAPE[`${kindOf}.${def}`] ?? `def ${def}(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State`;
     const said = there.line ? `${def} must be ${what}` : `the script has no ${def}; it must have ${what}`;
     return { kind: "shape", ...there, text: `${said} (the engine calls it in Play)`, where: "" };
   }

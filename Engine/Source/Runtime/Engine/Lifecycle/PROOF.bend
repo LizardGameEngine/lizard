@@ -38,7 +38,28 @@ def Laws.a_run_takes_the_time(r):
 def Laws.a_switch_keeps_the_function(r, to):
   match r:
     case Tick.Running{Tick.Function{n, g, i, e, h, m}, s, w, t, k, d, a}:
-      {==}
+      match e:
+        case True{}:
+          match to:
+            case True{}:
+              {==}
+            case False{}:
+              {==}
+        case False{}:
+          match to:
+            case True{}:
+              {==}
+            case False{}:
+              {==}
+
+def Laws.a_switch_to_the_same_changes_nothing(r):
+  match r:
+    case Tick.Running{Tick.Function{n, g, i, e, h, m}, s, w, t, k, d, a}:
+      match e:
+        case True{}:
+          {==}
+        case False{}:
+          {==}
 
 def Laws.a_new_function_waits_for_nobody(f, slot):
   {==}

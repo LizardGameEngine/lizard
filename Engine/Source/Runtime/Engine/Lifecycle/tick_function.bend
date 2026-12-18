@@ -17,8 +17,12 @@
 #   high_priority(f)         before the others of its group, and never held back (bHighPriority)
 #   within(f, meters)        only while its actor is this close to the player's character
 #
-# A script with no ticks() has Unity's two: update in PrePhysics and late_update in PostUpdateWork,
-# each when the script has that function (Engine/Source/Programs/script/shape.js writes the list).
+# A script with no ticks() has Unity's two, update() and late_update() below: update in PrePhysics
+# and late_update in PostUpdateWork, each when the script has that function.
+#
+#   numbered(fs, names)      what a script declares, running: each function's slot is the place of
+#                            its name in `names`, the script's functions as the project's registry
+#                            numbers them (Engine/Source/Programs/script/shape.js)
 #
 # Running is one declared function on one attachment, in Play: what Unreal keeps inside the same
 # FTickFunction (its cooldown, its prerequisites).
@@ -42,6 +46,8 @@
 #   (Engine/Docs/references/lifecycle.md).
 # - fixed_update is not a tick function: it has no group, no interval and no switch of its own.
 # - A function waits for actors (after), not for one tick function of an actor.
+# - A name declared twice is two functions of one slot: both call the same function of the script,
+#   and its switch and its interval are set on both.
 
 import Base
 import ../Scene/id.bend as Id
@@ -128,6 +134,14 @@ def range(+f: Function) -> F32:
   Function{_, _, _, _, _, r} = f
   r
 
+# Unity's two, for a script that declares no ticks(): update at the start of the frame, and
+# late_update after the camera moved.
+def update() -> Function:
+  pre_physics("update")
+
+def late_update() -> Function:
+  post_update_work("late_update")
+
 # ---------- One function on one attachment, in Play ----------
 
 #   slot    which of its script's functions it calls (the project's registry gives the number)
@@ -200,9 +214,21 @@ def ran(+r: Running) -> Running:
   Running{f, s, w, _, h, _, a} = r
   Running{f, s, w, 0.0, h, False{}, a}
 
-def with_enabled(+r: Running, +to: Bool) -> Running:
+def Tick.pick(c: Bool, +a: Running, +b: Running) -> Running:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+def Tick.switched(+r: Running, +to: Bool) -> Running:
   Running{Function{n, g, i, _, h, m}, s, _, _, _, _, a} = r
   Running{Function{n, g, i, to, h, m}, s, 0.0, 0.0, 0, False{}, a}
+
+# Turned on or off. One that already is what it is turned to does not change: its count goes on
+# (Unreal's SetTickFunctionEnable does nothing then).
+def with_enabled(+r: Running, +to: Bool) -> Running:
+  Tick.pick(Bool.xor(enabled(function(r)), to), Tick.switched(r, to), r)
 
 # From now on, once each `seconds`: the next run is `seconds` from now.
 def with_interval(+r: Running, +seconds: F32) -> Running:
@@ -222,13 +248,6 @@ def waiting(+r: Running, +other: Id.Id) -> Running:
   Running{f, s, w, n, h, d, Tick.added(Id.contains(a, other), a, other)}
 
 # ---------- The functions of one attachment, by name ----------
-
-def Tick.pick(c: Bool, +a: Running, +b: Running) -> Running:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
 
 def Tick.is(+r: Running, +n: String) -> Bool:
   String.eq(name(function(r)), n)
@@ -253,3 +272,27 @@ def set_after(rs: List<&2, Running>, +n: String, +other: Id.Id) -> List<&2, Runn
       []
     case Con{+h, t}:
       Tick.pick(Tick.is(h, n), waiting(h, other), h) <> set_after(t, n, other)
+
+# ---------- What a script declares, running ----------
+
+def Tick.first(c: Bool, +a: U32, +b: U32) -> U32:
+  match c:
+    case True{}:
+      a
+    case False{}:
+      b
+
+# The place of a name in a list of names, counted from `i`; the count of them when it is not there.
+def Tick.place(ns: List<&2, String>, +n: String, +i: U32) -> U32:
+  match ns:
+    case Nil{}:
+      i
+    case Con{h, t}:
+      Tick.first(String.eq(h, n), i, Tick.place(t, n, (i + 1 : U32)))
+
+def numbered(fs: List<&2, Function>, +names: List<&2, String>) -> List<&2, Running>:
+  match fs:
+    case Nil{}:
+      []
+    case Con{+h, t}:
+      running(h, Tick.place(names, name(h), 0)) <> numbered(t, names)

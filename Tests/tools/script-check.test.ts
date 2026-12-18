@@ -100,6 +100,21 @@ test("an on_create is given the fields alone", async () => {
   expect(p!.text).toContain("on_create must be def on_create(+s: State) -> State");
 });
 
+// A script that declares its tick functions: ticks(), and the functions it names.
+const TICKS = "import ../../../Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend as Tick\n";
+const SCAN = "def scan(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n";
+const DECLARED = "\ndef ticks() -> List<&2, Tick.Function>:\n  [Tick.every(Tick.post_physics(\"scan\"), 0.5)]\n\n";
+
+test("a script that declares its tick functions in ticks() has no problem", async () => {
+  expect(await attached(OBJECT.replace("import Base\n", "import Base\n" + TICKS) + DECLARED + SCAN)).toBeNull();
+});
+
+test("a function ticks() names that the script does not have is a problem", async () => {
+  const p = await attached(OBJECT.replace("import Base\n", "import Base\n" + TICKS) + DECLARED);
+  expect(p).toMatchObject({ kind: "shape" });
+  expect(p!.text).toContain("the script has no scan; it must have def scan(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32)");
+});
+
 test("a field of a kind the engine cannot keep is a shape error on the State's line", async () => {
   const p = await attached(OBJECT.replace("State{speed: F32}", "State{speed: List<F32>}"));
   expect(p).toMatchObject({ kind: "shape", line: 7 });

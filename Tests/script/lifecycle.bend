@@ -1,7 +1,7 @@
 # Tests of the lifecycle of a project's script, through the project's registry
 # (Projects/arena/project_generated.bend, written by Engine/Source/Programs/project/registry.js): the functions the
 # engine calls on Projects/arena/scripts/Lifecycle.bend, which logs each call as a letter, and in
-# what order. The scheduler itself is tested in Tests/lifecycle/scheduler.bend, with scripts of that
+# what order; and the tick functions Projects/arena/scripts/Ticks.bend declares in its ticks(). The scheduler itself is tested in Tests/lifecycle/scheduler.bend, with scripts of that
 # file; here the code under test is what the registry writes for a real script.
 #
 # A frame here is one tick long (Engine/Source/Runtime/Play/game.bend's frame_with), as Play's Step, but where a
@@ -9,7 +9,7 @@
 # length given.
 #
 # Limits now:
-# - One script, on small scenes of this file.
+# - Two scripts, each alone on small scenes of this file.
 
 import Base
 import ../../Engine/Source/Runtime/Core/transform.bend as Tr
@@ -40,6 +40,28 @@ def probe() -> S.Scene:
 # The same, with one of the script's switches on.
 def with(+field: String) -> S.Scene:
   S.scene([S.with_scripts(S.actor("Probe", Tr.identity(), S.Hidden{}), [At.of("Lifecycle", Val.with_field(Arena.defaults("Lifecycle"), field, Val.Value.Flag{True{}}))])])
+
+# One actor with the script Ticks, and one of its switches on ("" for none).
+def ticking(+field: String) -> S.Scene:
+  S.scene([S.with_scripts(S.actor("Probe", Tr.identity(), S.Hidden{}), [At.of("Ticks", Val.with_field(Arena.defaults("Ticks"), field, Val.Value.Flag{True{}}))])])
+
+def Test.one_if(c: Bool) -> U32:
+  match c:
+    case True{}:
+      1
+    case False{}:
+      0
+
+def Test.count_in(cs: List<&2, Char>, +c: Char) -> U32:
+  match cs:
+    case Nil{}:
+      0
+    case Con{+h, t}:
+      (Test.one_if(Char.is_eq(h, c)) + Test.count_in(t, c) : U32)
+
+# How many times a letter is in a log.
+def count(+log: String, +c: Char) -> U32:
+  Test.count_in(String.to_list(log), c)
 
 # The scene with its first actor turned on or off, as the hierarchy's checkbox does.
 def switched(+s: S.Scene, +to: Bool) -> S.Scene:
@@ -75,4 +97,11 @@ def checks() -> List<&2, Check>:
    Check{"a script that turns itself off is disabled at once, and runs no more", String.eq(log(frames(3n, with("quits")), 0), "caesud")},
    Check{"in Play, a frame three ticks long: one update, three fixed steps, one late_update", String.eq(log(played(0.05), 0), "caesufffl")},
    Check{"in Play, a frame shorter than a tick: update and late_update, and no fixed step", String.eq(log(played(0.008), 0), "caesul")},
-   Check{"in Play, late_update waits for the camera: before it moved, none", String.eq(log(simulated(0.05), 0), "caesufff")}]
+   Check{"in Play, late_update waits for the camera: before it moved, none", String.eq(log(simulated(0.05), 0), "caesufff")},
+   Check{"ticks(): each function runs in its group, in the frame's order", String.eq(log(frames(1n, ticking("")), 0), "pdow")},
+   Check{"...and the one with an interval does not run in the next frame", String.eq(log(frames(2n, ticking("")), 0), "pdowpdo")},
+   Check{"a function every 0.24 s runs 4 times in 50 frames of 1/60 s", U32.is_eq(count(log(frames(50n, ticking("")), 0), 'w'), 4)},
+   Check{"...while the ones with no interval run 50 times", U32.is_eq(count(log(frames(50n, ticking("")), 0), 'o'), 50)},
+   Check{"a function declared off does not run", U32.is_eq(count(log(frames(50n, ticking("")), 0), 'a'), 0)},
+   Check{"turned on by the script, it runs from the next frame", String.eq(log(frames(2n, ticking("arms")), 0), "pdowpado")},
+   Check{"an interval set by the script counts from then: in 50 frames, the run already due and 3 more", U32.is_eq(count(log(frames(50n, ticking("slows")), 0), 'o'), 4)}]

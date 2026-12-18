@@ -96,19 +96,23 @@ const readOf = (f, v) => `Val.${f.kind}(Val.at(${v}, ${str(f.name)}))`;
 
 // The functions of a script the engine calls: which of the lifecycle's it has, read from its defs.
 //   has(name)   does the script define this function?
-//   ticks       its tick functions, in the order of their slots: each one's name and its group
-//               (Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend). update is of PrePhysics and late_update
-//               of PostUpdateWork, as Unity's are of the frame's start and of after the camera.
+//   declares    does it declare its tick functions, in ticks()?
+//   ticks       the names of its tick functions, in the order of their slots: the ones ticks() names
+//               (each a text inside Tick.pre_physics("..."), Tick.post_physics("...") and the other
+//               two), or, with no ticks(), update and late_update when it has them
+//               (Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend).
 export function hooksOf(text) {
   const source = text.replace(/^\s*#.*$/gm, "");
   const defs = [...source.matchAll(/^def[ \t]+([a-z_][A-Za-z0-9_]*)[ \t]*\(/gm)].map((m) => m[1]);
   const has = (name) => defs.includes(name);
-  const ticks = [{ name: "update", group: "pre_physics" }, { name: "late_update", group: "post_update_work" }];
-  return { has, ticks: ticks.filter((x) => has(x.name)) };
+  const declares = has("ticks");
+  const named = [...source.matchAll(/\.(?:pre_physics|during_physics|post_physics|post_update_work)\(\s*"([^"]*)"\s*\)/g)].map((m) => m[1]);
+  const ticks = declares ? named.filter((n, i) => named.indexOf(n) === i) : ["update", "late_update"].filter(has);
+  return { has, declares, ticks };
 }
 
 // A script that defines nothing the engine calls (a probe of the State alone).
-export const noHooks = { has: () => false, ticks: [] };
+export const noHooks = { has: () => false, declares: false, ticks: [] };
 
 // The calls of a script's stages (Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend's Call), and the function of
 // the script each one reaches, with what it is given after its fields.
@@ -135,15 +139,17 @@ export function stateCode(alias, k, fields, hooks) {
   // A stage given only the fields (on_create) leaves the game object and the script as they are.
   const reached = (c) => c.fields ? `(game_object, script, ${p}.to(${alias}.${c.def}(${p}.from(v))))` : `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))`;
   const stage = (c) => `    case Life.${c.pattern}:\n      ${c.def && hooks.has(c.def) ? reached(c) : through}`;
-  const slot = (x, i) => `    case ${i}:\n      ${p}.packed(${alias}.${x.name}(game_object, script, ${p}.from(v), dt))\n`;
-  const running = hooks.ticks.map((x, i) => `Tick.running(Tick.${x.group}(${str(x.name)}), ${i})`);
+  const slot = (name, i) => `    case ${i}:\n      ${p}.packed(${alias}.${name}(game_object, script, ${p}.from(v), dt))\n`;
+  // What it declares: its own ticks(), or Unity's two; the slots are the places of the names.
+  const functions = hooks.declares ? `${alias}.ticks()` : list(hooks.ticks.map((name) => `Tick.${name}()`));
+  const running = `Tick.numbered(${functions}, ${list(hooks.ticks.map(str))})`;
   return [
     `def ${p}.from(+v: Val.Value) -> ${T}:\n  ${T}{${fields.map((f) => readOf(f, "v")).join(", ")}}`,
     `def ${p}.to(+s: ${T}) -> Val.Value:\n  ${T}{${xs.join(", ")}} = s\n  Val.Value.Rec{${list(fields.map((f) => str(f.name)))}, ${list(fields.map((f, i) => valueOf(f, xs[i])))}}`,
     `def ${p}.packed(r: GameObject.GameObject & Script.Script & ${T}) -> ${back}:\n  (g, sc, s) = r\n  (g, sc, ${p}.to(s))`,
     `def ${p}.frame(slot: U32, ${given}, +dt: F32) -> ${back}:\n  match slot:\n${hooks.ticks.map(slot).join("")}    case _:\n      ${through}`,
     `def ${p}.call(c: Life.Call, ${given}) -> ${back}:\n  match c:\n${CALLS.map(stage).join("\n")}\n    case Life.Frame{slot, dt}:\n      ${p}.frame(slot, game_object, script, v, dt)`,
-    `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${list(running)}, ${hooks.has("fixed_update") ? "True{}" : "False{}"}}`,
+    `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${running}, ${hooks.has("fixed_update") ? "True{}" : "False{}"}}`,
     `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
   ].join("\n\n") + "\n";
 }
