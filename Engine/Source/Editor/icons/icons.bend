@@ -71,7 +71,7 @@ def folder_glyph() -> List<&2, Mark>:
 
 # A scene: a cube, the World's actors in a box.
 def scene_glyph() -> List<&2, Mark>:
-  [Mark.Path{"M12 3 4 7.5v9L12 21l8-4.5v-9z"}, Mark.Path{"Matrix 7.5 12 12l8-4.5M12 12v9"}]
+  [Mark.Path{"M12 3 4 7.5v9L12 21l8-4.5v-9z"}, Mark.Path{"M4 7.5 12 12l8-4.5M12 12v9"}]
 
 # Saved: a disk.
 def saved_glyph() -> List<&2, Mark>:
@@ -138,7 +138,7 @@ def character_glyph() -> List<&2, Mark>:
 
 # A hidden actor: an eye, struck through.
 def hidden_glyph() -> List<&2, Mark>:
-  [Mark.Path{"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"}, Mark.Circle{"12", "12", "2.6"}, Mark.Path{"Matrix 20 20 4"}]
+  [Mark.Path{"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"}, Mark.Circle{"12", "12", "2.6"}, Mark.Path{"M4 20 20 4"}]
 
 # An actor's glyph: a character is a person, a shown actor the sphere its material is drawn on, a
 # hidden actor an eye struck through.
