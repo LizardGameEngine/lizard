@@ -10,6 +10,10 @@
 # called on it, and its tick functions. of(script, fields) makes one nothing was called on, which
 # is what a scene holds while it is edited.
 #
+# validated(before, after) is what follows an edit of an actor's attachments in the editor: each
+# field the edit changed goes through its script's on_validate (Unity's OnValidate, Unreal's
+# PostEditChangeProperty).
+#
 # Limits now:
 # - An attachment names its script by the file's name: a script renamed in the project is not
 #   followed, and its attachments name a script that is gone.
@@ -123,3 +127,38 @@ def kind_of(ks: List<&2, Offer>, +name: String) -> Offer:
       Offer{name, Val.Value.Rec{[], []}, ""}
     case Con{+h, t}:
       At.pick_kind(String.eq(kind_name(h), name), h, kind_of(t, name))
+
+# ---------- After an edit (on_validate) ----------
+
+def At.validate_fields(~validate: @+name: String -> @+v: Val.Value -> @+field: String -> Val.Value, +name: String, fields: List<&2, String>, +v: Val.Value) -> Val.Value:
+  match fields:
+    case Nil{}:
+      v
+    case Con{+h, t}:
+      At.validate_fields(~validate, name, t, validate(name, v, h))
+
+def At.validate_one(~validate: @+name: String -> @+v: Val.Value -> @+field: String -> Val.Value, same_script: Bool, +before: Attached, +after: Attached) -> Attached:
+  match same_script:
+    case True{}:
+      with_fields(after, At.validate_fields(~validate, script(after), Val.changed(fields(before), fields(after)), fields(after)))
+    case False{}:
+      after
+
+# An actor's attachments after an edit, validated: every field the edit changed is given, with the
+# attachment's fields, to `validate` (a project's registry's validated: the script's on_validate),
+# and the fields it gives back are the attachment's. `before` is what they were before the edit; an
+# attachment that is not of the same script as the one at its place before is left as it is.
+def validated(~validate: @+name: String -> @+v: Val.Value -> @+field: String -> Val.Value, before: List<&2, Attached>, after: List<&2, Attached>) -> List<&2, Attached>:
+  match before after:
+    case Con{+b, bt} Con{+a, at}:
+      At.validate_one(~validate, String.eq(script(b), script(a)), b, a) <> validated(~validate, bt, at)
+    case _ +rest:
+      rest
+
+# Did the edit change a field of an attachment that was there before it?
+def edited(before: List<&2, Attached>, after: List<&2, Attached>) -> Bool:
+  match before after:
+    case Con{+b, bt} Con{+a, at}:
+      ((String.eq(script(b), script(a)) && Bool.not(List.is_empty(&2, String, Val.changed(fields(b), fields(a))))) || edited(bt, at))
+    case _ _:
+      False{}

@@ -43,6 +43,7 @@ import Handles from "./viewport/transform-view.bend";
 import "bend-ui/panes";   // Bend-UI's tree rows (panes.css), drawn by the workspace's Hierarchy and Project
 import Work from "./workspace/view.bend";
 import Effects from "./workspace/effects.bend";
+import Validate from "./inspector/validate.bend";
 import Files from "./project/files_generated.bend";
 import Catalog from "./shaders/catalog_generated.bend";
 import Defaults from "./defaults/defaults.bend";
@@ -124,7 +125,12 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   const work = mount(document.body, {
     init: () => initial,
     render: Work.render,
-    on_event: (event, state) => numberDragOrigin ? Work.inspector_drag_event(event, state, numberDragOrigin) : Work.on_event(event, state),
+    // After an event, a script's field it edited goes through the script's on_validate
+    // (Engine/Source/Editor/inspector/validate.bend); a page with no project has no script.
+    on_event: (event, state) => {
+      const next = numberDragOrigin ? Work.inspector_drag_event(event, state, numberDragOrigin) : Work.on_event(event, state);
+      return project ? Validate.validated(project, next, state) : next;
+    },
     on_input: Work.on_input,
   }, {
     adopt: true,

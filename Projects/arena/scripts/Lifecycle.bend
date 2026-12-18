@@ -7,7 +7,8 @@
 #
 # With `quits` on, the script turns itself off in its update. With `dies` on, it destroys its game
 # object there, and its on_destroy leaves an actor named "Ash" where it was. With `breeds` on, its
-# start spawns an actor named "Chick" that carries this script too.
+# start spawns an actor named "Chick" that carries this script too. `level` is kept from 0 to 10 by
+# its on_validate, in the editor.
 
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
@@ -18,28 +19,28 @@ import ../../../Engine/Source/Runtime/Scripting/attach.bend as At
 import ../../../Engine/Source/Runtime/Scripting/value.bend as Val
 
 type State is Data:
-  State{log: String, quits: Bool, dies: Bool, breeds: Bool}
+  State{log: String, quits: Bool, dies: Bool, breeds: Bool, level: F32}
 
 def initial() -> State:
-  State{"", False{}, False{}, False{}}
+  State{"", False{}, False{}, False{}, 1.0}
 
 def runs() -> Script.Runs:
   Script.both()
 
 def Lifecycle.logged(+s: State, +x: String) -> State:
-  State{log, quits, dies, breeds} = s
-  State{log ++ x, quits, dies, breeds}
+  State{log, quits, dies, breeds, level} = s
+  State{log ++ x, quits, dies, breeds, level}
 
 def Lifecycle.quits(+s: State) -> Bool:
-  State{_, quits, _, _} = s
+  State{_, quits, _, _, _} = s
   quits
 
 def Lifecycle.dies(+s: State) -> Bool:
-  State{_, _, dies, _} = s
+  State{_, _, dies, _, _} = s
   dies
 
 def Lifecycle.breeds(+s: State) -> Bool:
-  State{_, _, _, breeds} = s
+  State{_, _, _, breeds, _} = s
   breeds
 
 # The actor it spawns: it carries this script, with no field given, so each is its initial().
@@ -105,3 +106,10 @@ def on_destroy(+game_object: GameObject.GameObject, +script: Script.Script, +s: 
       (GameObject.spawn(game_object, S.actor("Ash", GameObject.place(game_object), S.Hidden{})), script, Lifecycle.logged(s, "x"))
     case _:
       (game_object, script, Lifecycle.logged(s, "x"))
+
+# In the editor, after one of its fields was changed in the Inspector, with the field's name: the
+# place to keep the fields valid (Unity's OnValidate, Unreal's PostEditChangeProperty). Play never
+# calls it.
+def on_validate(+s: State, +field: String) -> State:
+  State{log, quits, dies, breeds, level} = s
+  State{log, quits, dies, breeds, F32.min(F32.max(level, 0.0), 10.0)}

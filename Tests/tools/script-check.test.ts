@@ -109,6 +109,13 @@ test("an on_destroy is given the reason", async () => {
   expect(p!.text).toContain("on_destroy must be def on_destroy(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +why: Life.Reason)");
 });
 
+test("an on_validate is given the fields and the name of the field that was edited", async () => {
+  expect(await attached(OBJECT + "\ndef on_validate(+s: State, +field: String) -> State:\n  s\n")).toBeNull();
+  const p = await attached(OBJECT + "\ndef on_validate(+s: State) -> State:\n  s\n");
+  expect(p).toMatchObject({ kind: "shape", line: 22 });
+  expect(p!.text).toContain("on_validate must be def on_validate(+s: State, +field: String) -> State");
+});
+
 // A script that declares its tick functions: ticks(), and the functions it names.
 const TICKS = "import ../../../Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend as Tick\n";
 const SCAN = "def scan(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n";

@@ -210,6 +210,17 @@ def defaults(+name: String) -> Val.Value:
   Reg.or_empty(Reg.known_defaults(name))
 
 `;
+  t += `def Reg.validated_at(i: U32, +v: Val.Value, +field: String) -> Val.Value:
+  match i:
+${scripts.map((_, k) => `    case ${k}:\n      S${k}.validated(v, field)\n`).join("")}    case _:
+      v
+
+# A script's fields after the editor changed one of them: what its on_validate makes of them (the
+# fields as they are, for a script with none).
+def validated(+name: String, +v: Val.Value, +field: String) -> Val.Value:
+  Reg.validated_at(Reg.script_index(name), v, field)
+
+`;
   t += byIndex("Reg.runs_at", "Script.Runs", scripts.map((_, k) => `Script${k}.runs()`), "Script.both()") + "\n";
   t += `# Where this script runs in a networked game (its runs()).
 def runs(+name: String) -> Script.Runs:

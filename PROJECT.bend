@@ -342,6 +342,25 @@ def defaults(+p: Project, +name: String) -> Val.Value:
     case Arena{}:
       ArenaP.defaults(name)
 
+# Did an edit change a field of an attachment (Engine/Source/Runtime/Scripting/attach.bend's edited)?
+def edited(+before: List<&2, At.Attached>, +after: List<&2, At.Attached>) -> Bool:
+  At.edited(before, after)
+
+# An actor's attachments after an edit in the editor, each field the edit changed gone through its
+# script's on_validate (Engine/Source/Runtime/Scripting/attach.bend's validated).
+def validated(+p: Project, +before: List<&2, At.Attached>, +after: List<&2, At.Attached>) -> List<&2, At.Attached>:
+  match p:
+    case Water{}:
+      At.validated(~WaterP.validated, before, after)
+    case Character{}:
+      At.validated(~CharacterP.validated, before, after)
+    case Mannequin{}:
+      At.validated(~MannequinP.validated, before, after)
+    case Animation{}:
+      At.validated(~AnimationP.validated, before, after)
+    case Arena{}:
+      At.validated(~ArenaP.validated, before, after)
+
 def runs(+p: Project, +name: String) -> Script.Runs:
   match p:
     case Water{}:

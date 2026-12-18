@@ -77,6 +77,7 @@ const SHAPE: Record<string, string> = {
   "scripts.late_update": "def late_update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
   "scripts.ticks": "def ticks() -> List<&2, Tick.Function>",
   "scripts.on_destroy": "def on_destroy(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +why: Life.Reason) -> GameObject.GameObject & Script.Script & State",
+  "scripts.on_validate": "def on_validate(+s: State, +field: String) -> State",
   "scripts.start": "def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
   "scripts.update": "def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
   "scripts.initial": "def initial() -> State",

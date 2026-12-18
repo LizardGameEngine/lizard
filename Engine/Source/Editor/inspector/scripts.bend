@@ -174,6 +174,13 @@ def added(+st: W.St, +name: String) -> W.St:
 def dropped(+st: W.St, +k: U32) -> W.St:
   Xs.with_attached(st, At.drop(S.scripts(actor_of(st)), k))
 
+# The attachments of the actor selected, and the state with them replaced.
+def attached(+st: W.St) -> List<&2, At.Attached>:
+  S.scripts(actor_of(st))
+
+def with_attached(+st: W.St, +as: List<&2, At.Attached>) -> W.St:
+  Xs.with_attached(st, as)
+
 # Attachment k with field `field` set to x.
 def set_field(+st: W.St, +k: U32, +field: String, +x: Val.Value) -> W.St:
   +a = At.nth(S.scripts(actor_of(st)), k)

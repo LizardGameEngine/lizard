@@ -204,3 +204,47 @@ def kind(+v: Value) -> String:
       "ref"
     case Value.Rec{_, _}:
       "rec"
+
+# ---------- What an edit changed ----------
+
+# Are two fields' values the same? A record is not a field's value: two of them are never the same.
+def same(a: Value, b: Value) -> Bool:
+  match a b:
+    case Value.Num{x} Value.Num{y}:
+      F32.is_eq(x, y)
+    case Value.Int{x} Value.Int{y}:
+      U32.is_eq(x, y)
+    case Value.Flag{x} Value.Flag{y}:
+      Bool.not(Bool.xor(x, y))
+    case Value.Text{x} Value.Text{y}:
+      String.eq(x, y)
+    case Value.Vec{+x} Value.Vec{+y}:
+      (F32.is_eq(V.x(x), V.x(y)) && F32.is_eq(V.y(x), V.y(y)) && F32.is_eq(V.z(x), V.z(y)))
+    case Value.Ref{x} Value.Ref{y}:
+      Id.same(x, y)
+    case Value.Named{x} Value.Named{y}:
+      String.eq(x, y)
+    case _ _:
+      False{}
+
+def Val.name_if(c: Bool, +n: String, +rest: List<&2, String>) -> List<&2, String>:
+  match c:
+    case True{}:
+      n <> rest
+    case False{}:
+      rest
+
+def Val.changed_in(ns: List<&2, String>, vs: List<&2, Value>, +before: Value) -> List<&2, String>:
+  match ns vs:
+    case Con{+n, nt} Con{+v, vt}:
+      Val.name_if(Bool.not(same(at(before, n), v)), n, Val.changed_in(nt, vt, before))
+    case _ _:
+      []
+
+# The names of the fields of `after` whose value is not the one `before` has, in their order.
+def changed(+before: Value, after: Value) -> List<&2, String>:
+  match after:
+    case Value.Rec{ns, vs}:
+      Val.changed_in(ns, vs, before)
+    case _:
+      []

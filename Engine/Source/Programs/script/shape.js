@@ -128,7 +128,8 @@ const CALLS = [
 
 // Script k (imported as `alias`): its State to a Value and back, its defaults, and what the engine's
 // scheduler calls: one call of a stage (call), one tick function by its slot (frame), and what it
-// declares (declared). A function the script does not define is not called: the game object, the
+// declares (declared); and, for the editor, its fields after one of them was edited (validated). A
+// function the script does not define is not called: the game object, the
 // script and the fields go through. Every def is named S<k>.<x>.
 export function stateCode(alias, k, fields, hooks) {
   const p = `S${k}`, T = `${alias}.State`;
@@ -152,6 +153,7 @@ export function stateCode(alias, k, fields, hooks) {
     `def ${p}.to(+s: ${T}) -> Val.Value:\n  ${T}{${xs.join(", ")}} = s\n  Val.Value.Rec{${list(fields.map((f) => str(f.name)))}, ${list(fields.map((f, i) => valueOf(f, xs[i])))}}`,
     `def ${p}.packed(r: GameObject.GameObject & Script.Script & ${T}) -> ${back}:\n  (g, sc, s) = r\n  (g, sc, ${p}.to(s))`,
     `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
+    `def ${p}.validated(+v: Val.Value, +field: String) -> Val.Value:\n  ${hooks.has("on_validate") ? `${p}.to(${alias}.on_validate(${p}.from(v), field))` : "v"}`,
     `def ${p}.frame(slot: U32, ${given}, +dt: F32) -> ${back}:\n  match slot:\n${hooks.ticks.map(slot).join("")}    case _:\n      ${through}`,
     `def ${p}.call(c: Life.Call, ${given}) -> ${back}:\n  match c:\n${CALLS.map(stage).join("\n")}\n    case Life.Frame{slot, dt}:\n      ${p}.frame(slot, game_object, script, v, dt)`,
     `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${running}, ${hooks.has("fixed_update") ? "True{}" : "False{}"}}`,
