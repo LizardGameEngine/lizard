@@ -3,7 +3,7 @@
 # in the order the engine calls them.
 #
 #   c on_create   a awake   e on_enable   s start   u update   f fixed_update
-#   d on_disable
+#   l late_update   d on_disable
 #
 # With `quits` on, the script turns itself off in its update.
 
@@ -55,6 +55,11 @@ def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: Stat
 # length (Unity's FixedUpdate, Unreal's AsyncPhysicsTickActor).
 def fixed_update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   (game_object, script, Lifecycle.logged(s, "f"))
+
+# Every frame, after the camera moved: the frame's last work (Unity's LateUpdate, Unreal's
+# TG_PostUpdateWork).
+def late_update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "l"))
 
 # It was turned off, by its own switch or its actor's (Unity's OnDisable, Unreal's Deactivate).
 def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:

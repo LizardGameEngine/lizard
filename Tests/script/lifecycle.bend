@@ -14,6 +14,7 @@
 import Base
 import ../../Engine/Source/Runtime/Core/transform.bend as Tr
 import ../../Engine/Source/Runtime/Engine/Scene/scene.bend as S
+import ../../Engine/Source/Runtime/Engine/Scene/camera.bend as Cam
 import ../../Engine/Source/Runtime/Animation/locomotion.bend as Loco
 import ../../Engine/Source/Runtime/Play/game.bend as Game
 import ../../Engine/Source/Runtime/Play/play.bend as Play
@@ -55,17 +56,23 @@ def Test.first(as: List<&2, At.Attached>) -> Val.Value:
 def log(+s: S.Scene, +i: U32) -> String:
   Val.text(Val.at(Test.first(S.scripts(S.at(s, i))), "log"))
 
-# One frame of Play, `dt` seconds long, from pressing Play on the probe's scene.
+# One frame of Play, `dt` seconds long, from pressing Play on the probe's scene: the frame, then
+# the camera and what comes after it, as the editor's loop calls them.
 def played(+dt: F32) -> S.Scene:
+  Play.shown(Play.looked_with(~Arena.call, ~Arena.declared, Play.frame_with(~Arena.start, ~Arena.update, ~Arena.call, ~Arena.declared, Play.start(Play.edit(probe())), dt, False{}), Cam.start(), dt, False{}))
+
+# The same, before the camera moved.
+def simulated(+dt: F32) -> S.Scene:
   Play.shown(Play.frame_with(~Arena.start, ~Arena.update, ~Arena.call, ~Arena.declared, Play.start(Play.edit(probe())), dt, False{}))
 
 def checks() -> List<&2, Check>:
   [Check{"before a frame, nothing was called", String.eq(log(probe(), 0), "")},
-   Check{"the first frame: on_create, awake, on_enable, start, update, then the fixed step", String.eq(log(frames(1n, probe()), 0), "caesuf")},
-   Check{"the frames after: update and the fixed step", String.eq(log(frames(3n, probe()), 0), "caesufufuf")},
+   Check{"the first frame: on_create, awake, on_enable, start, update, the fixed step, then late_update", String.eq(log(frames(1n, probe()), 0), "caesufl")},
+   Check{"the frames after: update, the fixed step and late_update", String.eq(log(frames(3n, probe()), 0), "caesufluflufl")},
    Check{"on an actor that is off, the script wakes and starts, and is not enabled and does not update", String.eq(log(frames(3n, switched(probe(), False{})), 0), "cas")},
-   Check{"...and when the actor is turned on, it is enabled and updates", String.eq(log(frames(2n, switched(frames(3n, switched(probe(), False{})), True{})), 0), "caseufuf")},
-   Check{"when the actor is turned off, the script is disabled and stops", String.eq(log(frames(2n, switched(frames(2n, probe()), False{})), 0), "caesufufd")},
+   Check{"...and when the actor is turned on, it is enabled and updates", String.eq(log(frames(2n, switched(frames(3n, switched(probe(), False{})), True{})), 0), "caseuflufl")},
+   Check{"when the actor is turned off, the script is disabled and stops", String.eq(log(frames(2n, switched(frames(2n, probe()), False{})), 0), "caesuflufld")},
    Check{"a script that turns itself off is disabled at once, and runs no more", String.eq(log(frames(3n, with("quits")), 0), "caesud")},
-   Check{"in Play, a frame three ticks long: one update, three fixed steps", String.eq(log(played(0.05), 0), "caesufff")},
-   Check{"in Play, a frame shorter than a tick: the update, and no fixed step", String.eq(log(played(0.008), 0), "caesu")}]
+   Check{"in Play, a frame three ticks long: one update, three fixed steps, one late_update", String.eq(log(played(0.05), 0), "caesufffl")},
+   Check{"in Play, a frame shorter than a tick: update and late_update, and no fixed step", String.eq(log(played(0.008), 0), "caesul")},
+   Check{"in Play, late_update waits for the camera: before it moved, none", String.eq(log(simulated(0.05), 0), "caesufff")}]

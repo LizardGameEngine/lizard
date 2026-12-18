@@ -96,12 +96,15 @@ const readOf = (f, v) => `Val.${f.kind}(Val.at(${v}, ${str(f.name)}))`;
 
 // The functions of a script the engine calls: which of the lifecycle's it has, read from its defs.
 //   has(name)   does the script define this function?
-//   ticks       its tick functions, in the order of their slots
+//   ticks       its tick functions, in the order of their slots: each one's name and its group
+//               (Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend). update is of PrePhysics and late_update
+//               of PostUpdateWork, as Unity's are of the frame's start and of after the camera.
 export function hooksOf(text) {
   const source = text.replace(/^\s*#.*$/gm, "");
   const defs = [...source.matchAll(/^def[ \t]+([a-z_][A-Za-z0-9_]*)[ \t]*\(/gm)].map((m) => m[1]);
   const has = (name) => defs.includes(name);
-  return { has, ticks: has("update") ? ["update"] : [] };
+  const ticks = [{ name: "update", group: "pre_physics" }, { name: "late_update", group: "post_update_work" }];
+  return { has, ticks: ticks.filter((x) => has(x.name)) };
 }
 
 // A script that defines nothing the engine calls (a probe of the State alone).
@@ -132,8 +135,8 @@ export function stateCode(alias, k, fields, hooks) {
   // A stage given only the fields (on_create) leaves the game object and the script as they are.
   const reached = (c) => c.fields ? `(game_object, script, ${p}.to(${alias}.${c.def}(${p}.from(v))))` : `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))`;
   const stage = (c) => `    case Life.${c.pattern}:\n      ${c.def && hooks.has(c.def) ? reached(c) : through}`;
-  const slot = (name, i) => `    case ${i}:\n      ${p}.packed(${alias}.${name}(game_object, script, ${p}.from(v), dt))\n`;
-  const running = hooks.ticks.map((name, i) => `Tick.running(Tick.pre_physics(${str(name)}), ${i})`);
+  const slot = (x, i) => `    case ${i}:\n      ${p}.packed(${alias}.${x.name}(game_object, script, ${p}.from(v), dt))\n`;
+  const running = hooks.ticks.map((x, i) => `Tick.running(Tick.${x.group}(${str(x.name)}), ${i})`);
   return [
     `def ${p}.from(+v: Val.Value) -> ${T}:\n  ${T}{${fields.map((f) => readOf(f, "v")).join(", ")}}`,
     `def ${p}.to(+s: ${T}) -> Val.Value:\n  ${T}{${xs.join(", ")}} = s\n  Val.Value.Rec{${list(fields.map((f) => str(f.name)))}, ${list(fields.map((f, i) => valueOf(f, xs[i])))}}`,
