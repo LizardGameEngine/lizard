@@ -242,17 +242,24 @@ def Test.closed(r: S.Scene & Sched.Frame, +hs: List<&2, R.Happening>) -> S.Scene
   (+s, f) = r
   Sched.closed(~call, ~declared, s, hs, f)
 
-# One whole frame of 1/60 s, with `n` fixed steps.
-def frame(+s: S.Scene, +hs: List<&2, R.Happening>, +per: U32, n: Nat) -> S.Scene:
-  Test.closed(Test.late(Test.physics(Sched.opened(~call, ~declared, s, hs, Clock.step(), per, Sched.none()), hs, n), hs), hs)
+# One whole frame of 1/60 s, with `n` fixed steps; `f` is what the frame before left (its number).
+def frame_after(+s: S.Scene, +hs: List<&2, R.Happening>, +per: U32, n: Nat, +f: Sched.Frame) -> S.Scene:
+  Test.closed(Test.late(Test.physics(Sched.opened(~call, ~declared, s, hs, Clock.step(), per, f), hs, n), hs), hs)
 
-# `k` frames with one fixed step each and nothing clicked.
-def frames(k: Nat, +s: S.Scene, +per: U32) -> S.Scene:
+# The first frame of Play.
+def frame(+s: S.Scene, +hs: List<&2, R.Happening>, +per: U32, n: Nat) -> S.Scene:
+  frame_after(s, hs, per, n, Sched.none())
+
+def Test.frames(k: Nat, +s: S.Scene, +per: U32, +f: Sched.Frame) -> S.Scene:
   match k:
     case 0n:
       s
     case 1n+p:
-      frames(p, frame(s, [], per, 1n), per)
+      Test.frames(p, frame_after(s, [], per, 1n, f), per, Sched.next(f))
+
+# `k` frames from the first, with one fixed step each and nothing clicked.
+def frames(k: Nat, +s: S.Scene, +per: U32) -> S.Scene:
+  Test.frames(k, s, per, Sched.none())
 
 # ---------- Scenes ----------
 
@@ -320,6 +327,13 @@ def talk() -> S.Scene:
 def far_scene() -> S.Scene:
   S.scene([S.actor("Hero", Tr.identity(), S.Rigged{Mannequin.figure()}), logging("Log")])
 
+# Two actors that log their calls, and how many updates the one at place i logged.
+def loggers() -> S.Scene:
+  S.scene([logging("Log"), with("B", "Log", Val.Value.Text{""})])
+
+def updates(+s: S.Scene, +i: U32) -> U32:
+  Test.count_in(String.to_list(log(s, i)), 'u')
+
 def checks() -> List<&2, Check>:
   +first = frame(one("Log"), [], 1, 1n)
   +asleep = frames(2n, off(one("Log"), False{}), 1)
@@ -342,6 +356,10 @@ def checks() -> List<&2, Check>:
    Check{"...and its script wakes and starts in the next frame", String.eq(log(frames(1n, hen, 1), 1), "caesufpql")},
    Check{"every 0.5 s: two updates in sixty frames", U32.is_eq(Test.count_in(String.to_list(log(frames(60n, one("Slow"), 1), 0)), 'u'), 2)},
    Check{"held back to once in 2 frames: thirty updates in sixty frames", U32.is_eq(Test.count_in(String.to_list(log(frames(60n, one("Log"), 2), 0)), 'u'), 30)},
+   Check{"the budget is spread: of two actors held back to once in 2 frames, one updates in the first frame", (U32.is_eq(updates(frames(1n, loggers(), 2), 0), 1) && U32.is_eq(updates(frames(1n, loggers(), 2), 1), 0))},
+   Check{"...the other in the second", (U32.is_eq(updates(frames(2n, loggers(), 2), 0), 1) && U32.is_eq(updates(frames(2n, loggers(), 2), 1), 1))},
+   Check{"...and each thirty times in sixty frames", (U32.is_eq(updates(frames(60n, loggers(), 2), 0), 30) && U32.is_eq(updates(frames(60n, loggers(), 2), 1), 30))},
+   Check{"with the machine keeping up, both update in every frame", (U32.is_eq(updates(frames(60n, loggers(), 1), 0), 60) && U32.is_eq(updates(frames(60n, loggers(), 1), 1), 60))},
    Check{"...and the fixed steps are not held back", U32.is_eq(Test.count_in(String.to_list(log(frames(60n, one("Log"), 2), 0)), 'f'), 60)},
    Check{"scripts of one pass read the same World: the watcher does not see the move of this frame", close(Val.num(fields(frames(1n, pair("Watch", "Move"), 1), 0)), 0.0)},
    Check{"...a watcher that ticks after the mover sees it", close(Val.num(fields(frames(1n, pair("WatchAfter", "Move"), 1), 0)), 1.0)},

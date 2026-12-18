@@ -11,12 +11,12 @@ import ./scheduler.bend as Sched
 def Laws.the_groups_are_in_the_order_of_a_frame():
   {==}
 
-def Laws.off_is_never_due(f, slot, dt, reach, per):
+def Laws.off_is_never_due(f, slot, dt, reach, per, turn):
   match f:
     case Tick.Function{n, g, i, e, h, r}:
       {==}
 
-def Laws.out_of_range_is_never_due(r, dt, per):
+def Laws.out_of_range_is_never_due(r, dt, per, turn):
   match r:
     case Tick.Running{Tick.Function{n, g, i, e, h, m}, s, w, t, k, d, a}:
       match e:

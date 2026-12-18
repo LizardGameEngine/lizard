@@ -16,6 +16,7 @@
 #                                   on_destroy) and leaves, what was spawned comes in, and the
 #                                   messages sent in the frame are delivered, to be read in the next
 #   none(), is_open(f)              no frame; and whether one began and has not ended
+#   count(f), next(f)               which frame it is, and what the frame after it starts from
 #   no_call, no_declared            what stands for a registry where there is no project
 #
 # `f` is the Frame: what the passes of a frame leave for its end. `hs` is what happened since the
@@ -37,7 +38,9 @@
 # functions that wait for each other, or for themselves, all run in the last round.
 #
 # A function held back by the frame's budget (`per` above 1), with an interval, or out of its range
-# is not due: the plan says so (Tick.planned), once a frame.
+# is not due: the plan says so (Tick.planned), once a frame. The budget is spread: of every `per`
+# frames each actor has its turn in one (its place in the scene, counted on from the frame's number,
+# count(f)), so a part of the held-back functions runs in each frame. next(f) is the frame after.
 #
 # References: Engine/Docs/references/lifecycle.md.
 #
@@ -88,11 +91,11 @@ type Work is Data:
 # What the passes of a frame leave for its end: the messages sent, the actors spawned, the ids of
 # the ones destroyed. `open`: a frame began and its end was not run yet.
 type Frame is Data:
-  Frame{open: Bool, mail: List<&2, Msg.Mail>, spawned: List<&2, S.Actor>, destroyed: List<&2, Id.Id>}
+  Frame{open: Bool, mail: List<&2, Msg.Mail>, spawned: List<&2, S.Actor>, destroyed: List<&2, Id.Id>, count: U32}
 
 # No frame is open.
 def none() -> Frame:
-  Frame{False{}, [], [], []}
+  Frame{False{}, [], [], [], 0}
 
 # No scripts: a script's name runs nothing and declares nothing (a page with no project, and the
 # tests of what is not a script).
@@ -126,8 +129,8 @@ def Sched.both(a: Effects, b: Effects) -> Effects:
   Effects{List.append(&2, Msg.Mail, m1, m2), List.append(&2, Tx.Command, w1, w2), List.append(&2, S.Actor, s1, s2), List.append(&2, Id.Id, d1, d2), (r1 || r2)}
 
 def Sched.more(f: Frame, m: List<&2, Msg.Mail>, s: List<&2, S.Actor>, d: List<&2, Id.Id>) -> Frame:
-  Frame{o, m0, s0, d0} = f
-  Frame{o, List.append(&2, Msg.Mail, m0, m), List.append(&2, S.Actor, s0, s), List.append(&2, Id.Id, d0, d)}
+  Frame{o, m0, s0, d0, n} = f
+  Frame{o, List.append(&2, Msg.Mail, m0, m), List.append(&2, S.Actor, s0, s), List.append(&2, Id.Id, d0, d), n}
 
 def Sched.same(+a: Bool, +b: Bool) -> Bool:
   Bool.not(Bool.xor(a, b))
@@ -550,33 +553,39 @@ def Sched.near(limited: Bool, +r: Tick.Running, +far: F32) -> Bool:
     case False{}:
       True{}
 
-def Sched.plan_ticks(rs: List<&2, Tick.Running>, +dt: F32, +goes: Bool, +far: F32, +per: U32) -> List<&2, Tick.Running>:
+def Sched.plan_ticks(rs: List<&2, Tick.Running>, +dt: F32, +goes: Bool, +far: F32, +per: U32, +turn: Bool) -> List<&2, Tick.Running>:
   match rs:
     case Nil{}:
       []
     case Con{+h, t}:
-      Tick.planned(h, dt, (goes && Sched.near(F32.is_gt(Tick.range(Tick.function(h)), 0.0), h, far)), per) <> Sched.plan_ticks(t, dt, goes, far, per)
+      Tick.planned(h, dt, (goes && Sched.near(F32.is_gt(Tick.range(Tick.function(h)), 0.0), h, far)), per, turn) <> Sched.plan_ticks(t, dt, goes, far, per, turn)
 
-def Sched.plan_attached(as: List<&2, At.Attached>, +dt: F32, +far: F32, +per: U32) -> List<&2, At.Attached>:
+def Sched.plan_attached(as: List<&2, At.Attached>, +dt: F32, +far: F32, +per: U32, +turn: Bool) -> List<&2, At.Attached>:
   match as:
     case Nil{}:
       []
     case Con{+h, t}:
-      At.with_life(h, Life.with_ticks(At.life(h), Sched.plan_ticks(Life.ticks(At.life(h)), dt, Life.ticking(At.life(h)), far, per))) <> Sched.plan_attached(t, dt, far, per)
+      At.with_life(h, Life.with_ticks(At.life(h), Sched.plan_ticks(Life.ticks(At.life(h)), dt, Life.ticking(At.life(h)), far, per, turn))) <> Sched.plan_attached(t, dt, far, per, turn)
 
-def Sched.plan_actor(some: Bool, +s: S.Scene, +t: S.Actor, +eye: Maybe<&2, Pl.Place>, +dt: F32, +per: U32) -> S.Actor:
+# Is it the turn of the actor at place `n` (counted on from the frame's number)? Of the frames of a
+# budget of one run in `per`, each actor has one: so the held-back functions of a scene are spread
+# over them, a part in each frame, and do not all run in the same one.
+def Sched.own_turn(+n: U32, +per: U32) -> Bool:
+  U32.is_eq((n % U32.max(per, 1) : U32), 0)
+
+def Sched.plan_actor(some: Bool, +s: S.Scene, +t: S.Actor, +eye: Maybe<&2, Pl.Place>, +dt: F32, +per: U32, +n: U32) -> S.Actor:
   match some:
     case True{}:
-      S.with_scripts(t, Sched.plan_attached(S.scripts(t), dt, Sched.far(Sched.any_ranged(S.scripts(t)), s, t, eye), per))
+      S.with_scripts(t, Sched.plan_attached(S.scripts(t), dt, Sched.far(Sched.any_ranged(S.scripts(t)), s, t, eye), per, Sched.own_turn(n, per)))
     case False{}:
       t
 
-def Sched.plan_actors(xs: List<&2, S.Actor>, +s: S.Scene, +eye: Maybe<&2, Pl.Place>, +dt: F32, +per: U32) -> List<&2, S.Actor>:
+def Sched.plan_actors(xs: List<&2, S.Actor>, +s: S.Scene, +eye: Maybe<&2, Pl.Place>, +dt: F32, +per: U32, +n: U32) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       []
     case Con{+h, t}:
-      Sched.plan_actor(Bool.not(List.is_empty(&2, At.Attached, S.scripts(h))), s, h, eye, dt, per) <> Sched.plan_actors(t, s, eye, dt, per)
+      Sched.plan_actor(Bool.not(List.is_empty(&2, At.Attached, S.scripts(h))), s, h, eye, dt, per, n) <> Sched.plan_actors(t, s, eye, dt, per, (n + 1 : U32))
 
 def Sched.eye_if(rigged: Bool, +s: S.Scene, +h: S.Actor, rest: Maybe<&2, Pl.Place>) -> Maybe<&2, Pl.Place>:
   match rigged:
@@ -593,9 +602,9 @@ def Sched.eye(xs: List<&2, S.Actor>, +s: S.Scene) -> Maybe<&2, Pl.Place>:
     case Con{+h, t}:
       Sched.eye_if(S.is_rigged(h), s, h, Sched.eye(t, s))
 
-# Every tick function, planned for a frame of `dt` seconds: which are due.
-def Sched.planned(+s: S.Scene, +dt: F32, +per: U32) -> S.Scene:
-  S.with_actors(s, Sched.plan_actors(S.actors(s), s, Sched.eye(S.actors(s), s), dt, per))
+# Every tick function, planned for frame `n`, of `dt` seconds: which are due.
+def Sched.planned(+s: S.Scene, +dt: F32, +per: U32, +n: U32) -> S.Scene:
+  S.with_actors(s, Sched.plan_actors(S.actors(s), s, Sched.eye(S.actors(s), s), dt, per, n))
 
 # ---------- One group ----------
 
@@ -687,11 +696,20 @@ def Sched.grouped(~call: @+name: String -> @+c: Life.Call -> @+game_object: Game
 
 # Did a frame begin, with its end still to run?
 def is_open(+f: Frame) -> Bool:
-  Frame{o, _, _, _} = f
+  Frame{o, _, _, _, _} = f
   o
 
+# Which frame it is, counted from 0 since Play began.
+def count(+f: Frame) -> U32:
+  Frame{_, _, _, _, n} = f
+  n
+
+# What is kept for the frame after this one: nothing but its number.
+def next(+f: Frame) -> Frame:
+  Frame{False{}, [], [], [], (count(f) + 1 : U32)}
+
 def Sched.destroyed(+f: Frame) -> List<&2, Id.Id>:
-  Frame{_, _, _, d} = f
+  Frame{_, _, _, d, _} = f
   d
 
 def Sched.under(ids: List<&2, Id.Id>, +s: S.Scene, +i: Id.Id) -> Bool:
@@ -753,7 +771,7 @@ def Sched.delivered(go: Bool, +s: S.Scene, +ms: List<&2, Msg.Mail>) -> S.Scene:
       s
 
 def Sched.settled_scene(s: S.Scene, f: Frame, +destroyed: List<&2, Id.Id>) -> S.Scene:
-  Frame{_, +mail, spawned, _} = f
+  Frame{_, +mail, spawned, _, _} = f
   +now = Sched.added(spawned, Sched.removed(destroyed, s))
   Sched.delivered((Bool.not(List.is_empty(&2, Msg.Mail, mail)) || Sched.inboxes(S.actors(now))), now, mail)
 
@@ -787,13 +805,13 @@ def Sched.begun(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameOb
 
 # The frame's plan, then its first group.
 def Sched.first(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, r: S.Scene & Frame, +hs: List<&2, R.Happening>, +dt: F32, +per: U32) -> S.Scene & Frame:
-  (s, f) = r
-  Sched.grouped(~call, ~declared, Sched.planned(s, dt, per), Now{}, hs, Tick.PrePhysics{}, f)
+  (s, +f) = r
+  Sched.grouped(~call, ~declared, Sched.planned(s, dt, per, count(f)), Now{}, hs, Tick.PrePhysics{}, f)
 
-def Sched.open(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, some: Bool, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32) -> S.Scene & Frame:
+def Sched.open(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, some: Bool, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32, +n: U32) -> S.Scene & Frame:
   match some:
     case True{}:
-      Sched.first(~call, ~declared, Sched.begun(~call, ~declared, Sched.pass_if(~call, ~declared, Sched.needs(S.actors(s), Wake{}, s), s, Now{}, hs, Wake{}, Frame{True{}, [], [], []}), hs), hs, dt, per)
+      Sched.first(~call, ~declared, Sched.begun(~call, ~declared, Sched.pass_if(~call, ~declared, Sched.needs(S.actors(s), Wake{}, s), s, Now{}, hs, Wake{}, Frame{True{}, [], [], [], n}), hs), hs, dt, per)
     case False{}:
       (s, none())
 
@@ -802,7 +820,7 @@ def Sched.open(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObj
 # A scene with no script opens no frame.
 def opened(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32, +f: Frame) -> S.Scene & Frame:
   +s0 = closed(~call, ~declared, s, hs, f)
-  Sched.open(~call, ~declared, Sched.any(S.actors(s0)), s0, hs, dt, per)
+  Sched.open(~call, ~declared, Sched.any(S.actors(s0)), s0, hs, dt, per, count(f))
 
 # The scene, and the frame, of what a frame's start (or a later part) gives.
 def scene_of(r: S.Scene & Frame) -> S.Scene:

@@ -40,7 +40,7 @@ def Test.count(due: Bool, +n: U32, +t: F32, +r: Tick.Running) -> Log:
       Log{n, t, r}
 
 def Test.frame(+l: Log, +reach: Bool, +per: U32) -> Log:
-  +r = Tick.planned(last(l), Clock.step(), reach, per)
+  +r = Tick.planned(last(l), Clock.step(), reach, per, False{})
   Test.count(Tick.due(r), runs(l), time(l), r)
 
 # n frames of 1/60 s.
@@ -114,11 +114,11 @@ def checks() -> List<&2, Check>:
    Check{"a function with an interval runs in its first frame", U32.is_eq(runs(frames(1n, from(half()), True{}, 1)), 1)},
    Check{"...and not again before the interval passed", U32.is_eq(runs(frames(20n, from(half()), True{}, 1)), 1)},
    Check{"every 0.5 s: three runs in eighty frames (at 0 s, 0.5 s and 1 s)", U32.is_eq(runs(halves), 3)},
-   Check{"an interval run is given the time since the last one (no second is lost)", close((time(halves) + Tick.dt_of(Tick.planned(last(halves), 0.0, True{}, 1)) : F32), (80.0 * Clock.step() : F32))},
+   Check{"an interval run is given the time since the last one (no second is lost)", close((time(halves) + Tick.dt_of(Tick.planned(last(halves), 0.0, True{}, 1, False{})) : F32), (80.0 * Clock.step() : F32))},
    Check{"a function that starts off never runs", U32.is_eq(runs(frames(60n, from(Tick.off(plain())), True{}, 1)), 0)},
    Check{"turned on, it runs in the next frame", U32.is_eq(runs(frames(1n, again(frames(30n, from(Tick.off(plain())), True{}, 1), True{}), True{}, 1)), 1)},
    Check{"...with one frame's dt, not the time it was off", close(time(frames(1n, again(frames(30n, from(Tick.off(plain())), True{}, 1), True{}), True{}, 1)), Clock.step())},
-   Check{"turned on while it is on, it does not start again: it is still due", Tick.due(Tick.with_enabled(Tick.planned(Tick.running(plain(), 0), Clock.step(), True{}, 1), True{}))},
+   Check{"turned on while it is on, it does not start again: it is still due", Tick.due(Tick.with_enabled(Tick.planned(Tick.running(plain(), 0), Clock.step(), True{}, 1, False{}), True{}))},
    Check{"turned off, it stops", U32.is_eq(runs(frames(30n, again(second, False{}), True{}, 1)), 0)},
    Check{"out of its range it does not run", U32.is_eq(runs(frames(60n, from(plain()), False{}, 1)), 0)},
    Check{"back in its range it runs at once, with one frame's dt", close(time(frames(1n, frames(30n, from(plain()), False{}, 1), True{}, 1)), Clock.step())},

@@ -27,9 +27,11 @@
 # Running is one declared function on one attachment, in Play: what Unreal keeps inside the same
 # FTickFunction (its cooldown, its prerequisites).
 #
-#   planned(r, dt, reach, per)   the start of a frame of `dt` seconds: is it due in this frame?
-#                                `reach` says its actor is within its range, `per` in how many
-#                                frames a held-back function runs once (1: the machine keeps up)
+#   planned(r, dt, reach, per, turn)   the start of a frame of `dt` seconds: is it due in this
+#                                frame? `reach` says its actor is within its range, `per` in how
+#                                many frames a held-back function runs once (1: the machine keeps
+#                                up), `turn` that this is the frame of those its actor has: it
+#                                runs in its turn, and never waits more than `per` frames
 #   dt_of(r)                     the seconds since it last ran: what the script is given as dt
 #   ran(r)                       after the script's function was called
 #
@@ -197,18 +199,18 @@ def Tick.late(waited: Bool, +left: F32) -> F32:
     case False{}:
       0.0
 
-def Tick.goes(goes: Bool, +r: Running, +dt: F32, +per: U32) -> Running:
+def Tick.goes(goes: Bool, +r: Running, +dt: F32, +per: U32, +turn: Bool) -> Running:
   match goes:
     case True{}:
       Running{+f, +s, +w, n, h, _, +a} = r
       +left = (w - dt : F32)
       +held = (h + 1 : U32)
-      Tick.counted((F32.is_le(left, 0.0) && (high(f) || U32.is_ge(held, per))), f, s, left, Tick.late(F32.is_gt(w, 0.0), left), (n + dt : F32), held, a)
+      Tick.counted((F32.is_le(left, 0.0) && (high(f) || turn || U32.is_ge(held, per))), f, s, left, Tick.late(F32.is_gt(w, 0.0), left), (n + dt : F32), held, a)
     case False{}:
       Tick.stopped(r)
 
-def planned(+r: Running, +dt: F32, +reach: Bool, +per: U32) -> Running:
-  Tick.goes((enabled(function(r)) && reach), r, dt, per)
+def planned(+r: Running, +dt: F32, +reach: Bool, +per: U32, +turn: Bool) -> Running:
+  Tick.goes((enabled(function(r)) && reach), r, dt, per, turn)
 
 def ran(+r: Running) -> Running:
   Running{f, s, w, _, h, _, a} = r

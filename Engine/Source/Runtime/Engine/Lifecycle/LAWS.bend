@@ -24,14 +24,16 @@ law off_is_never_due:
   for dt: F32
   for reach: Bool
   for per: U32
-  {Tick.due(Tick.planned(Tick.running(Tick.off(f), slot), dt, reach, per)) == False{} : Bool}
+  for turn: Bool
+  {Tick.due(Tick.planned(Tick.running(Tick.off(f), slot), dt, reach, per, turn)) == False{} : Bool}
 
 # LAW: a function whose actor is out of its range is never due.
 law out_of_range_is_never_due:
   for r: Tick.Running
   for dt: F32
   for per: U32
-  {Tick.due(Tick.planned(r, dt, False{}, per)) == False{} : Bool}
+  for turn: Bool
+  {Tick.due(Tick.planned(r, dt, False{}, per, turn)) == False{} : Bool}
 
 # LAW: a function that ran is not due again in the same frame.
 law it_runs_once_in_a_frame:

@@ -116,8 +116,8 @@ def Play.framed(+sc: Script, +f: Sched.Frame) -> Script:
 
 # The frame ended: its clicks were seen, and no frame is open.
 def Play.ended(+sc: Script) -> Script:
-  Script{rs, hs, _, _} = sc
-  Script{rs, hs, [], Sched.none()}
+  Script{rs, hs, _, f} = sc
+  Script{rs, hs, [], Sched.next(f)}
 
 def Play.later(hs: List<&2, R.Happening>, +h: R.Happening) -> List<&2, R.Happening>:
   match hs:

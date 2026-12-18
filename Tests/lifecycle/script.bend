@@ -22,7 +22,7 @@ def Test.planned(rs: List<&2, Tick.Running>) -> List<&2, Tick.Running>:
     case Nil{}:
       []
     case Con{+h, t}:
-      Tick.planned(h, Clock.step(), True{}, 1) <> Test.planned(t)
+      Tick.planned(h, Clock.step(), True{}, 1, False{}) <> Test.planned(t)
 
 def Test.ran(rs: List<&2, Tick.Running>) -> List<&2, Tick.Running>:
   match rs:
