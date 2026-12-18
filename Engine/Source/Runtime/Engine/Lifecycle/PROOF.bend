@@ -4,6 +4,7 @@ import Base
 import ./LAWS.bend as Laws
 import ./tick_function.bend as Tick
 import ./lifecycle.bend as Life
+import ../../Scripting/script.bend as Script
 
 def Laws.the_groups_are_in_the_order_of_a_frame():
   {==}
@@ -61,3 +62,18 @@ def Laws.an_actor_off_turns_its_scripts_off(x):
           {==}
         case False{}:
           {==}
+
+def Laws.a_script_is_as_it_was_told(x, to):
+  match x:
+    case Script.Script{e, t}:
+      {==}
+
+def Laws.a_script_off_keeps_its_ticks(x, to):
+  match x:
+    case Script.Script{e, t}:
+      {==}
+
+def Laws.a_tick_off_leaves_the_script_on(x, name, to):
+  match x:
+    case Script.Script{e, t}:
+      {==}

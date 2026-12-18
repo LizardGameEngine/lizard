@@ -5,6 +5,7 @@ import Base
 import ./tick_function.bend as Tick
 import ../Scene/id.bend as Id
 import ./lifecycle.bend as Life
+import ../../Scripting/script.bend as Script
 
 # ---------- Tick functions ----------
 
@@ -72,3 +73,24 @@ law waking_keeps_the_switch:
 law an_actor_off_turns_its_scripts_off:
   for x: Life.Status
   {Life.wants(x, False{}) == False{} : Bool}
+
+# ---------- What a script changes of itself ----------
+
+# LAW: a script is on or off as it was last told.
+law a_script_is_as_it_was_told:
+  for x: Script.Script
+  for to: Bool
+  {Script.enabled(Script.set_enabled(x, to)) == to : Bool}
+
+# LAW: turning a script on or off leaves its tick functions as they are.
+law a_script_off_keeps_its_ticks:
+  for x: Script.Script
+  for to: Bool
+  {Script.ticks(Script.set_enabled(x, to)) == Script.ticks(x) : List<&2, Tick.Running>}
+
+# LAW: turning one tick function on or off does not turn the script.
+law a_tick_off_leaves_the_script_on:
+  for x: Script.Script
+  for name: String
+  for to: Bool
+  {Script.enabled(Script.set_tick_enabled(x, name, to)) == Script.enabled(x) : Bool}
