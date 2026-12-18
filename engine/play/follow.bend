@@ -37,10 +37,10 @@
 # - The colliders are gathered again for the camera in every frame (bodies.bend says what it costs).
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ../scene/camera.bend as Cam
 import ../terrain/height.bend as Hi
 import ../terrain/ground.bend as Gr
@@ -184,7 +184,7 @@ def Follow.way(touching: Bool, away: Bool, +t: F32, +next: F32, +far: F32) -> Wa
 # The gap to a convex solid, along a line, is a convex curve: its tangent never passes the first
 # touch, so each round (Newton's) comes closer and none goes through. When the line is already going
 # away from the solid, it misses it.
-def Follow.closer(+s: So.Solid, +from: V.V3, +dir: V.V3, +far: F32, +t: F32) -> Way:
+def Follow.closer(+s: So.Solid, +from: V.Vector, +dir: V.Vector, +far: F32, +t: F32) -> Way:
   +p = V.add(from, V.scale(dir, t))
   +v = V.sub(p, So.nearest(s, p))
   +d = F32.sqrt(V.dot(v, v))
@@ -192,7 +192,7 @@ def Follow.closer(+s: So.Solid, +from: V.V3, +dir: V.V3, +far: F32, +t: F32) -> 
   +toward = (0.0 - V.dot(v, dir) : F32)
   Follow.way(F32.is_le(gap, So.touch()), F32.is_le(toward, 0.0), t, (t + gap * d / F32.max(toward, 0.000001) : F32), far)
 
-def Follow.cast(n: Nat, +s: So.Solid, +from: V.V3, +dir: V.V3, +far: F32, at: Way) -> F32:
+def Follow.cast(n: Nat, +s: So.Solid, +from: V.Vector, +dir: V.Vector, +far: F32, at: Way) -> F32:
   match n at:
     case _ Way.End{t}:
       t
@@ -201,7 +201,7 @@ def Follow.cast(n: Nat, +s: So.Solid, +from: V.V3, +dir: V.V3, +far: F32, at: Wa
     case 1n+k Way.On{+t}:
       Follow.cast(k, s, from, dir, far, Follow.closer(s, from, dir, far, t))
 
-def Follow.first(ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+def Follow.first(ss: List<&2, So.Solid>, +from: V.Vector, +dir: V.Vector, +far: F32) -> F32:
   match ss:
     case Nil{}:
       far
@@ -209,17 +209,17 @@ def Follow.first(ss: List<&2, So.Solid>, +from: V.V3, +dir: V.V3, +far: F32) -> 
       F32.min(Follow.cast(24n, s, from, dir, far, Way.On{0.0}), Follow.first(t, from, dir, far))
 
 # The ground, as characters stand on it (engine/physics/walk.bend). Where it is the World's plane.
-def Follow.plane(+from: V.V3, +dir: V.V3, +far: F32) -> F32:
+def Follow.plane(+from: V.Vector, +dir: V.Vector, +far: F32) -> F32:
   +down = (0.0 - V.y(dir) : F32)
   Follow.pick(F32.is_gt(down, 0.0), F32.clamp(((V.y(from) - probe()) / F32.max(down, 0.000001) : F32), 0.0, far), far)
 
 # How high the sphere is over the hills, t meters along the line.
-def Follow.over_hills(+g: Hi.Under, +from: V.V3, +dir: V.V3, +t: F32) -> F32:
+def Follow.over_hills(+g: Hi.Under, +from: V.Vector, +dir: V.Vector, +t: F32) -> F32:
   (V.y(from) + V.y(dir) * t - probe() - Hi.under(g, (V.x(from) + V.x(dir) * t : F32), (V.z(from) + V.z(dir) * t : F32)) : F32)
 
 # It is over them at t0 (by a) and under them at t1 (by b): half the way is tried, again and again,
 # and what is left is taken as straight, which the ground is between its points.
-def Follow.between(n: Nat, +g: Hi.Under, +from: V.V3, +dir: V.V3, +t0: F32, +a: F32, +t1: F32, +b: F32) -> F32:
+def Follow.between(n: Nat, +g: Hi.Under, +from: V.Vector, +dir: V.Vector, +t0: F32, +a: F32, +t1: F32, +b: F32) -> F32:
   match n:
     case 0n:
       (t0 + (t1 - t0) * a / F32.max((a - b : F32), 0.000001) : F32)
@@ -237,7 +237,7 @@ def Follow.pace(+h: F32) -> Pace:
   Bool.pick(Pace, F32.is_gt(h, 0.0), Pace.Over{}, Pace.Met{})
 
 # Step by step from t, where the sphere is over the ground by a.
-def Follow.march(n: Nat, p: Pace, +g: Hi.Under, +from: V.V3, +dir: V.V3, +t: F32, +a: F32, +step: F32, +b: F32) -> F32:
+def Follow.march(n: Nat, p: Pace, +g: Hi.Under, +from: V.Vector, +dir: V.Vector, +t: F32, +a: F32, +step: F32, +b: F32) -> F32:
   match n p:
     case _ Pace.Met{}:
       Follow.between(4n, g, from, dir, t, a, (t + step : F32), b)
@@ -247,13 +247,13 @@ def Follow.march(n: Nat, p: Pace, +g: Hi.Under, +from: V.V3, +dir: V.V3, +t: F32
       +next = Follow.over_hills(g, from, dir, (t + step + step : F32))
       Follow.march(k, Follow.pace(next), g, from, dir, (t + step : F32), b, step, next)
 
-def Follow.hills(+g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+def Follow.hills(+g: Hi.Under, +from: V.Vector, +dir: V.Vector, +far: F32) -> F32:
   +steps = F32.clamp(F32.ceil(far), 1.0, 64.0)
   +step = (far / steps : F32)
   +h = Follow.over_hills(g, from, dir, step)
   Follow.march(U32.to_nat((F32.to_u32(steps) - 1 : U32)), Follow.pace(h), g, from, dir, 0.0, F32.max(Follow.over_hills(g, from, dir, 0.0), 0.0), step, h)
 
-def Follow.ground(flat: Bool, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+def Follow.ground(flat: Bool, +g: Hi.Under, +from: V.Vector, +dir: V.Vector, +far: F32) -> F32:
   match flat:
     case True{}:
       Follow.plane(from, dir, far)
@@ -261,7 +261,7 @@ def Follow.ground(flat: Bool, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) 
       Follow.hills(g, from, dir, far)
 
 # How far back from `from`, in meters and at most `far`, the sphere goes before it meets something.
-def clear(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32) -> F32:
+def clear(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.Vector, +dir: V.Vector, +far: F32) -> F32:
   F32.min(Follow.ground(Hi.is_flat(g), g, from, dir, far), Follow.first(ss, from, dir, far))
 
 # ---------- Close to the character ----------
@@ -290,16 +290,16 @@ def lift(+dist: F32, +up: F32) -> F32:
 type Free is Data:
   Free{up: F32, arm: F32}
 
-def Follow.free_back(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32, +up: F32) -> Free:
+def Follow.free_back(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.Vector, +dir: V.Vector, +far: F32, +arm: F32, +up: F32) -> Free:
   +level = clear(ss, g, from, dir, far)
   +over = lift(F32.min(level, (arm * far : F32)), up)
-  Free{up, (F32.min(level, clear(ss, g, V.add(from, V.V3{0.0, over, 0.0}), dir, far)) / far : F32)}
+  Free{up, (F32.min(level, clear(ss, g, V.add(from, V.Vector{0.0, over, 0.0}), dir, far)) / far : F32)}
 
-def Follow.free(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.V3, +dir: V.V3, +far: F32, +arm: F32) -> Free:
-  Follow.free_back(ss, g, from, dir, far, arm, clear(ss, g, from, V.V3{0.0, 1.0, 0.0}, Follow.over()))
+def Follow.free(+ss: List<&2, So.Solid>, +g: Hi.Under, +from: V.Vector, +dir: V.Vector, +far: F32, +arm: F32) -> Free:
+  Follow.free_back(ss, g, from, dir, far, arm, clear(ss, g, from, V.Vector{0.0, 1.0, 0.0}, Follow.over()))
 
 # For the camera `cam` (with its whole arm) among the solids of the scene.
-def Follow.free_in(+s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +arm: F32) -> Free:
+def Follow.free_in(+s: S.Scene, +t: S.Actor, +cam: Cam.Cam, +arm: F32) -> Free:
   +origin = Cam.render_origin(cam)
   +c = Cam.relative(cam, origin)
   +from = Cam.target(c)
@@ -345,13 +345,13 @@ def Follow.reached(+f: Follow, +free: F32, +dt: F32, +reduce: Bool) -> Follow:
 # What Play keeps of the camera from a frame to the next: where the person looks, what is free above
 # the character's hips, and the follow.
 type Sight is Data:
-  Sight{ahead: V.V3, up: F32, follow: Follow}
+  Sight{ahead: V.Vector, up: F32, follow: Follow}
 
 # Before the first frame, ahead is where a character faces as it is built.
 def start() -> Sight:
-  Sight{V.V3{0.0, 0.0, 1.0}, 0.0, Follow.Fresh{}}
+  Sight{V.Vector{0.0, 0.0, 1.0}, 0.0, Follow.Fresh{}}
 
-def ahead(+v: Sight) -> V.V3:
+def ahead(+v: Sight) -> V.Vector:
   Sight{a, _, _} = v
   a
 
@@ -361,10 +361,10 @@ def moving(+v: Sight) -> Bool:
   Follow.moving(f)
 
 # The follow's camera, before it looks higher for being close.
-def Follow.level(+f: Follow, +feet: V.V3, +cam: Cam.Cam, +arm: F32) -> Cam.Cam:
-  Cam.follow(cam, V.V3{V.x(feet), Follow.height(f, V.y(feet)), V.z(feet)}, arm)
+def Follow.level(+f: Follow, +feet: V.Vector, +cam: Cam.Cam, +arm: F32) -> Cam.Cam:
+  Cam.follow(cam, V.Vector{V.x(feet), Follow.height(f, V.y(feet)), V.z(feet)}, arm)
 
-def camera(+v: Sight, +feet: V.V3, +cam: Cam.Cam) -> Cam.Cam:
+def camera(+v: Sight, +feet: V.Vector, +cam: Cam.Cam) -> Cam.Cam:
   Sight{_, +up, +f} = v
   +c = Follow.level(f, feet, cam, Follow.arm(f))
   Cam.raised(c, lift(Cam.distance(c), up))
@@ -373,11 +373,11 @@ def Follow.sight(+f: Follow, +free: Free, +cam: Cam.Cam, +dt: F32, +reduce: Bool
   Free{up, arm} = free
   Sight{Cam.ahead(cam), up, Follow.reached(f, arm, dt, reduce)}
 
-def Follow.looked(+f: Follow, +s: S.Scene, +t: S.Thing, +feet: V.V3, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Sight:
+def Follow.looked(+f: Follow, +s: S.Scene, +t: S.Actor, +feet: V.Vector, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Sight:
   Follow.sight(f, Follow.free_in(s, t, Follow.level(f, feet, cam, 1.0), Follow.arm(f)), cam, dt, reduce)
 
 # While paused the height stands still with the scene; the distance still answers to the person's drag.
-def looked(+v: Sight, +s: S.Scene, +t: S.Thing, +cam: Cam.Cam, +running: Bool, +dt: F32, +reduce: Bool) -> Sight:
+def looked(+v: Sight, +s: S.Scene, +t: S.Actor, +cam: Cam.Cam, +running: Bool, +dt: F32, +reduce: Bool) -> Sight:
   Sight{_, _, +f} = v
   +feet = Tr.position(S.place(t))
   Follow.looked(Follow.raised(f, V.y(feet), Follow.pick(running, dt, 0.0), reduce), s, t, feet, cam, dt, reduce)

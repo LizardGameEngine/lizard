@@ -8,11 +8,11 @@
 #   shader itself is seen by tools/shot.ts.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
-import ../../engine/scene/part.bend as Part
-import ../../engine/scene/place.bend as Pl
+import ../../engine/components/component.bend as Comp
+import ../../engine/core/place.bend as Pl
 import ../../engine/scene/camera.bend as Cam
 import ../../engine/scene/hierarchy.bend as H
 import ../../engine/anim/skeleton.bend as Sk
@@ -27,7 +27,7 @@ import ../../engine/render/frame/sync.bend as Sy
 import ../../engine/render/frame/crowd.bend as Crowd
 import ../../engine/terrain/ground.bend as Gr
 import ../../engine/terrain/height.bend as Hi
-import ../../engine/terrain/land.bend as Ld
+import ../../engine/components/landscape.bend as Ls
 import ../../mannequin/scene.bend as Man
 
 type Check is Data:
@@ -36,33 +36,33 @@ type Check is Data:
 # ---------- The scene ----------
 
 # On the hill of tests/anim/lean.bend that rises 9 degrees, or on the World's flat ground.
-def middle(+hill: Bool) -> V.V3:
-  Bool.pick(V.V3, hill, V.V3{48.0, 0.0, (0.0 - 18.0 : F32)}, V.V3{0.0, 0.0, 0.0})
+def middle(+hill: Bool) -> V.Vector:
+  Bool.pick(V.Vector, hill, V.Vector{48.0, 0.0, (0.0 - 18.0 : F32)}, V.Vector{0.0, 0.0, 0.0})
 
-def land() -> Ld.Land:
-  Ld.Land{256.0, 20.0, 96.0, False{}}
+def land() -> Ls.Landscape:
+  Ls.Landscape{256.0, 20.0, 96.0, False{}}
 
 def ground(+hill: Bool) -> Hi.Ground:
   Bool.pick(Hi.Ground, hill, Hi.Ground.Hills{Hi.area(Pl.origin(), land())}, Hi.Ground.Flat{})
 
-def person(+f: Fig.Figure, +i: U32, +hill: Bool) -> S.Thing:
+def person(+f: Fig.Figure, +i: U32, +hill: Bool) -> S.Actor:
   +c = middle(hill)
   +x = (V.x(c) + (U32.to_f32((i % 8 : U32)) - 3.5) * 1.2 : F32)
   +z = (V.z(c) - U32.to_f32((i / 8 : U32)) * 1.5 : F32)
-  S.thing("M", Tr.at(V.V3{x, Hi.at(ground(hill), Pl.at(V.V3{x, 0.0, z})), z}), S.Rigged{Fig.set_param(f, "time", (U32.to_f32(i) * 0.13 : F32))})
+  S.actor("M", Tr.at(V.Vector{x, Hi.at(ground(hill), Pl.at(V.Vector{x, 0.0, z})), z}), S.Rigged{Fig.set_param(f, "time", (U32.to_f32(i) * 0.13 : F32))})
 
-def people(n: Nat, +f: Fig.Figure, +i: U32, +hill: Bool) -> List<&2, S.Thing>:
+def people(n: Nat, +f: Fig.Figure, +i: U32, +hill: Bool) -> List<&2, S.Actor>:
   match n:
     case 0n:
       Nil{}
     case 1n++m:
       person(f, i, hill) <> people(m, f, (i + 1 : U32), hill)
 
-def hills(+hill: Bool) -> List<&2, S.Thing>:
-  Bool.pick(List<&2, S.Thing>, hill, [S.with_parts(S.thing("T", Tr.identity(), S.Hidden{}), [Part.Part.Terrain{land()}])], Nil{})
+def hills(+hill: Bool) -> List<&2, S.Actor>:
+  Bool.pick(List<&2, S.Actor>, hill, [S.with_components(S.actor("T", Tr.identity(), S.Hidden{}), [Comp.Component.Landscape{land()}])], Nil{})
 
 def scene(+n: U32, +speed: F32, +hill: Bool) -> S.Scene:
-  S.scene(List.append(&2, S.Thing, people(U32.to_nat(n), Fig.set_param(Man.figure(), "speed", speed), 0, hill), hills(hill)))
+  S.scene(List.append(&2, S.Actor, people(U32.to_nat(n), Fig.set_param(Man.figure(), "speed", speed), 0, hill), hills(hill)))
 
 def skin() -> As.Skin:
   As.skin(Man.skin(), "skin.bin", 171, 48, 0, 12, 24, 32, 40, 195552, 15924, [As.part(0, 11724, "body.png"), As.part(11724, 4200, "")])
@@ -76,7 +76,7 @@ def state(+s: S.Scene) -> R.State:
 
 def view(+hill: Bool, +far: F32) -> Cam.Cam:
   +c = middle(hill)
-  Cam.Cam{V.V3{V.x(c), (Hi.at(ground(hill), Pl.at(c)) + 0.8 : F32), V.z(c)}, 0.7853982, 0.4636476, far}
+  Cam.Cam{V.Vector{V.x(c), (Hi.at(ground(hill), Pl.at(c)) + 0.8 : F32), V.z(c)}, 0.7853982, 0.4636476, far}
 
 def ready(+st: R.State, +s: S.Scene, +cam: Cam.Cam) -> R.State:
   R.ready(st, s, cam, 1440.0, 900.0)
@@ -153,7 +153,7 @@ def faster_look(l: S.Look, +by: F32) -> S.Look:
     case other:
       other
 
-def faster(xs: List<&2, S.Thing>, +by: F32) -> List<&2, S.Thing>:
+def faster(xs: List<&2, S.Actor>, +by: F32) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       Nil{}
@@ -166,14 +166,14 @@ def again(+change: F32) -> U32:
   +cam = view(False{}, 14.0)
   +st = later(30n, ready(state(s), s, cam), s, cam, 0.0166667)
   +now = moved(30n, s)
-  count(~take, acts(ready(st, S.with_things(now, faster(S.things(now), change)), cam)))
+  count(~take, acts(ready(st, S.with_actors(now, faster(S.actors(now), change)), cam)))
 
 # ---------- What is shown ----------
 
-def point(+m: List<&2, F32>, +p: V.V3) -> V.V3:
+def point(+m: List<&2, F32>, +p: V.Vector) -> V.Vector:
   match m:
     case a0 <> a1 <> a2 <> _ <> b0 <> b1 <> b2 <> _ <> c0 <> c1 <> c2 <> _ <> d0 <> d1 <> d2 <> _:
-      V.V3{(a0 * V.x(p) + b0 * V.y(p) + c0 * V.z(p) + d0 : F32), (a1 * V.x(p) + b1 * V.y(p) + c1 * V.z(p) + d1 : F32), (a2 * V.x(p) + b2 * V.y(p) + c2 * V.z(p) + d2 : F32)}
+      V.Vector{(a0 * V.x(p) + b0 * V.y(p) + c0 * V.z(p) + d0 : F32), (a1 * V.x(p) + b1 * V.y(p) + c1 * V.z(p) + d1 : F32), (a2 * V.x(p) + b2 * V.y(p) + c2 * V.z(p) + d2 : F32)}
     case _:
       p
 
@@ -206,9 +206,9 @@ def nth(xs: List<&2, F32>, +k: U32) -> F32:
 
 # A bone of the picture: where its two matrices put it, mixed, and then where the character stands.
 type Bone is Data:
-  Bone{palette: U32, at: U32, rest: V.V3, exact: V.V3}
+  Bone{palette: U32, at: U32, rest: V.Vector, exact: V.Vector}
 
-def off(r: Array<F32> & List<&2, F32>, +own: List<&2, F32>, +a: V.V3, +b: Bone) -> Array<F32> & F32:
+def off(r: Array<F32> & List<&2, F32>, +own: List<&2, F32>, +a: V.Vector, +b: Bone) -> Array<F32> & F32:
   (buf, +m) = r
   Bone{_, _, p, e} = b
   (buf, V.dist(point(own, V.add(point(m, p), V.scale(V.sub(a, point(m, p)), nth(own, (Sy.pose_at() + 2 : U32))))), e))
@@ -227,7 +227,7 @@ def worse(r: Array<F32> & F32, +most: F32) -> Array<F32> & F32:
   (buf, x) = r
   (buf, F32.max(most, x))
 
-def m4_of(m: Maybe<&2, V.M4>) -> V.M4:
+def m4_of(m: Maybe<&2, V.Matrix>) -> V.Matrix:
   match m:
     case Some{x}:
       x
@@ -250,7 +250,7 @@ def one(r: Array<F32> & F32, +own: U32, +b: Bone) -> Array<F32> & F32:
   worse(newer(gather(21n, own, (buf, Nil{})), b), most)
 
 # Every bone of the skin, from the heads of the rest pose and of the pose of the moment.
-def bones(rest: List<&2, V.M4>, now: List<&2, V.M4>, +palette: U32, +own: U32, +at: U32, r: Array<F32> & F32) -> Array<F32> & F32:
+def bones(rest: List<&2, V.Matrix>, now: List<&2, V.Matrix>, +palette: U32, +own: U32, +at: U32, r: Array<F32> & F32) -> Array<F32> & F32:
   match rest:
     case Nil{}:
       r
@@ -261,7 +261,7 @@ def bones(rest: List<&2, V.M4>, now: List<&2, V.M4>, +palette: U32, +own: U32, +
         case e <> et:
           bones(t, et, palette, own, (at + 1 : U32), one(r, own, Bone{palette, at, P.head(h), P.head(e)}))
 
-def rest_of() -> List<&2, V.M4>:
+def rest_of() -> List<&2, V.Matrix>:
   +s = Fig.skeleton(Man.figure())
   P.model(s, P.rest(s))
 
@@ -271,9 +271,9 @@ def person_off(rs: List<&2, Sy.Rig>, +s: S.Scene, +who: U32, +origin: Pl.Place, 
       r
     case +h <> t:
       +x = rig_at(h <> t, who, h)
-      +thing = S.at(s, Sy.rig_thing(x))
-      +f = S.figure(S.look(thing))
-      bones(rest_of(), P.world_matrix(Fig.skeleton(f), Fig.pose_on(f, Feet.floor(Gr.of(s), H.world(s, thing))), m4_of(H.drawn(s, thing, origin))), Sy.rig_palette(x), Sy.rig_own(x), 0, r)
+      +actor = S.at(s, Sy.rig_actor(x))
+      +f = S.figure(S.look(actor))
+      bones(rest_of(), P.world_matrix(Fig.skeleton(f), Fig.pose_on(f, Feet.floor(Gr.of(s), H.world(s, actor))), m4_of(H.drawn(s, actor, origin))), Sy.rig_palette(x), Sy.rig_own(x), 0, r)
 
 def joined(r: Array<F32> & F32, vis: Array<U32>) -> (Array<F32> & Array<U32>) & F32:
   (buf, x) = r
@@ -310,7 +310,7 @@ def checks() -> List<&2, Check>:
   +s = scene(40, 1.3, False{})
   +cam = view(False{}, 40.0)
   +farther = view(False{}, 70.0)
-  +gone : Cam.Cam = Cam.Cam{V.V3{(0.0 - 400.0 : F32), 0.0, (0.0 - 400.0 : F32)}, 0.7853982, 0.4636476, 14.0}
+  +gone : Cam.Cam = Cam.Cam{V.Vector{(0.0 - 400.0 : F32), 0.0, (0.0 - 400.0 : F32)}, 0.7853982, 0.4636476, 14.0}
   [Check{"as many characters as there is room for: each has the pose of the moment, however far", U32.is_eq(count(~stand, acts(few)), Lod.full())},
    Check{"more than that, near: the biggest have it, and each of the others holds or takes one", (U32.is_eq(count(~stand, acts(near)), Lod.full()) && U32.is_eq((count(~take, acts(near)) + count(~hold, acts(near)) : U32), 20))},
    Check{"in a crowd farther than 10 m, none has it", U32.is_eq(count(~stand, acts(after(60n, 40, 14.0))), 0)},

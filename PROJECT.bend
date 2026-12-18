@@ -3,9 +3,9 @@
 # A project is a folder in projects/:
 #
 #   projects/<folder>/
-#     scenes/<Scene>.bend         a scene's code: start() gives its things, rules() what they do
+#     scenes/<Scene>.bend         a scene's code: start() gives its actors, rules() what they do
 #     scenes/saved/<Scene>.bend   what the editor saved for it (engine/scene/save.bend)
-#     scripts/<Script>.bend       a component with state for each thing it is attached to
+#     scripts/<Script>.bend       a component with state for each actor it is attached to
 #     systems/<System>.bend       start(scene) once and update(scene, dt) every tick
 #     shaders/                    its shaders (tools/shaders/catalog.js)
 #     project_generated.bend      its registry: every scene and script above, imported
@@ -170,7 +170,7 @@ def opened(+p: Project, +sc: String) -> S.Scene:
     case Arena{}:
       ArenaP.opened(sc)
 
-# What a scene's things do in Play (engine/script/rule.bend): the rules the editor saved, or its code's.
+# What a scene's actors do in Play (engine/script/rule.bend): the rules the editor saved, or its code's.
 def scene_rules(+p: Project, +sc: String) -> List<&2, R.Rule>:
   match p:
     case Water{}:
@@ -198,7 +198,7 @@ def has_saved_rules(+p: Project, +sc: String) -> Bool:
     case Arena{}:
       ArenaP.own_rules(sc)
 
-# The things made in the editor in a scene, and the things of its code deleted there.
+# The actors made in the editor in a scene, and the actors of its code deleted there.
 def made(+p: Project, +sc: String) -> List<&2, Pre.Made>:
   match p:
     case Water{}:
@@ -298,7 +298,7 @@ def problems(+p: Project) -> List<&2, Pb.Problem>:
     case Arena{}:
       ArenaP.problems()
 
-# The scripts a thing of this project may carry (Add Component > Script), each one's fields when it
+# The scripts an actor of this project may carry (Add Component > Script), each one's fields when it
 # is attached (its initial()), and where it runs (engine/script/me.bend's Runs).
 def scripts(+p: Project) -> List<&2, String>:
   match p:

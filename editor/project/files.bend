@@ -424,7 +424,7 @@ def starts_alpha(cs: List<&2, Char>) -> Bool:
 def is_word(+n: String) -> Bool:
   (starts_alpha(String.to_list(n)) && all_word(String.to_list(n)))
 
-# Where a new thing of this kind goes ("folder" in the folder shown).
+# Where a new actor of this kind goes ("folder" in the folder shown).
 def target(+what: String, +at: String) -> String:
   pick_s(String.eq(what, "scene"), scenes(), pick_s(String.eq(what, "script"), scripts(), pick_s(String.eq(what, "system"), systems(), pick_s(String.eq(what, "shader"), shaders(), at))))
 
@@ -445,7 +445,7 @@ def taken(+paths: List<&2, String>, +what: String, +n: String) -> Bool:
 def may_create_n(+paths: List<&2, String>, +what: String, +at: String, +n: String) -> Bool:
   pick_b(String.eq(what, "folder"), may_make(paths, at, n), (is_word(n) && Bool.not(taken(paths, what, n))))
 
-# May a thing of this kind, with this name, be made now?
+# May an actor of this kind, with this name, be made now?
 def may_create(+paths: List<&2, String>, +what: String, +at: String, +name: String) -> Bool:
   may_create_n(paths, what, at, String.trim(name))
 

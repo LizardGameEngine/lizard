@@ -10,7 +10,7 @@
 # - Handles respond directly to input and never start an animation.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/camera.bend as Cam
@@ -47,7 +47,7 @@ type Point is Data:
   Point{x: F32, y: F32}
 
 type Projection is Data:
-  Projection{matrix: V.M4, w: F32, h: F32}
+  Projection{matrix: V.Matrix, w: F32, h: F32}
 
 type Guide is Data:
   Guide{axis: U32, tone: String, path: List<&2, Point>, tip: List<&2, Point>}
@@ -93,14 +93,14 @@ def across(p: Point) -> Point:
   Point{x, y} = p
   Point{(0.0 - y : F32), x}
 
-def axis_vector(+axis: U32) -> V.V3:
+def axis_vector(+axis: U32) -> V.Vector:
   match axis:
     case 0:
-      V.V3{1.0, 0.0, 0.0}
+      V.Vector{1.0, 0.0, 0.0}
     case 1:
-      V.V3{0.0, 1.0, 0.0}
+      V.Vector{0.0, 1.0, 0.0}
     case _:
-      V.V3{0.0, 0.0, 1.0}
+      V.Vector{0.0, 0.0, 1.0}
 
 def axis_tone(+axis: U32) -> String:
   match axis:
@@ -111,28 +111,28 @@ def axis_tone(+axis: U32) -> String:
     case _:
       World.z_tone()
 
-def direction(tool: TransformTool, +axis: U32, +place: Tr.Transform) -> V.V3:
+def direction(tool: TransformTool, +axis: U32, +place: Tr.Transform) -> V.Vector:
   match tool:
     case TransformTool.Scale{}:
       Q.rotate(Tr.rotation(place), axis_vector(axis))
     case _:
       axis_vector(axis)
 
-def clip(p: Projection, world: V.V3) -> V.V4:
+def clip(p: Projection, world: V.Vector) -> V.Vector4:
   Projection{m, _, _} = p
-  V.V3{x, y, z} = world
-  V.apply(m, V.V4{x, y, z, 1.0})
+  V.Vector{x, y, z} = world
+  V.apply(m, V.Vector4{x, y, z, 1.0})
 
-def depth(c: V.V4) -> F32:
-  V.V4{_, _, _, w} = c
+def depth(c: V.Vector4) -> F32:
+  V.Vector4{_, _, _, w} = c
   w
 
-def pixel(c: V.V4, +w: F32, +h: F32) -> Point:
-  V.V4{x, y, _, +d} = c
+def pixel(c: V.Vector4, +w: F32, +h: F32) -> Point:
+  V.Vector4{x, y, _, +d} = c
   +k = F32.max(d, Cam.near())
   Point{((1.0 + x / k) * w / 2.0 : F32), ((1.0 - y / k) * h / 2.0 : F32)}
 
-def project(+p: Projection, +world: V.V3) -> Point:
+def project(+p: Projection, +world: V.Vector) -> Point:
   Projection{_, w, h} = p
   pixel(clip(p, world), w, h)
 
@@ -140,7 +140,7 @@ def project(+p: Projection, +world: V.V3) -> Point:
 def ring_steps() -> U32: 32
 def angle_step() -> F32: (2.0 * F32.pi() / U32.to_f32(ring_steps()) : F32)
 
-def ring(fuel: Nat, +i: U32, +p: Projection, +center: V.V3, +u: V.V3, +v: V.V3) -> List<&2, Point>:
+def ring(fuel: Nat, +i: U32, +p: Projection, +center: V.Vector, +u: V.Vector, +v: V.Vector) -> List<&2, Point>:
   match fuel:
     case 0n:
       [project(p, V.add(center, u))]

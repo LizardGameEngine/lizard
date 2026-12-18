@@ -185,7 +185,7 @@ def weight(+size: F32, was: Bool) -> F32:
 
 # Two turns `seconds` apart: is the angle between them more than quick_turn() makes? The product of two
 # turns is the cosine of half the angle.
-def Lod.turns_fast(+a: Q.Q, +b: Q.Q, +seconds: F32) -> Bool:
+def Lod.turns_fast(+a: Q.Quat, +b: Q.Quat, +seconds: F32) -> Bool:
   F32.is_lt(F32.abs(Q.dot(a, b)), F32.cos(F32.min((quick_turn() * seconds / 2.0 : F32), (Q.pi() / 2.0 : F32))))
 
 def Lod.quick_keys(ks: List<&2, C.Turn>, +before: C.Turn) -> Bool:

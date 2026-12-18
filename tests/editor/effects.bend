@@ -8,7 +8,7 @@
 
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/camera.bend as Cam
@@ -24,7 +24,7 @@ type Check is Data:
   Check{name: String, ok: Bool}
 
 def two() -> S.Scene:
-  S.scene([S.thing("Box", Tr.identity(), S.Hidden{}), S.thing("Lamp", Tr.identity(), S.Hidden{})])
+  S.scene([S.actor("Box", Tr.identity(), S.Hidden{}), S.actor("Lamp", Tr.identity(), S.Hidden{})])
 
 def state_of(u: Web.Update<W.St, W.Ev>) -> W.St:
   match u:
@@ -124,11 +124,11 @@ def checks() -> List<&2, Check>:
      String.eq(effects(W.g_tool{G.TransformTool.Rotate{}}, True{}), "Redraw ")},
    Check{"Play: the Transform handles go (the scene is drawn again) and the session goes to the toolbar's mode, without a tick of its own",
      String.eq(effects(W.p_play{}, True{}), "Redraw Mode ")},
-   Check{"a thing's place changed: the selected thing is edited",
+   Check{"an actor's place changed: the selected actor is edited",
      String.eq(names(E.after(opened(), opened(), False{}, True{})), "Edited ")},
    Check{"other rules: Play gets them",
      String.eq(names(E.after(opened(), opened(), True{}, False{})), "Rules ")},
-   Check{"a shader the renderer takes: the thing is edited",
+   Check{"a shader the renderer takes: the actor is edited",
      String.eq(names(E.tried(0, "")), "Edited ")},
    Check{"a shader with a problem: the state before comes back",
      String.eq(names(E.tried(0, "It did not link.")), "Refused ")},

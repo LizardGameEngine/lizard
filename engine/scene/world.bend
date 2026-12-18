@@ -5,7 +5,7 @@
 # - One unit is one meter.
 # - The ground is the plane y = 0, marked by a grid: a line every meter,
 #   a stronger one every 10 meters, and the X and Z axes through the origin.
-#   A Terrain puts hills on it (engine/terrain/).
+#   A Landscape puts hills on it (engine/terrain/).
 #
 # Colors come from Bend-UI's tokens: the sky is the dark ground, the grid uses
 # the border tones, X is danger (red), Y is success (green) and Z is accent
@@ -13,7 +13,7 @@
 # sky. The ground draws X and Z; Y rises from it.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/color.bend as C
 import ./camera.bend as Cam
 import ../../node_modules/bend-ui/TOKENS.bend as T
@@ -23,15 +23,15 @@ import ../../node_modules/bend-ui/TOKENS.bend as T
 type Axis is Data:
   Axis{name: String, points: String, tone: String}
 
-def origin() -> V.V3:
-  V.V3{0.0, 0.0, 0.0}
+def origin() -> V.Vector:
+  V.Vector{0.0, 0.0, 0.0}
 
 def x_tone() -> String: T.color_danger()
 def y_tone() -> String: T.color_success()
 def z_tone() -> String: T.color_accent()
 def primitive_tone() -> String: T.dark_text_2()
 
-# The ground of a Terrain: a step quieter than the things that stand on it.
+# The ground of a Landscape: a step quieter than the actors that stand on it.
 def ground_tone() -> String: T.dark_text_3()
 
 def axis_x() -> Axis: Axis{"X", "right", x_tone()}
@@ -45,7 +45,7 @@ def major_every() -> U32: 10     # a strong line every 10 m
 # and never changes: another seed is another World, and what people built would stand on other hills.
 # With this one the origin is a clearing: the ground there stays the plane y = 0 for 9 m around (with
 # hills 128 m wide; 5 m with 64), and rises to full hills within 100 m. So what a scene has at the
-# origin is not buried when the scene gets a Terrain.
+# origin is not buried when the scene gets a Landscape.
 def seed() -> U32: 21104
 
 def sky_tone() -> String: T.dark_bg()
@@ -55,22 +55,22 @@ def sky() -> List<F32>:
   [V.x(c), V.y(c), V.z(c)]
 
 # One line from a to b in color c: two vertices of x, y, z, r, g, b.
-def line(a: V.V3, b: V.V3, +c: V.V3) -> List<F32>:
-  V.V3{ax, ay, az} = a
-  V.V3{bx, by, bz} = b
+def line(a: V.Vector, b: V.Vector, +c: V.Vector) -> List<F32>:
+  V.Vector{ax, ay, az} = a
+  V.Vector{bx, by, bz} = b
   [ax, ay, az, V.x(c), V.y(c), V.z(c), bx, by, bz, V.x(c), V.y(c), V.z(c)]
 
 # The two grid lines at offset i: one along X (at z = i), one along Z (at x = i).
-def cross_at(+i: F32, +h: F32, +c: V.V3) -> List<F32>:
+def cross_at(+i: F32, +h: F32, +c: V.Vector) -> List<F32>:
   List.append(&1, F32,
-    line(V.V3{(0.0 - h : F32), 0.0, i}, V.V3{h, 0.0, i}, c),
-    line(V.V3{i, 0.0, (0.0 - h : F32)}, V.V3{i, 0.0, h}, c))
+    line(V.Vector{(0.0 - h : F32), 0.0, i}, V.Vector{h, 0.0, i}, c),
+    line(V.Vector{i, 0.0, (0.0 - h : F32)}, V.Vector{i, 0.0, h}, c))
 
 # The axes through the origin.
 def axes(+h: F32) -> List<F32>:
   List.append(&1, F32,
-    line(V.V3{(0.0 - h : F32), 0.0, 0.0}, V.V3{h, 0.0, 0.0}, C.rgb(x_tone())),
-    line(V.V3{0.0, 0.0, (0.0 - h : F32)}, V.V3{0.0, 0.0, h}, C.rgb(z_tone())))
+    line(V.Vector{(0.0 - h : F32), 0.0, 0.0}, V.Vector{h, 0.0, 0.0}, C.rgb(x_tone())),
+    line(V.Vector{0.0, 0.0, (0.0 - h : F32)}, V.Vector{0.0, 0.0, h}, C.rgb(z_tone())))
 
 def pick(c: Bool, a: List<F32>, b: List<F32>) -> List<F32>:
   match c:
@@ -79,7 +79,7 @@ def pick(c: Bool, a: List<F32>, b: List<F32>) -> List<F32>:
     case False{}:
       b
 
-def pick_tone(major: Bool) -> V.V3:
+def pick_tone(major: Bool) -> V.Vector:
   match major:
     case True{}:
       C.rgb(T.dark_border_strong())

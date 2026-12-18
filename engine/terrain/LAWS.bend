@@ -5,7 +5,7 @@
 import Base
 import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ./height.bend as Hi
 import ./patch.bend as Pa
 import ./lod.bend as Lod
@@ -16,12 +16,12 @@ law flat_is_zero_everywhere:
   for p: Pl.Place
   {Hi.at(Hi.Ground.Flat{}, p) == 0.0 : F32}
 
-# LAW: a thing with no Terrain leaves the World's plane as the ground.
+# LAW: an actor with no Landscape leaves the World's plane as the ground.
 law no_terrain_no_hills:
   for n: String
   for p: Tr.Transform
   for l: S.Look
-  {Gr.of(S.scene([S.thing(n, p, l)])) == Hi.Ground.Flat{} : Hi.Ground}
+  {Gr.of(S.scene([S.actor(n, p, l)])) == Hi.Ground.Flat{} : Hi.Ground}
 
 # LAW: a patch keeps its corners and the rows added on each side.
 law a_patch_has_its_rows_on_each_side:

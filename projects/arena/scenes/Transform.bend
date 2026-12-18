@@ -5,7 +5,7 @@
 # - This scene uses simple grids of planes to make the hierarchy easy to see.
 
 import Base
-import ../../../engine/core/vec.bend as V
+import ../../../engine/core/vector.bend as V
 import ../../../engine/core/transform.bend as Tr
 import ../../../engine/scene/scene.bend as S
 import ../../../engine/scene/hierarchy.bend as H
@@ -15,8 +15,8 @@ import ../../../engine/render/mesh.bend as Mesh
 import ../../../engine/script/rule.bend as R
 import ../../water/water.bend as Water
 
-def TransformDemo.tile(+name: String, +x: F32, +z: F32, +size: F32) -> S.Thing:
-  S.thing(name, Tr.at(V.V3{x, 0.0, z}), S.Shown{Mesh.plane(size, 1), Water.material()})
+def TransformDemo.tile(+name: String, +x: F32, +z: F32, +size: F32) -> S.Actor:
+  S.actor(name, Tr.at(V.Vector{x, 0.0, z}), S.Shown{Mesh.plane(size, 1), Water.material()})
 
 def start() -> S.Scene:
   +control = S.with_scripts(TransformDemo.tile("Control", (0.0 - 3.0 : F32), 0.0, 1.5), [At.Attached{"TurnPivot", Val.Value.Rec{["target"], [Val.Value.Named{"Pivot"}]}}])

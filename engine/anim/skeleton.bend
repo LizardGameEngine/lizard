@@ -47,7 +47,7 @@
 #   nothing checks it on another skeleton yet.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 

@@ -22,16 +22,16 @@
 # - A push is only along the ground: a low ceiling that slopes down to the head stops as a wall does.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 
 type Solid is Data:
-  Solid{center: V.V3, x: V.V3, y: V.V3, z: V.V3, half: V.V3, round: F32}
+  Solid{center: V.Vector, x: V.Vector, y: V.Vector, z: V.Vector, half: V.Vector, round: F32}
 
 # An upright capsule, by its lowest point.
 type Capsule is Data:
-  Capsule{foot: V.V3, radius: F32, height: F32}
+  Capsule{foot: V.Vector, radius: F32, height: F32}
 
-def foot(+c: Capsule) -> V.V3:
+def foot(+c: Capsule) -> V.Vector:
   Capsule{p, _, _} = c
   p
 
@@ -43,16 +43,16 @@ def height(+c: Capsule) -> F32:
   Capsule{_, _, h} = c
   h
 
-def with_foot(+c: Capsule, +p: V.V3) -> Capsule:
+def with_foot(+c: Capsule, +p: V.Vector) -> Capsule:
   Capsule{_, r, h} = c
   Capsule{p, r, h}
 
-def moved(+c: Capsule, +by: V.V3) -> Capsule:
+def moved(+c: Capsule, +by: V.Vector) -> Capsule:
   with_foot(c, V.add(foot(c), by))
 
 def at_height(+c: Capsule, +y: F32) -> Capsule:
   +p = foot(c)
-  with_foot(c, V.V3{V.x(p), y, V.z(p)})
+  with_foot(c, V.Vector{V.x(p), y, V.z(p)})
 
 # cos 45°: how upright a surface's normal is when it can still be walked on (Godot's default; Jolt's is 50°).
 def steepest() -> F32: 0.70710677
@@ -67,7 +67,7 @@ def Solid.pick(c: Bool, +a: F32, +b: F32) -> F32:
     case False{}:
       b
 
-def center(+s: Solid) -> V.V3:
+def center(+s: Solid) -> V.Vector:
   Solid{c, _, _, _, _, _} = s
   c
 
@@ -76,7 +76,7 @@ def round(+s: Solid) -> F32:
   r
 
 # The solid seen from a point `by` before its own.
-def carried(+s: Solid, +by: V.V3) -> Solid:
+def carried(+s: Solid, +by: V.Vector) -> Solid:
   Solid{c, x, y, z, h, r} = s
   Solid{V.add(c, by), x, y, z, h, r}
 
@@ -87,12 +87,12 @@ def reach(+s: Solid) -> F32:
 
 # ---------- Distance ----------
 
-def Solid.inside(+s: Solid, +p: V.V3) -> V.V3:
+def Solid.inside(+s: Solid, +p: V.Vector) -> V.Vector:
   Solid{c, x, y, z, _, _} = s
   +d = V.sub(p, c)
-  V.V3{V.dot(d, x), V.dot(d, y), V.dot(d, z)}
+  V.Vector{V.dot(d, x), V.dot(d, y), V.dot(d, z)}
 
-def outside(+s: Solid, +q: V.V3) -> V.V3:
+def outside(+s: Solid, +q: V.Vector) -> V.Vector:
   Solid{c, x, y, z, _, _} = s
   V.add(c, V.add(V.scale(x, V.x(q)), V.add(V.scale(y, V.y(q)), V.scale(z, V.z(q)))))
 
@@ -100,20 +100,20 @@ def Solid.clamp(+x: F32, +h: F32) -> F32:
   F32.clamp(x, (0.0 - h : F32), h)
 
 # The point of the box (the round edge left out) nearest to p.
-def nearest(+s: Solid, +p: V.V3) -> V.V3:
+def nearest(+s: Solid, +p: V.Vector) -> V.Vector:
   Solid{_, _, _, _, +h, _} = s
   +q = Solid.inside(s, p)
-  outside(s, V.V3{Solid.clamp(V.x(q), V.x(h)), Solid.clamp(V.y(q), V.y(h)), Solid.clamp(V.z(q), V.z(h))})
+  outside(s, V.Vector{Solid.clamp(V.x(q), V.x(h)), Solid.clamp(V.y(q), V.y(h)), Solid.clamp(V.z(q), V.z(h))})
 
 # The point of the capsule's middle line nearest to height y.
-def Solid.line(+c: Capsule, +y: F32) -> V.V3:
+def Solid.line(+c: Capsule, +y: F32) -> V.Vector:
   Capsule{+p, +r, +h} = c
   +lo = (V.y(p) + r : F32)
-  V.V3{V.x(p), F32.clamp(y, lo, F32.max(lo, (V.y(p) + h - r : F32))), V.z(p)}
+  V.Vector{V.x(p), F32.clamp(y, lo, F32.max(lo, (V.y(p) + h - r : F32))), V.z(p)}
 
 # Two points as near as they get: one of the solid's box, one of the capsule's middle line.
 type Near is Data:
-  Near{solid: V.V3, line: V.V3, gap: F32}
+  Near{solid: V.Vector, line: V.Vector, gap: F32}
 
 def Solid.gap(+a: Near) -> F32:
   Near{_, _, g} = a
@@ -162,13 +162,13 @@ def Solid.off(+s: Solid, +x: F32, +z: F32, +far: F32) -> Bool:
 
 type Push is Data:
   Push.None{}
-  Push.Aside{by: V.V3}     # along the ground
+  Push.Aside{by: V.Vector}     # along the ground
   Push.Up{by: F32}         # deep inside, and up is the shortest way
   Push.Head{}              # it is above the head: no way along the ground
 
 # One way out of a box the capsule's line runs through: along one of its axes, on one side.
 type Way is Data:
-  Way{dir: V.V3, far: F32}
+  Way{dir: V.Vector, far: F32}
 
 def Solid.far(+w: Way) -> F32:
   Way{_, d} = w
@@ -191,20 +191,20 @@ def Solid.down_is_far(+w: Way) -> Way:
 
 # Both ways along one axis: the half of the box, of the capsule's line and its radius, less how far
 # the line's middle already is along it.
-def Solid.ways(+axis: V.V3, +half: F32, +at: F32, +line: F32, +r: F32) -> Way:
+def Solid.ways(+axis: V.Vector, +half: F32, +at: F32, +line: F32, +r: F32) -> Way:
   +room = (half + F32.abs(V.y(axis)) * line + r : F32)
   Solid.shorter(Solid.down_is_far(Way{axis, (room - at : F32)}), Solid.down_is_far(Way{V.scale(axis, (0.0 - 1.0 : F32)), (room + at : F32)}))
 
-def Solid.flat(+d: V.V3) -> F32:
+def Solid.flat(+d: V.Vector) -> F32:
   F32.sqrt((V.x(d) * V.x(d) + V.z(d) * V.z(d) : F32))
 
-def Solid.way_out_up(up: Bool, +d: V.V3, +far: F32) -> Push:
+def Solid.way_out_up(up: Bool, +d: V.Vector, +far: F32) -> Push:
   match up:
     case True{}:
       Push.Up{(far / V.y(d) : F32)}
     case False{}:
-      +k = (far / F32.max(V.dot(V.V3{V.x(d), 0.0, V.z(d)}, d), 0.01) : F32)
-      Push.Aside{V.V3{(V.x(d) * k : F32), 0.0, (V.z(d) * k : F32)}}
+      +k = (far / F32.max(V.dot(V.Vector{V.x(d), 0.0, V.z(d)}, d), 0.01) : F32)
+      Push.Aside{V.Vector{(V.x(d) * k : F32), 0.0, (V.z(d) * k : F32)}}
 
 def Solid.way_out(+w: Way) -> Push:
   Way{+d, +far} = w
@@ -214,18 +214,18 @@ def Solid.deep(+s: Solid, +c: Capsule) -> Push:
   Solid{_, +x, +y, +z, +h, +e} = s
   +r = (radius(c) + e : F32)
   +line = F32.max((height(c) / 2.0 - radius(c) : F32), 0.0)
-  +at = Solid.inside(s, V.add(foot(c), V.V3{0.0, (height(c) / 2.0 : F32), 0.0}))
+  +at = Solid.inside(s, V.add(foot(c), V.Vector{0.0, (height(c) / 2.0 : F32), 0.0}))
   Solid.way_out(Solid.shorter(Solid.ways(y, V.y(h), V.y(at), line, r),
     Solid.shorter(Solid.ways(x, V.x(h), V.x(at), line, r), Solid.ways(z, V.z(h), V.z(at), line, r))))
 
 # Beside it: along the ground, as far as leaves the two exactly touching.
-def Solid.beside(+n: V.V3, +r: F32) -> Push:
+def Solid.beside(+n: V.Vector, +r: F32) -> Push:
   +h = Solid.flat(n)
   +k = ((F32.sqrt(F32.max((r * r - V.y(n) * V.y(n) : F32), 0.0)) - h) / h : F32)
-  Push.Aside{V.V3{(V.x(n) * k : F32), 0.0, (V.z(n) * k : F32)}}
+  Push.Aside{V.Vector{(V.x(n) * k : F32), 0.0, (V.z(n) * k : F32)}}
 
 # n goes from the solid to the capsule. What is under the feet is a floor, not a wall.
-def Solid.by_side(under: Bool, over: Bool, +n: V.V3, +gap: F32, +r: F32) -> Push:
+def Solid.by_side(under: Bool, over: Bool, +n: V.Vector, +gap: F32, +r: F32) -> Push:
   match under over:
     case True{} _:
       Push.None{}
@@ -234,7 +234,7 @@ def Solid.by_side(under: Bool, over: Bool, +n: V.V3, +gap: F32, +r: F32) -> Push
     case False{} False{}:
       Solid.beside(n, r)
 
-def Solid.push_at(apart: Bool, through: Bool, +s: Solid, +c: Capsule, +n: V.V3, +gap: F32, +r: F32) -> Push:
+def Solid.push_at(apart: Bool, through: Bool, +s: Solid, +c: Capsule, +n: V.Vector, +gap: F32, +r: F32) -> Push:
   match apart through:
     case True{} _:
       Push.None{}
@@ -263,12 +263,12 @@ def push(+s: Solid, +c: Capsule) -> Push:
 
 # How upright a box's face is at a point of it: its axis, out of the box, when the point is on that
 # face, and nothing when it is not.
-def Solid.face_up(+axis: V.V3, +q: F32, +h: F32) -> F32:
+def Solid.face_up(+axis: V.Vector, +q: F32, +h: F32) -> F32:
   Solid.pick(F32.is_ge(q, (h - touch() : F32)), V.y(axis),
     Solid.pick(F32.is_le(q, (touch() - h : F32)), (0.0 - V.y(axis) : F32), 0.0))
 
 # The most level of the faces the point b of the box is on: two of them on an edge, three on a corner.
-def Solid.level(+s: Solid, +b: V.V3) -> F32:
+def Solid.level(+s: Solid, +b: V.Vector) -> F32:
   Solid{_, +x, +y, +z, +h, _} = s
   +q = Solid.inside(s, b)
   F32.max(Solid.face_up(x, V.x(q), V.x(h)), F32.max(Solid.face_up(y, V.y(q), V.y(h)), Solid.face_up(z, V.z(q), V.z(h))))
@@ -276,7 +276,7 @@ def Solid.level(+s: Solid, +b: V.V3) -> F32:
 # The foot rests with its center at p, on the solid's point b. A round surface is as steep as it is
 # there. A box is as steep as its face, and on an edge as its most level one: the edge of a stair is
 # not a slope (Jolt looks past the edge for the same reason: mWalkStairsStepForwardTest).
-def Solid.walkable(+s: Solid, +p: V.V3, +b: V.V3) -> Bool:
+def Solid.walkable(+s: Solid, +p: V.Vector, +b: V.Vector) -> Bool:
   +n = V.sub(p, b)
   Bool.pick(Bool, F32.is_gt(round(s), 0.0), F32.is_ge(V.y(n), (V.dist(p, b) * steepest() : F32)), F32.is_ge(Solid.level(s, b), steepest()))
 
@@ -304,7 +304,7 @@ def Solid.drop_to(touches: Bool, rests: Bool, over: Bool, +y: F32, +next: F32, +
 # that starts inside is not over it: that is a wall.
 def Solid.lower(+f: Fall, +y: F32) -> Drop:
   Fall{+s, +x, +z, +r, +highest, +lowest} = f
-  +p = {V.V3{x, y, z} : V.V3}
+  +p = {V.Vector{x, y, z} : V.Vector}
   +b = nearest(s, p)
   +d = V.dist(p, b)
   +gap = (d - r - round(s) : F32)
@@ -324,7 +324,7 @@ def Solid.falling(n: Nat, +f: Fall, at: Drop) -> Maybe<&2, F32>:
     case 1n+k Drop.At{+y}:
       Solid.falling(k, f, Solid.lower(f, y))
 
-def Solid.land_if(off: Bool, +s: Solid, +p: V.V3, +r: F32, +up: F32, +down: F32) -> Maybe<&2, F32>:
+def Solid.land_if(off: Bool, +s: Solid, +p: V.Vector, +r: F32, +up: F32, +down: F32) -> Maybe<&2, F32>:
   match off:
     case True{}:
       None{}

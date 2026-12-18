@@ -1,11 +1,11 @@
 # Editing the scene's rules (engine/script/rule.bend) from the Inspector: a rule is a component of
-# the thing it names, as a UnityEvent entry is a row of its component, with its trigger and its
+# the actor it names, as a UnityEvent entry is a row of its component, with its trigger and its
 # response picked from menus and its numbers typed.
 #
-# A rule is found by its place in the scene's list of rules (k), so two rules of one thing stay
+# A rule is found by its place in the scene's list of rules (k), so two rules of one actor stay
 # apart.
 #
-#   added(rs, thing)          a new rule for the thing: when it is clicked, turn 0° (it does
+#   added(rs, actor)          a new rule for the actor: when it is clicked, turn 0° (it does
 #                             nothing until a number is typed)
 #   dropped(rs, k)            rule k removed
 #   with_when(rs, k, n)       rule k's trigger: Clicked (0) or Started (1)
@@ -14,16 +14,16 @@
 #   with_clip(rs, k, c)       the clip Play plays (0 is locomotion)
 #
 # Limits now:
-# - A rule names its thing by name (engine/script/rule.bend): renaming a thing leaves its rules
+# - A rule names its actor by name (engine/script/rule.bend): renaming an actor leaves its rules
 #   behind.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/script/rule.bend as R
 
-def added(+rs: List<&2, R.Rule>, +thing: String) -> List<&2, R.Rule>:
-  List.append(&2, R.Rule, rs, [R.Rule{thing, R.Trigger.Clicked{}, R.Response.Turn{0.0}}])
+def added(+rs: List<&2, R.Rule>, +actor: String) -> List<&2, R.Rule>:
+  List.append(&2, R.Rule, rs, [R.Rule{actor, R.Trigger.Clicked{}, R.Response.Turn{0.0}}])
 
 def pick_rule(c: Bool, +a: R.Rule, +b: R.Rule) -> R.Rule:
   match c:
@@ -65,7 +65,7 @@ def trigger_n(+w: R.Trigger) -> U32:
 def response_of(+n: U32) -> R.Response:
   match n:
     case 0:
-      R.Response.Move{V.V3{0.0, 0.0, 0.0}}
+      R.Response.Move{V.Vector{0.0, 0.0, 0.0}}
     case 2:
       R.Response.Play{0}
     case _:
@@ -88,15 +88,15 @@ def response_names() -> List<&2, String>:
 
 # ---------- One rule changed ----------
 
-def set_axis(+v: V.V3, +a: U32, +x: F32) -> V.V3:
-  V.V3{+vx, +vy, +vz} = v
+def set_axis(+v: V.Vector, +a: U32, +x: F32) -> V.Vector:
+  V.Vector{+vx, +vy, +vz} = v
   match a:
     case 0:
-      V.V3{x, vy, vz}
+      V.Vector{x, vy, vz}
     case 1:
-      V.V3{vx, x, vz}
+      V.Vector{vx, x, vz}
     case _:
-      V.V3{vx, vy, x}
+      V.Vector{vx, vy, x}
 
 def numbered(+d: R.Response, +a: U32, +x: F32) -> R.Response:
   match d:
@@ -165,12 +165,12 @@ def with_clip(+rs: List<&2, R.Rule>, +k: U32, +c: U32) -> List<&2, R.Rule>:
 # ---------- Reading a rule ----------
 
 # Move's vector (zero for another response).
-def move_of(+d: R.Response) -> V.V3:
+def move_of(+d: R.Response) -> V.Vector:
   match d:
     case R.Response.Move{v}:
       v
     case _:
-      V.V3{0.0, 0.0, 0.0}
+      V.Vector{0.0, 0.0, 0.0}
 
 # Turn's angle in degrees (zero for another response).
 def degrees_of(+d: R.Response) -> F32:

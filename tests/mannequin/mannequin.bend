@@ -14,7 +14,7 @@
 # - Fingers and palms are not checked.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/anim/skeleton.bend as Sk
 import ../../engine/anim/pose.bend as P
 import ../../mannequin/gen/skeleton.bend as Man
@@ -29,15 +29,15 @@ def cm() -> F32: 0.01
 def exact() -> F32: 0.0001
 
 # Where the bone of a slot starts, at rest, in the character's space.
-def at(+slot: String) -> V.V3:
+def at(+slot: String) -> V.Vector:
   P.head(P.m4_at(P.model(Man.skeleton(), P.rest(Man.skeleton())), Sk.find_slot(Man.skeleton(), slot)))
 
 # b is a's mirror across the plane X = 0.
-def mirrored(+a: V.V3, +b: V.V3) -> Bool:
+def mirrored(+a: V.Vector, +b: V.Vector) -> Bool:
   (near(V.x(a), (0.0 - V.x(b) : F32), exact()) && near(V.y(a), V.y(b), exact()) && near(V.z(a), V.z(b), exact()))
 
 # From a to b nothing changes but X: same height, same depth.
-def level(+a: V.V3, +b: V.V3) -> Bool:
+def level(+a: V.Vector, +b: V.Vector) -> Bool:
   (near(V.y(a), V.y(b), cm()) && near(V.z(a), V.z(b), cm()))
 
 def checks() -> List<&2, Check>:

@@ -8,17 +8,17 @@
 # the box hits it at 0. References: docs/references/picking-and-gizmo.md.
 #
 # Limits now:
-# - Boxes are aligned with the World's axes: a turned thing gets the box around its turned
-#   corners, which is larger than the thing.
+# - Boxes are aligned with the World's axes: a turned actor gets the box around its turned
+#   corners, which is larger than the actor.
 
 import Base
-import ./vec.bend as V
+import ./vector.bend as V
 
 type Ray is Data:
-  Ray{origin: V.V3, dir: V.V3}
+  Ray{origin: V.Vector, dir: V.Vector}
 
 type Box is Data:
-  Box{lo: V.V3, hi: V.V3}
+  Box{lo: V.Vector, hi: V.Vector}
 
 def far() -> F32: 1.0e20
 
@@ -31,12 +31,12 @@ def Ray.pick(c: Bool, +a: F32, +b: F32) -> F32:
 
 # The box around nothing: any point makes it grow to that point.
 def nothing() -> Box:
-  Box{V.V3{far(), far(), far()}, V.V3{(0.0 - far() : F32), (0.0 - far() : F32), (0.0 - far() : F32)}}
+  Box{V.Vector{far(), far(), far()}, V.Vector{(0.0 - far() : F32), (0.0 - far() : F32), (0.0 - far() : F32)}}
 
-def grow(+b: Box, +p: V.V3) -> Box:
+def grow(+b: Box, +p: V.Vector) -> Box:
   Box{lo, hi} = b
-  Box{V.V3{F32.min(V.x(lo), V.x(p)), F32.min(V.y(lo), V.y(p)), F32.min(V.z(lo), V.z(p))},
-      V.V3{F32.max(V.x(hi), V.x(p)), F32.max(V.y(hi), V.y(p)), F32.max(V.z(hi), V.z(p))}}
+  Box{V.Vector{F32.min(V.x(lo), V.x(p)), F32.min(V.y(lo), V.y(p)), F32.min(V.z(lo), V.z(p))},
+      V.Vector{F32.max(V.x(hi), V.x(p)), F32.max(V.y(hi), V.y(p)), F32.max(V.z(hi), V.z(p))}}
 
 def is_empty(+b: Box) -> Bool:
   Box{lo, hi} = b
@@ -79,14 +79,14 @@ def misses(+t: F32) -> Bool:
 def Ray.points3(xs: List<&2, F32>, +b: Box) -> Box:
   match xs:
     case x <> y <> z <> rest:
-      Ray.points3(rest, grow(b, V.V3{x, y, z}))
+      Ray.points3(rest, grow(b, V.Vector{x, y, z}))
     case _:
       b
 
 def Ray.points6(xs: List<&2, F32>, +b: Box) -> Box:
   match xs:
     case x <> y <> z <> r <> g <> c <> rest:
-      Ray.points6(rest, grow(b, V.V3{x, y, z}))
+      Ray.points6(rest, grow(b, V.Vector{x, y, z}))
     case _:
       b
 
@@ -97,6 +97,6 @@ def around6(xs: List<&2, F32>) -> Box:
   Ray.points6(xs, nothing())
 
 # A point along the ray.
-def at(+r: Ray, +t: F32) -> V.V3:
+def at(+r: Ray, +t: F32) -> V.Vector:
   Ray{o, d} = r
   V.add(o, V.scale(d, t))

@@ -3,7 +3,7 @@
 # The order is fixed, as Unreal's tick groups and Bevy's schedules fix theirs: first the input
 # moves the characters (engine/anim/locomotion.bend), then the rules answer what happened
 # (engine/script/respond.bend: a click, Play starting), then the project's systems run, then the
-# scripts attached to things (engine/script/run.bend), then every figure's clock moves on, so the
+# scripts attached to actors (engine/script/run.bend), then every figure's clock moves on, so the
 # pose drawn is the one for where the character stands now.
 #
 # Pressing Play is motion asked for, as pressing Play on a clip is (engine/anim/figure.bend's
@@ -13,8 +13,8 @@
 # A project's systems (projects/<name>/systems/) run after the rules: their start once, on the tick
 # that answers Play starting (Unity's Start, Godot's _ready, Bevy's Startup), and their update on
 # every tick (Unity's Update, Godot's _process, Bevy's Update), with the tick's length; each sees
-# the whole scene. Then the scripts attached to things (projects/<name>/scripts/), each seeing its
-# own thing (engine/script/me.bend): start and update on the first tick, update after. Both are
+# the whole scene. Then the scripts attached to actors (projects/<name>/scripts/), each seeing its
+# own actor (engine/script/me.bend): start and update on the first tick, update after. Both are
 # passed in as templates (~start, ~update for the systems, ~run for the attached scripts): compiled
 # code, chosen when the project is built, as Bevy's systems are added to its App before it runs.
 # tick() is a tick with neither.
@@ -22,7 +22,7 @@
 # Limits now:
 # - Every character reads the same input. In Play, when the machine falls behind, characters far
 #   from the first walk less often (engine/play/authority.bend).
-# - A system sees the whole scene and finds its things by name or id.
+# - A system sees the whole scene and finds its actors by name or id.
 
 import Base
 import ../scene/scene.bend as S

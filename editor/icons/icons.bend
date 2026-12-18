@@ -1,4 +1,4 @@
-# The editor's asset icons: what each kind of file and each kind of thing looks like, in one
+# The editor's asset icons: what each kind of file and each kind of actor looks like, in one
 # place, as Godot keeps its editor icons in editor/icons/ (one SVG per class, 16×16, recolored for
 # the light theme). The design is "Canto colorido" (the study in the artifact "Ícones do Editor",
 # 2026-11-23): a file is a sheet with a folded corner, its kind's color lives in that corner only,
@@ -69,9 +69,9 @@ def color(+k: F.Sort) -> String:
 def folder_glyph() -> List<&2, Mark>:
   [Mark.Path{"M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"}]
 
-# A scene: a cube, the World's things in a box.
+# A scene: a cube, the World's actors in a box.
 def scene_glyph() -> List<&2, Mark>:
-  [Mark.Path{"M12 3 4 7.5v9L12 21l8-4.5v-9z"}, Mark.Path{"M4 7.5 12 12l8-4.5M12 12v9"}]
+  [Mark.Path{"M12 3 4 7.5v9L12 21l8-4.5v-9z"}, Mark.Path{"Matrix 7.5 12 12l8-4.5M12 12v9"}]
 
 # Saved: a disk.
 def saved_glyph() -> List<&2, Mark>:
@@ -116,7 +116,7 @@ def glyph(+k: F.Sort) -> List<&2, Mark>:
     case F.Sort.Other{}:
       other_glyph()
 
-# ---------- Things, in the Hierarchy ----------
+# ---------- Actors, in the Hierarchy ----------
 
 def pick_marks(c: Bool, +a: List<&2, Mark>, +b: List<&2, Mark>) -> List<&2, Mark>:
   match c:
@@ -136,17 +136,17 @@ def pick_s(c: Bool, +a: String, +b: String) -> String:
 def character_glyph() -> List<&2, Mark>:
   [Mark.Circle{"12", "7.5", "3.5"}, Mark.Path{"M5 20.5c.8-4 3.6-6 7-6s6.2 2 7 6"}]
 
-# A hidden thing: an eye, struck through.
+# A hidden actor: an eye, struck through.
 def hidden_glyph() -> List<&2, Mark>:
-  [Mark.Path{"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"}, Mark.Circle{"12", "12", "2.6"}, Mark.Path{"M4 20 20 4"}]
+  [Mark.Path{"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"}, Mark.Circle{"12", "12", "2.6"}, Mark.Path{"Matrix 20 20 4"}]
 
-# A thing's glyph: a character is a person, a shown thing the sphere its material is drawn on, a
-# hidden thing an eye struck through.
-def thing_glyph(+t: S.Thing) -> List<&2, Mark>:
+# An actor's glyph: a character is a person, a shown actor the sphere its material is drawn on, a
+# hidden actor an eye struck through.
+def actor_glyph(+t: S.Actor) -> List<&2, Mark>:
   pick_marks(S.is_rigged(t), character_glyph(), pick_marks(S.is_shown(t), shader_glyph(), hidden_glyph()))
 
-# A thing's color: a character is a clip's player (success-text), a shown thing carries a shader
-# (syntax-keyword), a hidden thing has none (text-detail).
-def thing_color(+t: S.Thing) -> String:
+# An actor's color: a character is a clip's player (success-text), a shown actor carries a shader
+# (syntax-keyword), a hidden actor has none (text-detail).
+def actor_color(+t: S.Actor) -> String:
   pick_s(S.is_rigged(t), color(F.Sort.Clip{}), pick_s(S.is_shown(t), color(F.Sort.Shader{}), color(F.Sort.Other{})))
 

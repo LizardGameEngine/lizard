@@ -24,7 +24,7 @@
 #   a rig whose rest pose is a T.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
@@ -34,16 +34,16 @@ import ./clip.bend as C
 def pi2() -> F32: 6.2831855
 
 # Turns around the character's own axes.
-def about_x(+a: F32) -> Q.Q:
-  Q.axis_angle(V.V3{1.0, 0.0, 0.0}, a)
+def about_x(+a: F32) -> Q.Quat:
+  Q.axis_angle(V.Vector{1.0, 0.0, 0.0}, a)
 
-def about_y(+a: F32) -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 1.0, 0.0}, a)
+def about_y(+a: F32) -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 1.0, 0.0}, a)
 
-def about_z(+a: F32) -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 0.0, 1.0}, a)
+def about_z(+a: F32) -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 0.0, 1.0}, a)
 
-def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
+def pick_q(c: Bool, a: Q.Quat, b: Q.Quat) -> Q.Quat:
   match c:
     case True{}:
       a
@@ -69,7 +69,7 @@ def ankle(+f: F32) -> F32:
 
 # The turn of each slot at phase f (radians, 0 to 2π). The right side is
 # the left side half a cycle later (f + π).
-def walk_turn(+slot: String, +f: F32) -> Q.Q:
+def walk_turn(+slot: String, +f: F32) -> Q.Quat:
   +r = (f + 3.1415927 : F32)
   +swing = (0.32 * F32.sin(f) : F32)
   pick_q(String.eq(slot, "upper_leg.L"), about_x(thigh(f)),
@@ -98,7 +98,7 @@ def bob(+f: F32) -> F32:
 # ====
 
 # Standing: arms at the sides, elbows a little bent, a slow breath.
-def idle_turn(+slot: String, +f: F32) -> Q.Q:
+def idle_turn(+slot: String, +f: F32) -> Q.Quat:
   pick_q(String.eq(slot, "upper_arm.L"), about_z((0.0 - arm_down() : F32)),
   pick_q(String.eq(slot, "upper_arm.R"), about_z(arm_down()),
   pick_q(String.eq(slot, "lower_arm.L"), about_y((0.0 - 0.15 : F32)),
@@ -115,7 +115,7 @@ def idle_slots() -> List<&2, String>:
 def keys() -> U32: 16
 
 # Which gait: 0 walk, 1 idle.
-def turn_of(+which: U32, +slot: String, +f: F32) -> Q.Q:
+def turn_of(+which: U32, +slot: String, +f: F32) -> Q.Quat:
   pick_q(U32.is_eq(which, 0), walk_turn(slot, f), idle_turn(slot, f))
 
 def turn_key(+which: U32, +s: Sk.Skeleton, +bone: U32, +slot: String, +seconds: F32, +phase: F32) -> C.Turn:
@@ -150,11 +150,11 @@ def tracks_go(slots: List<&2, String>, +which: U32, +s: Sk.Skeleton, +seconds: F
       +bone = Sk.find_slot(s, slot)
       List.append(&2, C.Track, track_for(U32.is_lt(bone, Sk.count(s)), which, s, bone, slot, seconds), tracks_go(rest, which, s, seconds))
 
-def bob_key(+base: V.V3, +seconds: F32, +phase: F32) -> C.Shift:
-  C.Shift{(seconds * phase : F32), V.add(base, V.V3{0.0, bob((pi2() * phase : F32)), 0.0})}
+def bob_key(+base: V.Vector, +seconds: F32, +phase: F32) -> C.Shift:
+  C.Shift{(seconds * phase : F32), V.add(base, V.Vector{0.0, bob((pi2() * phase : F32)), 0.0})}
 
 # The hips' bounce: their rest position, lowered at each step.
-def bob_go(fuel: Nat, +base: V.V3, +seconds: F32, +k: U32, acc: List<&2, C.Shift>) -> List<&2, C.Shift>:
+def bob_go(fuel: Nat, +base: V.Vector, +seconds: F32, +k: U32, acc: List<&2, C.Shift>) -> List<&2, C.Shift>:
   match fuel:
     case 0n:
       acc
@@ -162,7 +162,7 @@ def bob_go(fuel: Nat, +base: V.V3, +seconds: F32, +k: U32, acc: List<&2, C.Shift
       +phase = (U32.to_f32(k) / U32.to_f32(keys()) : F32)
       bob_go(rest, base, seconds, (k - 1 : U32), bob_key(base, seconds, phase) <> acc)
 
-def bob_for(found: Bool, +bone: U32, +base: V.V3, +seconds: F32) -> List<&2, C.Track>:
+def bob_for(found: Bool, +bone: U32, +base: V.Vector, +seconds: F32) -> List<&2, C.Track>:
   match found:
     case True{}:
       [C.Shifts{bone, bob_go(U32.to_nat((keys() + 1 : U32)), base, seconds, keys(), Nil{})}]

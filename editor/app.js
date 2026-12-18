@@ -98,8 +98,8 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   const redraw = loop.redraw;
 
   const renderer = createRenderer(canvas, scene, { skins, redraw, shaders });
-  // Every shown thing gets its place and values again (after Play starts or stops).
-  const redrawAll = () => flat(Scene.things(scene)).forEach((_, i) => renderer.edited(scene, i));
+  // Every shown actor gets its place and values again (after Play starts or stops).
+  const redrawAll = () => flat(Scene.actors(scene)).forEach((_, i) => renderer.edited(scene, i));
 
   // Editor Defaults: the axis gizmo and the info button, and the camera they show and move. The
   // scene is drawn again after each of its events.
@@ -108,7 +108,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     render: Info.render, on_event: Info.on_event, on_input: Info.on_input,
   }, { adopt: true, changed: redraw });
 
-  // The Transform handles of the selected thing, and its Collider's outline, over the scene: before each picture, and before
+  // The Transform handles of the selected actor, and its Collider's outline, over the scene: before each picture, and before
   // a press is tried on them, the page gets what it draws from.
   const handles = mount(document.getElementById("transform-gizmo"), { init: Handles.start, render: Handles.render, on_event: Handles.on_event }, { adopt: true });
   const see = () => handles.set(Handles.seen(handles.state, Work.gizmo_target(work.state), Work.transform_tool(work.state), Work.outlined(work.state), view(), canvas.clientWidth, canvas.clientHeight));
@@ -196,7 +196,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
   function run(effects, st, before) {
     for (let l = effects; l.$ === "Con"; l = l.tail) carry[l.head.$](l.head, st, before);
   }
-  // The scene `next` is the one Play edits and the renderer draws: thing i of it changed.
+  // The scene `next` is the one Play edits and the renderer draws: actor i of it changed.
   const take = (next, i) => { session = Play.with_scene(session, next); scene = next; renderer.edited(scene, i); redraw(); };
   const carry = {
     FocusControl: ({ id, select }) => {
@@ -217,17 +217,17 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
       redrawAll();
       redraw();
     },
-    // A thing made or deleted: the scene's list changed, and every thing is uploaded again.
+    // An actor made or deleted: the scene's list changed, and every actor is uploaded again.
     Rebuild: (_, st) => { session = Play.with_scene(session, Work.scene(st)); scene = Work.scene(st); renderer.rebuild(scene); redraw(); },
-    // The selected thing got another shader: the renderer says what is wrong with it, and Bend
-    // what follows (the thing is edited, or the state before comes back with the problem).
+    // The selected actor got another shader: the renderer says what is wrong with it, and Bend
+    // what follows (the actor is edited, or the state before comes back with the problem).
     Shader: ({ i }, st, before) => run(Effects.tried(i, renderer.edited(Work.scene(st), i)), st, before),
     Refused: ({ i, problem }, st, before) => { renderer.edited(scene, i); work.set(Work.failed(before, Work.shader_of(st), problem)); },
     Edited: ({ i }, st) => take(Work.scene(st), i),
   };
   // A script dragged from the Project window and let go on the scene: the canvas is not a node of
   // a Bend page, so its drop is read here, as its pointer is (platform/web/input.js), and Bend says
-  // what was under it. A drop on a thing's row or on the Inspector is the workspace's own event.
+  // what was under it. A drop on an actor's row or on the Inspector is the workspace's own event.
   canvas.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes(DRAG)) e.preventDefault(); });
   canvas.addEventListener("drop", (e) => {
     if (!e.dataTransfer?.types.includes(DRAG)) return;
@@ -280,7 +280,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     },
     focus: (on) => { session = Play.focus(session, on); },
     // A press goes to the Transform handles first: when one takes it, the drag is its own, and
-    // each move is the thing's new Transform for the workspace.
+    // each move is the actor's new Transform for the workspace.
     press: (x, y) => {
       see();
       handles.dispatch(Handles.press_event(x, y));
@@ -292,7 +292,7 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     },
     drag: (dx, dy, pan) => defaults.dispatch(Info.turn_event(dx, dy, pan, canvas.clientHeight)),
     wheel: (dy) => defaults.dispatch(Info.zoom_event(dy)),
-    // A click: while editing it selects the thing under it (editor/viewport/select.bend); while
+    // A click: while editing it selects the actor under it (editor/viewport/select.bend); while
     // playing it is the scene's to answer (engine/play/play.bend's click, the rules).
     release: (x0, y0, x, y) => {
       const w = canvas.clientWidth, h = canvas.clientHeight;

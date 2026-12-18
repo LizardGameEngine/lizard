@@ -1,43 +1,43 @@
 # Ground: the ground of a scene, for whoever asks where it is (engine/physics/, engine/play/, the
 # renderer).
 #
-#   part_of(t)         a thing's Terrain, if it has one
-#   holder(s)          the thing whose Terrain is the scene's ground
+#   component_of(t)         an actor's Landscape, if it has one
+#   holder(s)          the actor whose Landscape is the scene's ground
 #   of(s)              that ground: its hills, or the World's plane y = 0
 #   under(s, origin)   the same measured from a Place
 #
-# A World has one ground: the first thing of the scene that is enabled and has a Terrain
-# (engine/scene/part.bend) gives it. The thing's place moves the square the hills are seen in, not
+# A World has one ground: the first actor of the scene that is enabled and has a Landscape
+# (engine/components/component.bend) gives it. The actor's place moves the square the hills are seen in, not
 # the hills: they belong to the World's own places (engine/terrain/height.bend). Its height raises
 # them. Its turn and its scale change nothing, as in Unity.
 #
 # Limits now:
-# - A second Terrain in a scene is ignored.
+# - A second Landscape in a scene is ignored.
 
 import Base
 import ../scene/scene.bend as S
-import ../scene/part.bend as Part
-import ../scene/place.bend as Pl
+import ../components/component.bend as Comp
+import ../core/place.bend as Pl
 import ../scene/hierarchy.bend as H
 import ../scene/spatial.bend as Sp
-import ./land.bend as Ld
+import ../components/landscape.bend as Ls
 import ./height.bend as Hi
 
-def Ground.in_parts(ps: List<&2, Part.Part>) -> Maybe<&2, Ld.Land>:
+def Ground.in_components(ps: List<&2, Comp.Component>) -> Maybe<&2, Ls.Landscape>:
   match ps:
     case Nil{}:
       None{}
-    case Con{Part.Part.Terrain{l}, _}:
+    case Con{Comp.Component.Landscape{l}, _}:
       Some{l}
     case Con{_, t}:
-      Ground.in_parts(t)
+      Ground.in_components(t)
 
-def part_of(+t: S.Thing) -> Maybe<&2, Ld.Land>:
-  Ground.in_parts(S.parts(t))
+def component_of(+t: S.Actor) -> Maybe<&2, Ls.Landscape>:
+  Ground.in_components(S.components(t))
 
-# A thing and its Terrain.
+# An actor and its Landscape.
 type Holder is Data:
-  Holder{thing: S.Thing, land: Ld.Land}
+  Holder{actor: S.Actor, land: Ls.Landscape}
 
 def Ground.held_if(there: Bool, +h: Holder, rest: Maybe<&2, Holder>) -> Maybe<&2, Holder>:
   match there:
@@ -46,33 +46,33 @@ def Ground.held_if(there: Bool, +h: Holder, rest: Maybe<&2, Holder>) -> Maybe<&2
     case False{}:
       rest
 
-def Ground.hold(l: Maybe<&2, Ld.Land>, +s: S.Scene, +t: S.Thing, rest: Maybe<&2, Holder>) -> Maybe<&2, Holder>:
+def Ground.hold(l: Maybe<&2, Ls.Landscape>, +s: S.Scene, +t: S.Actor, rest: Maybe<&2, Holder>) -> Maybe<&2, Holder>:
   match l:
     case None{}:
       rest
     case Some{+x}:
       Ground.held_if(H.enabled(s, t), Holder{t, x}, rest)
 
-def Ground.first(xs: List<&2, S.Thing>, +s: S.Scene) -> Maybe<&2, Holder>:
+def Ground.first(xs: List<&2, S.Actor>, +s: S.Scene) -> Maybe<&2, Holder>:
   match xs:
     case Nil{}:
       None{}
     case Con{+h, t}:
-      Ground.hold(part_of(h), s, h, Ground.first(t, s))
+      Ground.hold(component_of(h), s, h, Ground.first(t, s))
 
 def holder(+s: S.Scene) -> Maybe<&2, Holder>:
-  Ground.first(S.things(s), s)
+  Ground.first(S.actors(s), s)
 
-# Does any thing have a Terrain, enabled or not?
-def Ground.any(xs: List<&2, S.Thing>) -> Bool:
+# Does any actor have a Landscape, enabled or not?
+def Ground.any(xs: List<&2, S.Actor>) -> Bool:
   match xs:
     case Nil{}:
       False{}
     case Con{+h, t}:
-      (Part.has(S.parts(h), "Terrain") || Ground.any(t))
+      (Comp.has(S.components(h), "Landscape") || Ground.any(t))
 
 def has(+s: S.Scene) -> Bool:
-  Ground.any(S.things(s))
+  Ground.any(S.actors(s))
 
 def Ground.of_holder(h: Maybe<&2, Holder>, +s: S.Scene) -> Hi.Ground:
   match h:

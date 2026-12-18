@@ -3,7 +3,7 @@
 # `bend engine/physics/PROOF.bend` must print ALL PROOFS CHECK.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
 import ./shape.bend as Sh
@@ -12,7 +12,7 @@ import ./bodies.bend as B
 
 # LAW: a shape's kind is its place among the names a menu shows.
 law a_box_is_the_first_kind:
-  {Sh.kind(Sh.Shape.Box{V.V3{1.0, 1.0, 1.0}}) == 0 : U32}
+  {Sh.kind(Sh.Shape.Box{V.Vector{1.0, 1.0, 1.0}}) == 0 : U32}
 
 law a_sphere_is_the_second_kind:
   {Sh.kind(Sh.Shape.Sphere{1.0}) == 1 : U32}
@@ -25,9 +25,9 @@ law no_solid_no_push:
   for x: W.Slid
   {W.Walk.round([], x) == x : W.Slid}
 
-# LAW: a thing with no Collider is not solid, whatever it looks like.
+# LAW: an actor with no Collider is not solid, whatever it looks like.
 law no_collider_no_body:
   for n: String
   for p: Tr.Transform
   for l: S.Look
-  {B.bodies(S.scene([S.thing(n, p, l)])) == [] : List<&2, B.Body>}
+  {B.bodies(S.scene([S.actor(n, p, l)])) == [] : List<&2, B.Body>}

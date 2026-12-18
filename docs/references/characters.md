@@ -1,7 +1,7 @@
 # References: many characters
 
 For `engine/anim/skin.bend`, `engine/anim/pose.bend` (turn_all), `engine/anim/hand.bend`,
-`engine/anim/helpers.bend`, `engine/anim/lod.bend`, `engine/core/affine.bend`, `engine/physics/grid.bend`,
+`engine/anim/helpers.bend`, `engine/anim/lod.bend`, `engine/core/matrix3x4.bend`, `engine/physics/grid.bend`,
 `engine/physics/solid.bend` (Solid.off) and the characters in `engine/render/` (`render.bend`, `frame/crowd.bend`). Worked on 2026-12-16 on a Mac M5, with other programs running: every
 number here moves by a third or so from one run to the next.
 

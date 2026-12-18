@@ -1,15 +1,15 @@
 # The Scene and Details panels: the editor's view of the scene.
 # (Unreal calls them Outliner and Details; Unity, Hierarchy and Inspector.)
 #
-# The Scene panel lists every thing in the scene by name. The Details panel
-# shows the selected thing's components as sections of fields: its
+# The Scene panel lists every actor in the scene by name. The Details panel
+# shows the selected actor's components as sections of fields: its
 # Transform (position, rotation in degrees, scale) and, when it is shown,
 # its Material's values. Typing a value gives back a new scene with that
 # one value changed (apply). view.bend says what is drawn for all of this
 # and what each click and keystroke means.
 #
 # The scene stays data (engine/scene/scene.bend): the panels are a way of seeing
-# and editing it, the "thing with parts" view over the ECS-style data.
+# and editing it, the "actor with parts" view over the ECS-style data.
 #
 # Limits now:
 # - Edits live only while the page is open: nothing writes them back to
@@ -20,12 +20,12 @@
 # - A color is three number fields (R, G, B, from 0 to 1): Bend-UI has no
 #   color input yet (a request for Bend-UI).
 # - The list is flat: no parent and child yet, so no tree.
-# - No undo, no adding, removing, renaming or reordering things.
-# - Selecting a thing in the viewport (clicking it) does not exist; only the
+# - No undo, no adding, removing, renaming or reordering actors.
+# - Selecting an actor in the viewport (clicking it) does not exist; only the
 #   Scene panel selects.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/render/material.bend as Mat
@@ -56,16 +56,16 @@ type Section is Data:
 # Scene panel
 # ===========
 
-def names_go(xs: List<&2, S.Thing>) -> List<&2, String>:
+def names_go(xs: List<&2, S.Actor>) -> List<&2, String>:
   match xs:
     case Nil{}:
       Nil{}
     case h <> t:
       S.name(h) <> names_go(t)
 
-# The Scene panel's rows: every thing's name, in the scene's order.
+# The Scene panel's rows: every actor's name, in the scene's order.
 def names(s: S.Scene) -> List<&2, String>:
-  names_go(S.things(s))
+  names_go(S.actors(s))
 
 # Details: what it shows
 # ======================
@@ -80,7 +80,7 @@ def part_edit(+p: U32, +a: U32) -> Edit:
     case _:
       Size{a}
 
-def xyz(+v: V.V3, +p: U32, +step: F32, +decimals: U32) -> List<&2, Field>:
+def xyz(+v: V.Vector, +p: U32, +step: F32, +decimals: U32) -> List<&2, Field>:
   [Field{part_edit(p, 0), "X", V.x(v), step, decimals},
    Field{part_edit(p, 1), "Y", V.y(v), step, decimals},
    Field{part_edit(p, 2), "Z", V.z(v), step, decimals}]
@@ -150,7 +150,7 @@ def look_sections(l: S.Look) -> List<&2, Section>:
     case S.Rigged{f}:
       animation_section(Fig.params(f))
 
-# Every section of the Details panel for thing i.
+# Every section of the Details panel for actor i.
 def sections(s: S.Scene, +i: U32) -> List<&2, Section>:
   +t = S.at(s, i)
   transform_section(S.place(t)) <> look_sections(S.look(t))
@@ -167,17 +167,17 @@ def titles(xs: List<&2, Section>) -> List<&2, String>:
 # Details: what typing does
 # =========================
 
-def set_axis(v: V.V3, +a: U32, +x: F32) -> V.V3:
-  V.V3{+vx, +vy, +vz} = v
+def set_axis(v: V.Vector, +a: U32, +x: F32) -> V.Vector:
+  V.Vector{+vx, +vy, +vz} = v
   match a:
     case 0:
-      V.V3{x, vy, vz}
+      V.Vector{x, vy, vz}
     case 1:
-      V.V3{vx, x, vz}
+      V.Vector{vx, x, vz}
     case _:
-      V.V3{vx, vy, x}
+      V.Vector{vx, vy, x}
 
-def select_axis(+v: V.V3, a: U32) -> F32:
+def select_axis(+v: V.Vector, a: U32) -> F32:
   match a:
     case 0:
       V.x(v)
@@ -230,7 +230,7 @@ def set_look(l: S.Look, +name: String, +k: U32, +x: F32) -> S.Look:
     case S.Rigged{+f}:
       S.Rigged{Fig.with_params(f, set_values(Fig.params(f), name, k, x))}
 
-def edit_thing(+t: S.Thing, e: Edit, +x: F32) -> S.Thing:
+def edit_actor(+t: S.Actor, e: Edit, +x: F32) -> S.Actor:
   match e:
     case Pos{a}:
       S.with_place(t, Tr.with_position(S.place(t), set_axis(Tr.position(S.place(t)), a, x)))
@@ -241,6 +241,6 @@ def edit_thing(+t: S.Thing, e: Edit, +x: F32) -> S.Thing:
     case Val{name, k}:
       S.with_look(t, set_look(S.look(t), name, k, x))
 
-# The scene after typing x into a field of thing i.
+# The scene after typing x into a field of actor i.
 def apply(+s: S.Scene, +i: U32, e: Edit, +x: F32) -> S.Scene:
-  S.put(s, i, edit_thing(S.at(s, i), e, x))
+  S.put(s, i, edit_actor(S.at(s, i), e, x))

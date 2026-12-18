@@ -8,7 +8,7 @@
 #   works(skins)     the works a game with these skins ships, for its credits
 #
 # Limits now:
-# - Only the opening scene is read: a thing added later at run time is not seen.
+# - Only the opening scene is read: an actor added later at run time is not seen.
 # - The mannequin's files are named here and again in editor/main.js (the editor's page). Both name
 #   the same files; a test should hold them together once there is a second skin.
 # - Bend-UI always ships: its tokens reach the runtime through engine/scene/world.bend
@@ -74,25 +74,25 @@ def Look.shaders(l: S.Look) -> List<&2, String>:
     case S.Rigged{_}:
       []
 
-def Things.skins(ts: List<&2, S.Thing>) -> List<&2, String>:
+def Actors.skins(ts: List<&2, S.Actor>) -> List<&2, String>:
   match ts:
     case Nil{}:
       []
     case Con{t, rest}:
-      Needs.union(Look.skins(S.look(t)), Things.skins(rest))
+      Needs.union(Look.skins(S.look(t)), Actors.skins(rest))
 
-def Things.shaders(ts: List<&2, S.Thing>) -> List<&2, String>:
+def Actors.shaders(ts: List<&2, S.Actor>) -> List<&2, String>:
   match ts:
     case Nil{}:
       []
     case Con{t, rest}:
-      Needs.union(Look.shaders(S.look(t)), Things.shaders(rest))
+      Needs.union(Look.shaders(S.look(t)), Actors.shaders(rest))
 
 def skins(s: S.Scene) -> List<&2, String>:
-  Things.skins(S.things(s))
+  Actors.skins(S.actors(s))
 
 def shaders(s: S.Scene) -> List<&2, String>:
-  Things.shaders(S.things(s))
+  Actors.shaders(S.actors(s))
 
 def mannequin() -> Skin:
   Skin{"mannequin", "mannequin/gen/skin.json", "mannequin/gen/skin.bin",

@@ -1,12 +1,12 @@
 # Patch: the ground is worked out and drawn in squares of 64 x 64 quads. A square of level 0 has a
-# point every meter and is 64 m wide, 16 on a side of a World's cell (engine/scene/place.bend); each
+# point every meter and is 64 m wide, 16 on a side of a World's cell (engine/core/place.bend); each
 # level has its points twice as far apart and its squares twice as wide, so all have as many points.
 # Unreal builds its landscapes of sections of 63 x 63 quads, and Terrain3D and CDLOD of one grid for
 # every level too. Which level is drawn where is engine/terrain/lod.bend.
 #
 # A patch is numbered by its level and its place in the World, so the same square is worked out once
-# wherever the Terrain that shows it goes. What is kept of it is the shape of its hills alone, from 0
-# to 1 (height.bend's noise): the Terrain's height, side and place are put in while drawing, so
+# wherever the Landscape that shows it goes. What is kept of it is the shape of its hills alone, from 0
+# to 1 (height.bend's noise): the Landscape's height, side and place are put in while drawing, so
 # changing them works nothing out again.
 #
 #   fill(hill, k, px, pz, at, buf)   the numbers of patch (px, pz) of level k, row by row along X, from

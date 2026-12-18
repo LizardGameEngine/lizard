@@ -34,7 +34,7 @@ type Destination is Data:
   Destination.Duplicate{}
   Destination.Paste{anchor: Id.Id, parent: Id.Id, pose: Maybe<&2, Sp.Pose>}
 
-def Dup.take_names(xs: List<&2, S.Thing>, +taken: Map<&2, Bool>) -> Map<&2, Bool>:
+def Dup.take_names(xs: List<&2, S.Actor>, +taken: Map<&2, Bool>) -> Map<&2, Bool>:
   match xs:
     case Nil{}:
       taken
@@ -135,7 +135,7 @@ def Dup.scripts(xs: List<&2, At.Attached>, +ids: Map<&2, Id.Id>) -> List<&2, At.
     case Con{+h, t}:
       At.with_fields(h, Dup.value(At.fields(h), ids)) <> Dup.scripts(t, ids)
 
-def Dup.relocate_root(root_to_root: Bool, +t: S.Thing, +pose: Sp.Pose, +i: Id.Id, +parent: Maybe<&2, Sp.Pose>) -> S.Thing:
+def Dup.relocate_root(root_to_root: Bool, +t: S.Actor, +pose: Sp.Pose, +i: Id.Id, +parent: Maybe<&2, Sp.Pose>) -> S.Actor:
   match root_to_root:
     case True{}:
       t
@@ -143,14 +143,14 @@ def Dup.relocate_root(root_to_root: Bool, +t: S.Thing, +pose: Sp.Pose, +i: Id.Id
       H.at_pose(t, pose, i, parent)
 
 # A pasted branch uses the destination's parent even if that parent is also in the clipboard.
-def Dup.relocate(dest: Destination, pose: Maybe<&2, Sp.Pose>, +t: S.Thing) -> S.Thing:
+def Dup.relocate(dest: Destination, pose: Maybe<&2, Sp.Pose>, +t: S.Actor) -> S.Actor:
   match dest pose:
     case Destination.Paste{_, +i, parent} Some{world}:
       Dup.relocate_root((Id.is_none(i) && Id.is_none(S.parent(t))), t, world, i, parent)
     case _ _:
       t
 
-def Dup.things(xs: List<&2, Copy>, +ids: Map<&2, Id.Id>, +dest: Destination) -> List<&2, S.Thing>:
+def Dup.actors(xs: List<&2, Copy>, +ids: Map<&2, Id.Id>, +dest: Destination) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       []
@@ -158,7 +158,7 @@ def Dup.things(xs: List<&2, Copy>, +ids: Map<&2, Id.Id>, +dest: Destination) -> 
       +sp : S.Spatial = S.Spatial{Dup.remap(S.parent(t), ids), S.root_position(t), S.enabled(t)}
       +copy = S.with_spatial(S.with_name(S.with_id(t, id), name), S.place(t), sp)
       Dup.relocate(dest, pose, S.with_inbox(S.with_scripts(copy, Dup.scripts(S.scripts(t), ids)), [])) <>
-        Dup.things(rest, ids, dest)
+        Dup.actors(rest, ids, dest)
 
 type Placement is Data:
   Placement{roots: List<&2, Id.Id>, children: List<&2, Id.Id>, after: Map<&2, Id.Id>}
@@ -195,7 +195,7 @@ def Dup.root_of(xs: List<&2, W.ClipItem>, +target: Id.Id) -> Id.Id:
       Bool.pick(Id.Id, Id.same(S.id(source), target), root, Dup.root_of(t, target))
 
 # Copy the recipe, so copies of copies can open even after their immediate original is deleted.
-def Dup.source(ms: List<&2, Pre.Made>, found: Maybe<&2, Pre.Made>, +base: S.Scene, +t: S.Thing) -> Pre.Made:
+def Dup.source(ms: List<&2, Pre.Made>, found: Maybe<&2, Pre.Made>, +base: S.Scene, +t: S.Actor) -> Pre.Made:
   match ms found:
     case _ Some{h}:
       h
@@ -206,8 +206,8 @@ def Dup.source(ms: List<&2, Pre.Made>, found: Maybe<&2, Pre.Made>, +base: S.Scen
       +hit = Bool.pick(Maybe<&2, Pre.Made>, String.eq(Pre.name_of(h), S.name(t)), Some{h}, None{})
       Dup.source(rest, hit, base, t)
 
-def Dup.made(xs: List<&2, Copy>, things: List<&2, S.Thing>) -> List<&2, Pre.Made>:
-  match xs things:
+def Dup.made(xs: List<&2, Copy>, actors: List<&2, S.Actor>) -> List<&2, Pre.Made>:
+  match xs actors:
     case Con{Copy{W.ClipItem{_, _, recipe, _, _}, _, name}, rest} Con{t, ts}:
       Pre.with_place(Pre.with_name(recipe, name), S.place(t)) <> Dup.made(rest, ts)
     case _ _:
@@ -218,7 +218,7 @@ def Dup.rules_for(rs: List<&2, R.Rule>, +name: String) -> List<&2, R.Rule>:
     case Nil{}:
       []
     case Con{+h, t}:
-      Mk.keep_rule(Bool.not(String.eq(R.thing(h), name)), h, Dup.rules_for(t, name))
+      Mk.keep_rule(Bool.not(String.eq(R.actor(h), name)), h, Dup.rules_for(t, name))
 
 def Dup.renamed_rules(rs: List<&2, R.Rule>, +name: String, +after: List<&2, R.Rule>) -> List<&2, R.Rule>:
   match rs:
@@ -262,10 +262,10 @@ def Dup.commit(p: Placement, +xs: List<&2, Copy>, +ids: Id.Ids, +st: W.St, +s: S
   +map = Dup.id_map(xs, Map.new(&2, Id.Id))
   +active = Dup.remap(root, map)
   +c = W.cut(st)
-  +copies = Dup.things(xs, map, dest)
+  +copies = Dup.actors(xs, map, dest)
   +mc = List.append(&2, Pre.Made, W.made(c), Dup.made(xs, copies))
-  +things = List.append(&2, S.Thing, S.things(s), copies)
-  +scene : S.Scene = S.Scene{things, ids, Dup.order(dest, Placement{roots, children, after}, S.order(s))}
+  +actors = List.append(&2, S.Actor, S.actors(s), copies)
+  +scene : S.Scene = S.Scene{actors, ids, Dup.order(dest, Placement{roots, children, after}, S.order(s))}
   +next = W.with_cut(W.with_scene(st, scene), W.rebuilt(c, mc, W.removed(c)))
   +chosen = W.chosen(Dup.with_rules(Dup.rules(xs), next), S.index_of(scene, active))
   +selected = W.with_selection(chosen, W.Selection{Id.without(roots, active), active})
@@ -280,10 +280,10 @@ def Dup.branches(xs: List<&2, W.ClipItem>, +st: W.St, +s: S.Scene, +target: Id.I
     case Nil{}:
       st
     case Con{+h, +t}:
-      +names = Dup.take_names(S.things(s), Map.new(&2, Bool))
+      +names = Dup.take_names(S.actors(s), Map.new(&2, Bool))
       Dup.finish(Dup.plan(h <> t, names, S.ids(s), S.count(s)), st, s, Dup.root_of(h <> t, target), dest)
 
-def Dup.capture_pose(root: Bool, +s: S.Scene, +t: S.Thing) -> Maybe<&2, Sp.Pose>:
+def Dup.capture_pose(root: Bool, +s: S.Scene, +t: S.Actor) -> Maybe<&2, Sp.Pose>:
   match root:
     case True{}:
       Some{H.world(s, t)}
@@ -323,14 +323,14 @@ def copied(allowed: Bool, +st: W.St, +id: Id.Id) -> W.St:
     case True{}:
       Dup.remember(Dup.capture(Tree.branches(W.scene(st), Tree.targeted(st, id)), st, True{}), st, id)
 
-def Dup.parent_pose(found: Maybe<&2, S.Thing>, +s: S.Scene) -> Maybe<&2, Sp.Pose>:
+def Dup.parent_pose(found: Maybe<&2, S.Actor>, +s: S.Scene) -> Maybe<&2, Sp.Pose>:
   match found:
     case None{}:
       None{}
     case Some{t}:
       Some{H.world(s, t)}
 
-def Dup.destination(anchor: Maybe<&2, S.Thing>, +s: S.Scene) -> Destination:
+def Dup.destination(anchor: Maybe<&2, S.Actor>, +s: S.Scene) -> Destination:
   match anchor:
     case None{}:
       Destination.Paste{Id.none(), Id.none(), None{}}

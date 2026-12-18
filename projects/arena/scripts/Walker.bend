@@ -1,16 +1,16 @@
-# The script Walker: its thing walks along X at its speed, and counts the Pings it receives.
-# The same script on two things walks each at its own speed (each has its own State).
+# The script Walker: its actor walks along X at its speed, and counts the Pings it receives.
+# The same script on two actors walks each at its own speed (each has its own State).
 #
 # Limits now:
 # - It walks along the World's X for ever: it never turns and never stops.
 
 import Base
 import ../../../engine/script/me.bend as Me
-import ../../../engine/core/vec.bend as V
+import ../../../engine/core/vector.bend as V
 import ../messages.bend as Msg
 import ../messages_generated.bend as Mail
 
-# This script's fields: each thing it is on has its own.
+# This script's fields: each actor it is on has its own.
 type State is Data:
   State{speed: F32, pings: U32}
 
@@ -39,4 +39,4 @@ def Walker.pings(gs: List<&2, Mail.Got>) -> U32:
 
 def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:
   State{speed, pings} = s
-  (Me.moved(me, V.V3{(speed * dt : F32), 0.0, 0.0}), State{speed, (pings + Walker.pings(Mail.received(me)) : U32)})
+  (Me.moved(me, V.Vector{(speed * dt : F32), 0.0, 0.0}), State{speed, (pings + Walker.pings(Mail.received(me)) : U32)})

@@ -5,7 +5,7 @@
 # view.bend draws them.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/world.bend as W
 import ../../engine/scene/camera.bend as Cam
 import ../viewport/gizmo.bend as G
@@ -21,7 +21,7 @@ def reduce_motion_setting() -> Bool:
   A.reduce_motion()
 
 # The origin of the World.
-def origin() -> V.V3:
+def origin() -> V.Vector:
   W.origin()
 
 # The axes of the World, in order.

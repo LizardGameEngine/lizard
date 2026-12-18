@@ -1,11 +1,11 @@
-# What the editor does after an event of the workspace changed its state: the things a page
+# What the editor does after an event of the workspace changed its state: the actors a page
 # cannot do by itself (draw the scene, hand the scene to Play and to the renderer). This file
 # decides which, and in which order; editor/app.js carries each one out and decides nothing.
 # What is asked of the dev server and of the browser's address is not here: Bend-UI's driver
 # sends it (server.bend).
 #
 #   after(state, before, same_scene, same_rules)   the effects of one event
-#   tried(i, problem)                              after the renderer tried a thing's new shader
+#   tried(i, problem)                              after the renderer tried an actor's new shader
 #
 # `same_scene` and `same_rules` are facts the page hands over: whether the state's scene and its
 # rules are the very values the state before had (an event that leaves them alone hands the same
@@ -13,7 +13,7 @@
 #
 # Limits now:
 # - Whether the scene changed is asked of the page (the same value or another one): comparing two
-#   scenes thing by thing after every event would cost more than the event.
+#   scenes actor by actor after every event would cost more than the event.
 
 import Base
 import ../../engine/scene/id.bend as Id
@@ -27,10 +27,10 @@ type Effect is Data:
   Save{}                            # make the scene's saved file's text (Work.save_text) and hand it to the page (Work.save_event)
   Rules{}                           # Play gets the state's rules
   Mode{step: Bool}                  # Play goes to the toolbar's mode; `step`: and runs one tick
-  Rebuild{}                         # a thing was made or deleted: the renderer takes the whole scene
-  Shader{i: U32}                    # thing i got another shader: the renderer tries it, then tried()
-  Edited{i: U32}                    # thing i changed: Play and the renderer take the scene
-  Refused{i: U32, problem: String}  # thing i's shader has a problem: the state before, with it written down
+  Rebuild{}                         # an actor was made or deleted: the renderer takes the whole scene
+  Shader{i: U32}                    # actor i got another shader: the renderer tries it, then tried()
+  Edited{i: U32}                    # actor i changed: Play and the renderer take the scene
+  Refused{i: U32, problem: String}  # actor i's shader has a problem: the state before, with it written down
 
 def Effects.when(c: Bool, +e: Effect) -> List<&2, Effect>:
   match c:
@@ -59,8 +59,8 @@ def Effects.handles_changed(+st: W.St, +before: W.St) -> Bool:
     || Bool.not(String.eq(G.key(Work.transform_tool(st)), G.key(Work.transform_tool(before))))
     || Bool.not(Effects.same_bool(Effects.is_some(Work.gizmo_target(st)), Effects.is_some(Work.gizmo_target(before)))))
 
-# The scene itself: nothing when it is the same value; the thing's new shader is tried when the
-# selected thing got another one; any other change is the selected thing's.
+# The scene itself: nothing when it is the same value; the actor's new shader is tried when the
+# selected actor got another one; any other change is the selected actor's.
 def Effects.scene(same: Bool, shader: Bool, +i: U32) -> List<&2, Effect>:
   match same:
     case True{}:
@@ -72,8 +72,8 @@ def Effects.scene(same: Bool, shader: Bool, +i: U32) -> List<&2, Effect>:
         case False{}:
           [Edited{i}]
 
-# After the list of things changed nothing else is looked at: the renderer takes the whole scene.
-def Effects.things(built: Bool, +st: W.St, +before: W.St, same: Bool) -> List<&2, Effect>:
+# After the list of actors changed nothing else is looked at: the renderer takes the whole scene.
+def Effects.actors(built: Bool, +st: W.St, +before: W.St, same: Bool) -> List<&2, Effect>:
   match built:
     case True{}:
       [Rebuild{}]
@@ -87,7 +87,7 @@ def Effects.play(mode: Bool, step: Bool, +st: W.St, +before: W.St, same: Bool) -
     case True{}:
       [Mode{step}]
     case False{}:
-      Effects.things(Bool.not(U32.is_eq(Work.built(st), Work.built(before))), st, before, same)
+      Effects.actors(Bool.not(U32.is_eq(Work.built(st), Work.built(before))), st, before, same)
 
 def Effects.rest(+st: W.St, +before: W.St, same: Bool, same_rules: Bool) -> List<&2, Effect>:
   +step = Bool.not(U32.is_eq(Work.steps(st), Work.steps(before)))
@@ -140,7 +140,7 @@ def after(+st: W.St, +before: W.St, +same_scene: Bool, +same_rules: Bool) -> Lis
     Effects.when((preview || Effects.handles_changed(st, before)), Redraw{}),
     Effects.saved(Bool.not(U32.is_eq(Work.saves(st), Work.saves(before))), st, before, same_scene, same_rules)])
 
-# The renderer tried thing i's new shader and said what is wrong with it ("" when nothing is).
+# The renderer tried actor i's new shader and said what is wrong with it ("" when nothing is).
 def Effects.tried(fine: Bool, +i: U32, +problem: String) -> List<&2, Effect>:
   match fine:
     case True{}:

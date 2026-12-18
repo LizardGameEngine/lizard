@@ -40,4 +40,4 @@ def figure() -> Fig.Figure:
 
 def start() -> S.Scene:
   S.scene([
-    S.thing("Mannequin", Tr.identity(), S.Rigged{figure()})])
+    S.actor("Mannequin", Tr.identity(), S.Rigged{figure()})])

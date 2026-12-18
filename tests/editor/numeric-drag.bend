@@ -11,7 +11,7 @@ import ../../editor/workspace/state.bend as W
 import ../../editor/workspace/view.bend as Work
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/render/shader/asset.bend as A
 import ../../engine/scene/scene.bend as S
 
@@ -30,17 +30,17 @@ def state_of(up: Web.Update<W.St, W.Ev>) -> W.St:
   st
 
 def started() -> W.St:
-  +q = Q.from_degrees(V.V3{10.0, 20.0, 30.0})
-  +scene = S.scene([S.thing("Rotating object", Tr.with_rotation(Tr.identity(), q), S.Hidden{})])
+  +q = Q.from_degrees(V.Vector{10.0, 20.0, 30.0})
+  +scene = S.scene([S.actor("Rotating object", Tr.with_rotation(Tr.identity(), q), S.Hidden{})])
   state_of(Work.start(scene, False{}, A.none(), [], [], False{}, "Test", "test", "Test", [], [], [], []))
 
 def checks() -> List<&2, Check>:
   +start = started()
   +near = state_of(Work.inspector_drag_event(W.d_typed{O.Rot{0}, "95"}, start, start))
   +far = state_of(Work.inspector_drag_event(W.d_typed{O.Rot{0}, "100"}, near, start))
-  +point : V.V3 = V.V3{0.0, 1.0, 0.0}
+  +point : V.Vector = V.Vector{0.0, 1.0, 0.0}
   +actual = Q.rotate(Tr.rotation(S.place(S.at(W.scene(far), 0))), point)
-  +expected = Q.rotate(Tr.rotation(S.place(O.edit_thing(S.at(W.scene(start), 0), O.Rot{0}, 100.0))), point)
+  +expected = Q.rotate(Tr.rotation(S.place(O.edit_actor(S.at(W.scene(start), 0), O.Rot{0}, 100.0))), point)
   [Check{"A click can move within the slop without becoming a numeric drag",
      (Bool.not(Num.dragging(20.0, 27.0)) && Num.dragging(20.0, 28.0) && Num.dragging(20.0, 12.0))},
    Check{"Signed steps use the original full-precision value and moving back restores it",

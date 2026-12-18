@@ -38,7 +38,7 @@
 #   same keys (engine/anim/locomotion.bend). Online, the server's rate and its delay will hold for
 #   everyone, as in every engine read: a Quake III client draws others up to one snapshot behind.
 # - Only walking eases off. What else a tick does (rules, systems, scripts, the figures' clocks) runs
-#   in every tick for every thing.
+#   in every tick for every actor.
 # - The machine is judged by the work of the frame before (platform/web/run.js measures it): a frame
 #   that was slow for another reason (a tab coming back, the garbage collector) eases walking off for
 #   a second.
@@ -51,11 +51,11 @@
 #   (tests/play/authority.bend).
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../scene/scene.bend as S
 import ../scene/id.bend as Id
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ../scene/spatial.bend as Sp
 import ../scene/hierarchy.bend as H
 import ../anim/locomotion.bend as Loco
@@ -71,7 +71,7 @@ def near() -> F32: 10.0
 # (engine/play/tick.bend).
 def calm() -> F32: 1.0
 
-# A thing, where it was in the World, and whether it was far.
+# An actor, where it was in the World, and whether it was far.
 type Was is Data:
   Was{id: Id.Id, pose: Sp.Pose, far: Bool}
 
@@ -79,7 +79,7 @@ type Was is Data:
 #   want    the walk the machine asks for: per becomes it at the start of the next walk
 #   since   ticks since the far ones' last walk
 #   quiet   seconds of frames that kept up, since want last changed
-#   past    every thing, as the far ones' last walk found it; Nil when per is 1
+#   past    every actor, as the far ones' last walk found it; Nil when per is 1
 type Server is Data:
   Server{per: U32, want: U32, since: U32, quiet: F32, past: List<&2, Was>}
 
@@ -125,26 +125,26 @@ def took(+v: Server, +spent: F32, +dt: F32) -> Server:
 
 # ---------- Who is far ----------
 
-def Auth.length(+d: V.V3) -> F32:
+def Auth.length(+d: V.Vector) -> F32:
   F32.sqrt(V.dot(d, d))
 
-def Auth.far_if(rigged: Bool, +s: S.Scene, +h: S.Thing, +at: Pl.Place) -> Bool:
+def Auth.far_if(rigged: Bool, +s: S.Scene, +h: S.Actor, +at: Pl.Place) -> Bool:
   match rigged:
     case True{}:
       F32.is_gt(Auth.length(Pl.delta(at, Sp.position(H.world(s, h)))), near())
     case False{}:
       False{}
 
-def Auth.mine_at(take: Bool, +s: S.Scene, +h: S.Thing, +at: Pl.Place) -> Pl.Place:
+def Auth.mine_at(take: Bool, +s: S.Scene, +h: S.Actor, +at: Pl.Place) -> Pl.Place:
   match take:
     case True{}:
       Sp.position(H.world(s, h))
     case False{}:
       at
 
-# `seen`: mine came before this thing, at `at`. Things before the first character are not characters;
+# `seen`: mine came before this actor, at `at`. Actors before the first character are not characters;
 # the first one is mine.
-def Auth.marks(xs: List<&2, S.Thing>, +s: S.Scene, +at: Pl.Place, +seen: Bool) -> List<&2, Bool>:
+def Auth.marks(xs: List<&2, S.Actor>, +s: S.Scene, +at: Pl.Place, +seen: Bool) -> List<&2, Bool>:
   match xs:
     case Nil{}:
       Nil{}
@@ -152,9 +152,9 @@ def Auth.marks(xs: List<&2, S.Thing>, +s: S.Scene, +at: Pl.Place, +seen: Bool) -
       +r = S.is_rigged(h)
       Auth.far_if((r && seen), s, h, at) <> Auth.marks(t, s, Auth.mine_at((r && Bool.not(seen)), s, h, at), (seen || r))
 
-# For each thing of the scene: is it a character far from mine?
+# For each actor of the scene: is it a character far from mine?
 def fars(+s: S.Scene) -> List<&2, Bool>:
-  Auth.marks(S.things(s), s, Pl.origin(), False{})
+  Auth.marks(S.actors(s), s, Pl.origin(), False{})
 
 def Auth.flags(ws: List<&2, Was>) -> List<&2, Bool>:
   match ws:
@@ -216,7 +216,7 @@ def drive(+s: S.Scene, +i: Loco.Input, +v: Server) -> S.Scene:
   +p = Auth.per_now(starts, v)
   Auth.drive_by(U32.is_eq(p, 1), s, i, v, starts, p)
 
-def Auth.poses(fs: List<&2, Bool>, xs: List<&2, S.Thing>, +s: S.Scene) -> List<&2, Was>:
+def Auth.poses(fs: List<&2, Bool>, xs: List<&2, S.Actor>, +s: S.Scene) -> List<&2, Was>:
   match fs:
     case Nil{}:
       Nil{}
@@ -230,7 +230,7 @@ def Auth.poses(fs: List<&2, Bool>, xs: List<&2, S.Thing>, +s: S.Scene) -> List<&
 def Auth.kept(eased: Bool, +s: S.Scene) -> List<&2, Was>:
   match eased:
     case True{}:
-      Auth.poses(fars(s), S.things(s), s)
+      Auth.poses(fars(s), S.actors(s), s)
     case False{}:
       Nil{}
 
@@ -265,20 +265,20 @@ def part(+v: Server) -> F32:
     case _:
       (U32.to_f32(n) / U32.to_f32(p) : F32)
 
-def Auth.mixed(+s: S.Scene, +t: S.Thing, +was: Sp.Pose, +f: F32) -> S.Thing:
+def Auth.mixed(+s: S.Scene, +t: S.Actor, +was: Sp.Pose, +f: F32) -> S.Actor:
   +now = H.world(s, t)
   +from = Sp.position(was)
   +at = Pl.move(from, V.scale(Pl.delta(from, Sp.position(now)), f))
   H.with_rotation(s, H.with_position(s, t, at), Q.nlerp(Sp.rotation(was), Sp.rotation(now), f))
 
-def Auth.between(go: Bool, +s: S.Scene, +t: S.Thing, +was: Sp.Pose, +f: F32) -> S.Thing:
+def Auth.between(go: Bool, +s: S.Scene, +t: S.Actor, +was: Sp.Pose, +f: F32) -> S.Actor:
   match go:
     case True{}:
       Auth.mixed(s, t, was, f)
     case False{}:
       t
 
-def Auth.shown_go(ws: List<&2, Was>, xs: List<&2, S.Thing>, +s: S.Scene, +f: F32) -> List<&2, S.Thing>:
+def Auth.shown_go(ws: List<&2, Was>, xs: List<&2, S.Actor>, +s: S.Scene, +f: F32) -> List<&2, S.Actor>:
   match ws:
     case Nil{}:
       xs
@@ -292,7 +292,7 @@ def Auth.shown_go(ws: List<&2, Was>, xs: List<&2, S.Thing>, +s: S.Scene, +f: F32
 def Auth.shown_if(mid: Bool, +s: S.Scene, ws: List<&2, Was>, +f: F32) -> S.Scene:
   match mid:
     case True{}:
-      S.with_things(s, Auth.shown_go(ws, S.things(s), s, f))
+      S.with_actors(s, Auth.shown_go(ws, S.actors(s), s, f))
     case False{}:
       s
 

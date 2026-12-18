@@ -9,7 +9,7 @@
 # How it goes up and down and keeps out of walls is engine/play/follow.bend.
 # Drag and the wheel still work.
 #
-# The depth buffer is shared in two (lens): things have the first 15 parts of 16, and the ground that
+# The depth buffer is shared in two (lens): actors have the first 15 parts of 16, and the ground that
 # is far away the last one, with clip planes of its own. One pair of planes for both would not do: with
 # the near one 5 cm away, the 24 bits a depth has here cannot tell two hills 30 m apart at 5 km.
 # Unreal and Unity turn the depth around and keep it in 32-bit floats instead, which WebGL2 has
@@ -17,16 +17,16 @@
 #
 # Limits now:
 # - While editing, the camera goes through everything.
-# - A thing is drawn in front of all the far ground, even of a hill between it and the camera. That
+# - An actor is drawn in front of all the far ground, even of a hill between it and the camera. That
 #   ground starts 1,280 m away (engine/terrain/lod.bend).
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/ray.bend as R
-import ./place.bend as Pl
+import ../core/place.bend as Pl
 
 type Cam is Data:
-  Cam{target: V.V3, yaw: F32, pitch: F32, dist: F32}
+  Cam{target: V.Vector, yaw: F32, pitch: F32, dist: F32}
 
 # Lens: vertical field of view (60°) and the clip planes, in meters.
 def fov() -> F32: 1.0471976
@@ -39,7 +39,7 @@ def far() -> F32: 2000.0
 def ground_near() -> F32: 320.0
 def ground_far() -> F32: 16384.0
 
-# Where the depths of things end and those of the far ground begin, of the -1 to 1 there is.
+# Where the depths of actors end and those of the far ground begin, of the -1 to 1 there is.
 def shared() -> F32: 0.875
 
 # What is w meters ahead of the camera has the depth p + q / w.
@@ -74,15 +74,15 @@ def dist_max() -> F32: 500.0
 
 # Where the editor starts: looking at the origin from above, at 45°.
 def start() -> Cam:
-  Cam{V.V3{0.0, 0.0, 0.0}, 0.7853982, 0.4636476, 14.0}
+  Cam{V.Vector{0.0, 0.0, 0.0}, 0.7853982, 0.4636476, 14.0}
 
 # The point the camera looks at.
 # A person standing at the World's origin, framed from head to feet: the
 # camera looks at hip height from 3.4 m away, a little from above.
 def close_up() -> Cam:
-  Cam{V.V3{0.0, 0.85, 0.0}, 0.7853982, 0.2, 3.4}
+  Cam{V.Vector{0.0, 0.85, 0.0}, 0.7853982, 0.2, 3.4}
 
-def target(cam: Cam) -> V.V3:
+def target(cam: Cam) -> V.Vector:
   Cam{t, _, _, _} = cam
   t
 
@@ -124,24 +124,24 @@ def hips() -> F32:
 
 # In Play: the camera looks at a character standing at `feet`, from `arm` (0 to 1) of the distance
 # the person gave it.
-def follow(+cam: Cam, +feet: V.V3, +arm: F32) -> Cam:
+def follow(+cam: Cam, +feet: V.Vector, +arm: F32) -> Cam:
   Cam{_, yaw, pitch, dist} = cam
-  Cam{V.add(feet, V.V3{0.0, hips(), 0.0}), yaw, pitch, (dist * arm : F32)}
+  Cam{V.add(feet, V.Vector{0.0, hips(), 0.0}), yaw, pitch, (dist * arm : F32)}
 
 # The same, looking at a point `by` meters higher.
 def raised(+cam: Cam, +by: F32) -> Cam:
   Cam{p, yaw, pitch, dist} = cam
-  Cam{V.add(p, V.V3{0.0, by, 0.0}), yaw, pitch, dist}
+  Cam{V.add(p, V.Vector{0.0, by, 0.0}), yaw, pitch, dist}
 
 # Where the camera looks, along the ground, one meter long: "ahead" for the person.
-def ahead(+cam: Cam) -> V.V3:
+def ahead(+cam: Cam) -> V.Vector:
   Cam{_, +yaw, _, _} = cam
-  V.V3{(0.0 - F32.sin(yaw) : F32), 0.0, (0.0 - F32.cos(yaw) : F32)}
+  V.Vector{(0.0 - F32.sin(yaw) : F32), 0.0, (0.0 - F32.cos(yaw) : F32)}
 
 # The camera's position in the World.
-def eye(cam: Cam) -> V.V3:
+def eye(cam: Cam) -> V.Vector:
   Cam{target, +yaw, +pitch, +dist} = cam
-  V.add(target, V.V3{(F32.cos(pitch) * F32.sin(yaw) * dist : F32), (F32.sin(pitch) * dist : F32), (F32.cos(pitch) * F32.cos(yaw) * dist : F32)})
+  V.add(target, V.Vector{(F32.cos(pitch) * F32.sin(yaw) * dist : F32), (F32.sin(pitch) * dist : F32), (F32.cos(pitch) * F32.cos(yaw) * dist : F32)})
 
 # Drag to orbit: the World turns with the mouse.
 def orbit(cam: Cam, +dx: F32, +dy: F32) -> Cam:
@@ -157,7 +157,7 @@ def per_pixel(+dist: F32, +height: F32) -> F32:
 def pan(+cam: Cam, +dx: F32, +dy: F32, +height: F32) -> Cam:
   Cam{+target, +yaw, +pitch, +dist} = cam
   +f = V.norm(V.sub(target, eye(cam)))
-  +right = V.norm(V.cross(f, V.V3{0.0, 1.0, 0.0}))
+  +right = V.norm(V.cross(f, V.Vector{0.0, 1.0, 0.0}))
   +up = V.cross(right, f)
   +k = per_pixel(dist, height)
   Cam{V.add(target, V.add(V.scale(right, (0.0 - dx * k : F32)), V.scale(up, (dy * k : F32)))), yaw, pitch, dist}
@@ -174,7 +174,7 @@ def zoom(cam: Cam, +wheel: F32) -> Cam:
 def ray(+cam: Cam, +x: F32, +y: F32, +w: F32, +h: F32) -> R.Ray:
   +e = eye(cam)
   +f = V.norm(V.sub(target(cam), e))
-  +right = V.norm(V.cross(f, V.V3{0.0, 1.0, 0.0}))
+  +right = V.norm(V.cross(f, V.Vector{0.0, 1.0, 0.0}))
   +up = V.cross(right, f)
   +k = F32.tan((fov() / 2.0 : F32))
   +nx = ((2.0 * x / F32.max(w, 1.0) - 1.0) * k * (w / F32.max(h, 1.0)) : F32)
@@ -194,24 +194,24 @@ def Cam.pick(c: Bool, +a: Cam, +b: Cam) -> Cam:
 def drag(+cam: Cam, +dx: F32, +dy: F32, +pan_it: Bool, +height: F32) -> Cam:
   Cam.pick(pan_it, pan(cam, dx, dy, height), orbit(cam, dx, dy))
 
-def view(+cam: Cam) -> V.M4:
+def view(+cam: Cam) -> V.Matrix:
   Cam{+target, _, _, _} = cam
   +e = eye(cam)
   +f = V.norm(V.sub(target, e))
-  +s = V.norm(V.cross(f, V.V3{0.0, 1.0, 0.0}))
+  +s = V.norm(V.cross(f, V.Vector{0.0, 1.0, 0.0}))
   +u = V.cross(s, f)
-  V.M4{
-    V.V4{V.x(s), V.x(u), (0.0 - V.x(f) : F32), 0.0},
-    V.V4{V.y(s), V.y(u), (0.0 - V.y(f) : F32), 0.0},
-    V.V4{V.z(s), V.z(u), (0.0 - V.z(f) : F32), 0.0},
-    V.V4{(0.0 - V.dot(s, e) : F32), (0.0 - V.dot(u, e) : F32), V.dot(f, e), 1.0}}
+  V.Matrix{
+    V.Vector4{V.x(s), V.x(u), (0.0 - V.x(f) : F32), 0.0},
+    V.Vector4{V.y(s), V.y(u), (0.0 - V.y(f) : F32), 0.0},
+    V.Vector4{V.z(s), V.z(u), (0.0 - V.z(f) : F32), 0.0},
+    V.Vector4{(0.0 - V.dot(s, e) : F32), (0.0 - V.dot(u, e) : F32), V.dot(f, e), 1.0}}
 
 # The five sides of what is seen, each by the direction into it: the point p from the eye is inside
 # when its product with every one is not below 0. The last is the one the camera looks along. The far
 # plane is not among them: the ground (engine/render/frame/land.bend) goes past it.
-def sides(+cam: Cam, +aspect: F32) -> List<&2, V.V3>:
+def sides(+cam: Cam, +aspect: F32) -> List<&2, V.Vector>:
   +f = V.norm(V.sub(target(cam), eye(cam)))
-  +s = V.norm(V.cross(f, V.V3{0.0, 1.0, 0.0}))
+  +s = V.norm(V.cross(f, V.Vector{0.0, 1.0, 0.0}))
   +u = V.cross(s, f)
   +k = F32.tan((fov() / 2.0 : F32))
   +across = V.scale(f, (k * aspect : F32))
@@ -219,7 +219,7 @@ def sides(+cam: Cam, +aspect: F32) -> List<&2, V.V3>:
   [V.add(across, s), V.sub(across, s), V.add(along, u), V.sub(along, u), f]
 
 # Is any of a ball inside those sides? `c` is its middle, seen from the eye, and `r` its radius.
-def sees(sides: List<&2, V.V3>, +c: V.V3, +r: F32) -> Bool:
+def sees(sides: List<&2, V.Vector>, +c: V.Vector, +r: F32) -> Bool:
   match sides:
     case Nil{}:
       True{}
@@ -227,13 +227,13 @@ def sees(sides: List<&2, V.V3>, +c: V.V3, +r: F32) -> Bool:
       (F32.is_ge((V.dot(n, c) + r * F32.sqrt(V.dot(n, n)) : F32), 0.0) && sees(t, c, r))
 
 # Camera space to the screen (perspective).
-def proj(+aspect: F32) -> V.M4:
+def proj(+aspect: F32) -> V.Matrix:
   +f = (1.0 / F32.tan((fov() / 2.0 : F32)) : F32)
-  V.M4{
-    V.V4{(f / aspect : F32), 0.0, 0.0, 0.0},
-    V.V4{0.0, f, 0.0, 0.0},
-    V.V4{0.0, 0.0, (0.0 - lens_p(lens()) : F32), (0.0 - 1.0 : F32)},
-    V.V4{0.0, 0.0, lens_q(lens()), 0.0}}
+  V.Matrix{
+    V.Vector4{(f / aspect : F32), 0.0, 0.0, 0.0},
+    V.Vector4{0.0, f, 0.0, 0.0},
+    V.Vector4{0.0, 0.0, (0.0 - lens_p(lens()) : F32), (0.0 - 1.0 : F32)},
+    V.Vector4{0.0, 0.0, lens_q(lens()), 0.0}}
 
 # Everything the GPU needs from the camera, in one list:
 # the view-projection matrix (16, column-major), then the eye (3).

@@ -54,26 +54,26 @@ def edge(+i: Id.Id, +pos: W.DropPosition, +side: String) -> Web.HTML<W.Ev>:
   Ui.box(W.Ev, "span", "editor-hierarchy__edge editor-hierarchy__edge--" ++ side,
     [Web.attr{"aria-hidden", "true"}, target(i, pos)], [])
 
-def rename_field(+t: S.Thing, +text: String, +error: String) -> Web.HTML<W.Ev>:
+def rename_field(+t: S.Actor, +text: String, +error: String) -> Web.HTML<W.Ev>:
   +bad = Bool.not(String.is_empty(error))
   +description = P.pick_attrs(bad, [Web.attr{"aria-describedby", "editor-hierarchy-rename-error"}], [])
   +message = P.pick_html(bad, [
     Ui.box(W.Ev, "div", "editor-hierarchy__rename-error",
       [Web.attr{"id", "editor-hierarchy-rename-error"}, Web.attr{"role", "alert"}], [Web.text{error}])], [])
-  Ui.box(W.Ev, "div", "editor-hierarchy__rename", [], Ic.glyph(I.thing_glyph(t), I.thing_color(t)) <>
+  Ui.box(W.Ev, "div", "editor-hierarchy__rename", [], Ic.glyph(I.actor_glyph(t), I.actor_color(t)) <>
     Ui.input_with(W.Ev, [Ui.input_sm{}], "editor-hierarchy__rename-input",
       List.append(&2, Web.Attr<W.Ev>, [
         Web.attr{"id", W.rename_field_id()}, Web.attr{"value", text}, Web.attr{"aria-label", "Object name"},
         Web.attr{"aria-invalid", Ui.bool_text(bad)}, Web.on{Web.input{W.h_name{""}}}, Web.on{Web.key_down{W.h_rename_key{""}}}], description)) <> message)
 
-def rename_or_label(active: Bool, +t: S.Thing, +text: String, +error: String, +label: Web.HTML<W.Ev>) -> Web.HTML<W.Ev>:
+def rename_or_label(active: Bool, +t: S.Actor, +text: String, +error: String, +label: Web.HTML<W.Ev>) -> Web.HTML<W.Ev>:
   match active:
     case True{}:
       rename_field(t, text, error)
     case False{}:
       label
 
-def name_field(draft: W.Rename, +t: S.Thing, +label: Web.HTML<W.Ev>) -> Web.HTML<W.Ev>:
+def name_field(draft: W.Rename, +t: S.Actor, +label: Web.HTML<W.Ev>) -> Web.HTML<W.Ev>:
   match draft:
     case W.Rename.Closed{}:
       label
@@ -99,8 +99,8 @@ def row(+r: T.Row, +st: W.St, +selection: Map<&2, Bool>) -> Web.HTML<W.Ev>:
       foldout(branch, st, id, name),
       name_field(W.rename(st), t, Web.node{"button", List.append(&2, Web.Attr<W.Ev>, [Web.attr{"class", "editor-hierarchy__label"},
         Web.attr{"type", "button"}, Web.attr{"tabindex", "-1"}, Web.attr{"title", name},
-        Web.attr{"data-hierarchy-index", U32.show(i)}, Web.on{Web.click{W.a_thing{i}}}], drag),
-        [Ic.glyph(I.thing_glyph(t), I.thing_color(t)), Ui.says(W.Ev, "span", "tree__name", name)]}),
+        Web.attr{"data-hierarchy-index", U32.show(i)}, Web.on{Web.click{W.an_actor{i}}}], drag),
+        [Ic.glyph(I.actor_glyph(t), I.actor_color(t)), Ui.says(W.Ev, "span", "tree__name", name)]}),
       edge(id, W.DropPosition.Before{}, "before"), edge(id, W.DropPosition.After{}, "after")])]}
 
 def rows(rs: List<&2, T.Row>, +st: W.St, +selection: Map<&2, Bool>) -> List<&2, Web.HTML<W.Ev>>:
@@ -148,9 +148,9 @@ def make_items(ks: List<&2, Pre.Prefab>, +n: U32, +parent: Id.Id, +st: W.St) -> 
 def create(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.dropdown(W.Ev,
     Ui.trigger_with(W.Ev, [Ui.btn_plain{}, Ui.btn_neutral{}, Ui.btn_sm{}], "",
-      Web.attr{"type", "button"} <> Web.attr{"aria-label", "Create a thing"} <> P.disabled(Bool.not(Mk.is_editing(st))),
+      Web.attr{"type", "button"} <> Web.attr{"aria-label", "Create an actor"} <> P.disabled(Bool.not(Mk.is_editing(st))),
       [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "plus"), Web.text{"Create"}]),
-    Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create a thing"}], make_items(Pre.kinds(), 0, Id.none(), st)))
+    Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Create an actor"}], make_items(Pre.kinds(), 0, Id.none(), st)))
 
 def paste_item(+st: W.St, +anchor: Id.Id) -> Web.HTML<W.Ev>:
   +off = Bool.not(W.has_clipboard(W.clipboard(W.cut(st))))
@@ -242,7 +242,7 @@ def fold(+st: W.St, +id: Id.Id) -> W.St:
     && S.includes_ancestor(s, id, selected) && Bool.not(Id.same(id, selected))),
     W.chosen(now, S.index_of(s, id)), now)
 
-def lateral_selected(right: Bool, +st: W.St, +t: S.Thing, +i: U32, +branch: Bool, +tail: List<&2, T.Row>) -> W.St:
+def lateral_selected(right: Bool, +st: W.St, +t: S.Actor, +i: U32, +branch: Bool, +tail: List<&2, T.Row>) -> W.St:
   match right:
     case True{}:
       P.pick_st(branch, P.pick_st(W.folded(st, S.id(t)), fold(st, S.id(t)), W.chosen(st, first(tail, i))), st)

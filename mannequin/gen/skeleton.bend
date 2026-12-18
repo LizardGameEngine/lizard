@@ -4,7 +4,7 @@
 # "Sora (Kingdom Hearts Melody of Memory)" (https://skfb.ly/pPNsQ) by 雨宮レン, CC BY 4.0. Character (c) Square Enix / Disney.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/skeleton.bend as Sk
@@ -12,7 +12,7 @@ import ../../engine/anim/skeleton.bend as Sk
 def neg(+x: F32) -> F32: (0.0 - x : F32)
 
 def bone(+name: String, +slot: String, +role: Sk.Role, +parent: U32, +x: F32, +y: F32, +z: F32, +qx: F32, +qy: F32, +qz: F32, +qw: F32, +len: F32) -> Sk.Bone:
-  Sk.Bone{name, slot, role, parent, Tr.Transform{V.V3{x, y, z}, Q.Q{qx, qy, qz, qw}, V.V3{1.0, 1.0, 1.0}}, len}
+  Sk.Bone{name, slot, role, parent, Tr.Transform{V.Vector{x, y, z}, Q.Quat{qx, qy, qz, qw}, V.Vector{1.0, 1.0, 1.0}}, len}
 
 def skeleton() -> Sk.Skeleton:
   Sk.Skeleton{[

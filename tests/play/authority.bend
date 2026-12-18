@@ -5,10 +5,10 @@
 # - Everyone walks along +Z with the same keys; nobody turns, and nobody stops but against a wall.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
-import ../../engine/scene/part.bend as Part
+import ../../engine/components/component.bend as Comp
 import ../../engine/physics/shape.bend as Sh
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/anim/locomotion.bend as Loco
@@ -16,6 +16,7 @@ import ../../engine/play/authority.bend as Auth
 import ../../engine/play/tick.bend as Tick
 import ../../engine/play/play.bend as Play
 import ../../mannequin/scene.bend as Mannequin
+import ../../engine/components/collider.bend as Col
 
 type Check is Data:
   Check{name: String, ok: Bool}
@@ -23,15 +24,15 @@ type Check is Data:
 def close(+a: F32, +b: F32, +by: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), by)
 
-def same3(+a: V.V3, +b: V.V3) -> Bool:
+def same3(+a: V.Vector, +b: V.Vector) -> Bool:
   (F32.is_eq(V.x(a), V.x(b)) && F32.is_eq(V.y(a), V.y(b)) && F32.is_eq(V.z(a), V.z(b)))
 
-def person(+name: String, +x: F32) -> S.Thing:
-  S.thing(name, Tr.at(V.V3{x, 0.0, 0.0}), S.Rigged{Mannequin.figure()})
+def person(+name: String, +x: F32) -> S.Actor:
+  S.actor(name, Tr.at(V.Vector{x, 0.0, 0.0}), S.Rigged{Mannequin.figure()})
 
 # A box 4 m wide whose near side is 1.5 m ahead of x.
-def crate(+x: F32) -> S.Thing:
-  S.with_parts(S.thing("Crate", Tr.at(V.V3{x, 0.5, 2.0}), S.Hidden{}), [Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Box{V.V3{4.0, 1.0, 1.0}}}])
+def crate(+x: F32) -> S.Actor:
+  S.with_components(S.actor("Crate", Tr.at(V.Vector{x, 0.5, 2.0}), S.Hidden{}), [Comp.Component.Collider{Col.Collider{V.Vector{0.0, 0.0, 0.0}, Sh.Shape.Box{V.Vector{4.0, 1.0, 1.0}}}}])
 
 # Mine, one 3 m to its side (near) and one 30 m to its side (far).
 def three() -> S.Scene:
@@ -43,7 +44,7 @@ def walled() -> S.Scene:
 def forward() -> Loco.Input:
   Loco.Input{0.0, 1.0}
 
-def at(+s: S.Scene, +i: U32) -> V.V3:
+def at(+s: S.Scene, +i: U32) -> V.Vector:
   Tr.position(S.place(S.at(s, i)))
 
 # n ticks as before: everyone walks in every tick.
@@ -96,8 +97,8 @@ def drawn(+p: Played) -> S.Scene:
   Played{s, v} = p
   Auth.shown(s, v)
 
-# The most thing i is drawn moving from one tick to the next, in n ticks; `was` is where it was drawn.
-def most_step(n: Nat, +p: Played, +was: V.V3, +i: U32, +most: F32) -> F32:
+# The most actor i is drawn moving from one tick to the next, in n ticks; `was` is where it was drawn.
+def most_step(n: Nat, +p: Played, +was: V.Vector, +i: U32, +most: F32) -> F32:
   match n:
     case 0n:
       most
@@ -127,7 +128,7 @@ def in_play() -> Play.Session:
   Test.frames(4n, Play.key(Play.start(Play.edit(three())), "KeyW", True{}))
 
 def moved_far(+s: S.Scene) -> S.Scene:
-  S.put(s, 2, S.with_place(S.at(s, 2), Tr.at(V.V3{30.0, 0.0, 9.0})))
+  S.put(s, 2, S.with_place(S.at(s, 2), Tr.at(V.Vector{30.0, 0.0, 9.0})))
 
 # The machine catches up: two whole seconds that keep up, from every 3 ticks back to every tick.
 def caught_up(+p: Played) -> Played:
@@ -174,4 +175,4 @@ def checks() -> List<&2, Check>:
    Check{"and stands there", close(speed_of(stopped, 1), 0.0, 0.001)},
    Check{"fallen behind, a far one is drawn in the past", F32.is_lt(V.z(at(drawn(fallen(4n, three())), 2)), V.z(at(scene_of(fallen(4n, three())), 2)))},
    Check{"changed by hand, it is drawn where it is: it does not glide", cleared_shows(fallen(4n, three()))},
-   Check{"in Play, moved by hand, it is drawn where it was put", same3(at(Play.shown(Play.with_scene(x, moved_far(Play.shown(x)))), 2), V.V3{30.0, 0.0, 9.0})}]
+   Check{"in Play, moved by hand, it is drawn where it was put", same3(at(Play.shown(Play.with_scene(x, moved_far(Play.shown(x)))), 2), V.Vector{30.0, 0.0, 9.0})}]

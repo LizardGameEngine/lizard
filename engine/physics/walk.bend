@@ -14,7 +14,7 @@
 #      the camera, which follows the feet, climbs with it and never jolts. With no floor within
 #      reach it falls.
 #
-# The ground (engine/terrain/height.bend: the World's plane y = 0, or the hills of a Terrain) holds
+# The ground (engine/terrain/height.bend: the World's plane y = 0, or the hills of a Landscape) holds
 # everything up. It has no steps, so feet on it are always at its height, going up and going down.
 # Where it is steeper than a solid that can be stood on (solid.bend's steepest, 45 degrees) it is not
 # climbed: the part of the move that goes up is taken away and the rest goes along the slope, as
@@ -31,7 +31,7 @@
 # - The character pushes nothing.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../terrain/height.bend as Hi
 import ./solid.bend as So
 
@@ -228,24 +228,24 @@ def Walk.tried(+t: Try, +ss: List<&2, So.Solid>, +from: So.Capsule) -> Try:
 # ---------- Too steep ----------
 
 # The move without what goes up the slope c.
-def Walk.along(+by: V.V3, +c: Hi.Climb) -> V.V3:
+def Walk.along(+by: V.Vector, +c: Hi.Climb) -> V.Vector:
   Hi.Climb{+x, +z} = c
   +k = ((V.x(by) * x + V.z(by) * z) / F32.max((x * x + z * z : F32), 0.000001) : F32)
-  V.V3{(V.x(by) - k * x : F32), 0.0, (V.z(by) - k * z : F32)}
+  V.Vector{(V.x(by) - k * x : F32), 0.0, (V.z(by) - k * z : F32)}
 
 # Does the move go up a slope past the steepest? A slope's normal is upright by 1 / sqrt(1 + rise²).
-def Walk.steep(+by: V.V3, +c: Hi.Climb) -> Bool:
+def Walk.steep(+by: V.Vector, +c: Hi.Climb) -> Bool:
   Hi.Climb{+x, +z} = c
   (F32.is_gt((V.x(by) * x + V.z(by) * z : F32), 0.0) && F32.is_gt((So.steepest() * So.steepest() * (1.0 + x * x + z * z) : F32), 1.0))
 
-def Walk.turned_back(steep: Bool, +by: V.V3, +c: Hi.Climb) -> V.V3:
+def Walk.turned_back(steep: Bool, +by: V.Vector, +c: Hi.Climb) -> V.Vector:
   match steep:
     case True{}:
       Walk.along(by, c)
     case False{}:
       by
 
-def Walk.allowed_if(no: Bool, +next: V.V3, +by: V.V3) -> V.V3:
+def Walk.allowed_if(no: Bool, +next: V.Vector, +by: V.Vector) -> V.Vector:
   match no:
     case True{}:
       next
@@ -255,10 +255,10 @@ def Walk.allowed_if(no: Bool, +next: V.V3, +by: V.V3) -> V.V3:
 # The move that is left for feet at `at`, once no slope too steep is climbed. Along one slope it can
 # meet another, so it is asked three times; a move that still climbs is not made. Feet higher than
 # the ground ahead, on a box over it, climb nothing.
-def Walk.allowed(n: Nat, +g: Hi.Under, +at: V.V3, +by: V.V3) -> V.V3:
+def Walk.allowed(n: Nat, +g: Hi.Under, +at: V.Vector, +by: V.Vector) -> V.Vector:
   match n:
     case 0n:
-      V.V3{0.0, 0.0, 0.0}
+      V.Vector{0.0, 0.0, 0.0}
     case 1n+m:
       +x = (V.x(at) + V.x(by) : F32)
       +z = (V.z(at) + V.z(by) : F32)
@@ -273,7 +273,7 @@ def Walk.allowed(n: Nat, +g: Hi.Under, +at: V.V3, +by: V.V3) -> V.V3:
 def Walk.up_by(p: So.Push, +c: So.Capsule) -> So.Capsule:
   match p:
     case So.Push.Up{by}:
-      So.moved(c, V.V3{0.0, by, 0.0})
+      So.moved(c, V.Vector{0.0, by, 0.0})
     case _:
       c
 
@@ -306,10 +306,10 @@ def Walk.on_earth(+m: Stand, +g: Hi.Under) -> Stand:
 
 # One tick of `dt` seconds: the character tries to move `by` along the ground; `rate` is how fast
 # it walks, in m/s.
-def walk(+ss: List<&2, So.Solid>, +g: Hi.Under, +m: Stand, +by: V.V3, +rate: F32, +dt: F32) -> Stand:
+def walk(+ss: List<&2, So.Solid>, +g: Hi.Under, +m: Stand, +by: V.Vector, +rate: F32, +dt: F32) -> Stand:
   +at = So.foot(capsule(m))
   +from = Walk.lifted(ss, So.at_height(capsule(m), F32.max(V.y(at), Hi.under(g, V.x(at), V.z(at)))))
-  +to = So.moved(from, Walk.allowed(3n, g, So.foot(from), V.V3{V.x(by), 0.0, V.z(by)}))
+  +to = So.moved(from, Walk.allowed(3n, g, So.foot(from), V.Vector{V.x(by), 0.0, V.z(by)}))
   +earthly = F32.is_le((V.y(So.foot(from)) - Walk.earth(g, from) : F32), So.touch())
   +on = F32.is_le(fall(m), 0.0)
   +v = (fall(m) + gravity() * dt : F32)

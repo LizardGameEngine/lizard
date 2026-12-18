@@ -1,4 +1,4 @@
-# The script Beacon: every `every` seconds it sends a Ping to every thing tagged "crowd".
+# The script Beacon: every `every` seconds it sends a Ping to every actor tagged "crowd".
 #
 # Limits now:
 # - The tag is written here ("crowd"), not a field of the script.

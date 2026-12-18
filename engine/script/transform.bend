@@ -8,10 +8,10 @@
 # - World space X and Z use cells. World height keeps Place's F32 precision.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ../scene/scene.bend as S
 import ../scene/id.bend as Id
 import ../scene/hierarchy.bend as H
@@ -24,24 +24,24 @@ def Transform.scene(+me: M.Me) -> S.Scene:
   W.scene(M.world(me))
 
 def Transform.pose(+me: M.Me) -> Sp.Pose:
-  H.world(Transform.scene(me), M.thing(me))
+  H.world(Transform.scene(me), M.actor(me))
 
 def position(+me: M.Me) -> Pl.Place:
   Sp.position(Transform.pose(me))
 
-def localPosition(+me: M.Me) -> V.V3:
+def localPosition(+me: M.Me) -> V.Vector:
   Tr.position(M.place(me))
 
-def rotation(+me: M.Me) -> Q.Q:
+def rotation(+me: M.Me) -> Q.Quat:
   Sp.rotation(Transform.pose(me))
 
-def localRotation(+me: M.Me) -> Q.Q:
+def localRotation(+me: M.Me) -> Q.Quat:
   Tr.rotation(M.place(me))
 
-def rotationDegrees(+me: M.Me) -> V.V3:
+def rotationDegrees(+me: M.Me) -> V.Vector:
   Q.to_degrees(rotation(me))
 
-def localRotationDegrees(+me: M.Me) -> V.V3:
+def localRotationDegrees(+me: M.Me) -> V.Vector:
   Q.to_degrees(localRotation(me))
 
 def degreesToRadians(+x: F32) -> F32:
@@ -50,59 +50,59 @@ def degreesToRadians(+x: F32) -> F32:
 def radiansToDegrees(+x: F32) -> F32:
   Q.to_deg(x)
 
-def scale(+me: M.Me) -> V.V3:
+def scale(+me: M.Me) -> V.Vector:
   Sp.scale(Transform.pose(me))
 
-def localScale(+me: M.Me) -> V.V3:
+def localScale(+me: M.Me) -> V.Vector:
   Tr.scale(M.place(me))
 
-def right(+me: M.Me) -> V.V3:
-  Q.rotate(rotation(me), V.V3{1.0, 0.0, 0.0})
+def right(+me: M.Me) -> V.Vector:
+  Q.rotate(rotation(me), V.Vector{1.0, 0.0, 0.0})
 
-def left(+me: M.Me) -> V.V3:
+def left(+me: M.Me) -> V.Vector:
   V.scale(right(me), (0.0 - 1.0 : F32))
 
-def up(+me: M.Me) -> V.V3:
-  Q.rotate(rotation(me), V.V3{0.0, 1.0, 0.0})
+def up(+me: M.Me) -> V.Vector:
+  Q.rotate(rotation(me), V.Vector{0.0, 1.0, 0.0})
 
-def down(+me: M.Me) -> V.V3:
+def down(+me: M.Me) -> V.Vector:
   V.scale(up(me), (0.0 - 1.0 : F32))
 
-def forward(+me: M.Me) -> V.V3:
-  Q.rotate(rotation(me), V.V3{0.0, 0.0, 1.0})
+def forward(+me: M.Me) -> V.Vector:
+  Q.rotate(rotation(me), V.Vector{0.0, 0.0, 1.0})
 
-def backward(+me: M.Me) -> V.V3:
+def backward(+me: M.Me) -> V.Vector:
   V.scale(forward(me), (0.0 - 1.0 : F32))
 
 def Transform.change(+me: M.Me, +w: Tx.Write) -> M.Me:
-  M.with_thing(me, Tx.change(w, Transform.scene(me), M.thing(me)))
+  M.with_actor(me, Tx.change(w, Transform.scene(me), M.actor(me)))
 
 def setPosition(+me: M.Me, +p: Pl.Place) -> M.Me:
   Transform.change(me, Tx.Write.Position{p})
 
-def setLocalPosition(+me: M.Me, +p: V.V3) -> M.Me:
+def setLocalPosition(+me: M.Me, +p: V.Vector) -> M.Me:
   Transform.change(me, Tx.Write.LocalPosition{p})
 
-def setRotation(+me: M.Me, +q: Q.Q) -> M.Me:
+def setRotation(+me: M.Me, +q: Q.Quat) -> M.Me:
   Transform.change(me, Tx.Write.Rotation{q})
 
-def setRotationDegrees(+me: M.Me, +angles: V.V3) -> M.Me:
+def setRotationDegrees(+me: M.Me, +angles: V.Vector) -> M.Me:
   setRotation(me, Q.from_degrees(angles))
 
-def setLocalRotation(+me: M.Me, +q: Q.Q) -> M.Me:
+def setLocalRotation(+me: M.Me, +q: Q.Quat) -> M.Me:
   Transform.change(me, Tx.Write.LocalRotation{q})
 
-def setLocalRotationDegrees(+me: M.Me, +angles: V.V3) -> M.Me:
+def setLocalRotationDegrees(+me: M.Me, +angles: V.Vector) -> M.Me:
   setLocalRotation(me, Q.from_degrees(angles))
 
-def setLocalScale(+me: M.Me, +v: V.V3) -> M.Me:
+def setLocalScale(+me: M.Me, +v: V.Vector) -> M.Me:
   Transform.change(me, Tx.Write.LocalScale{v})
 
 # Read another entity's component. A removed or missing reference returns None.
 type Reference is Data:
   Reference{local: Tr.Transform, world: Sp.Pose, parent: Id.Id}
 
-def Transform.reference(found: Maybe<&2, S.Thing>, +s: S.Scene) -> Maybe<&2, Reference>:
+def Transform.reference(found: Maybe<&2, S.Actor>, +s: S.Scene) -> Maybe<&2, Reference>:
   match found:
     case None{}:
       None{}
@@ -118,16 +118,16 @@ def Transform.write(+me: M.Me, +id: Id.Id, +w: Tx.Write) -> M.Me:
 def setPositionOf(+me: M.Me, +id: Id.Id, +p: Pl.Place) -> M.Me:
   Transform.write(me, id, Tx.Write.Position{p})
 
-def setLocalPositionOf(+me: M.Me, +id: Id.Id, +p: V.V3) -> M.Me:
+def setLocalPositionOf(+me: M.Me, +id: Id.Id, +p: V.Vector) -> M.Me:
   Transform.write(me, id, Tx.Write.LocalPosition{p})
 
-def setRotationOf(+me: M.Me, +id: Id.Id, +q: Q.Q) -> M.Me:
+def setRotationOf(+me: M.Me, +id: Id.Id, +q: Q.Quat) -> M.Me:
   Transform.write(me, id, Tx.Write.Rotation{q})
 
-def setLocalRotationOf(+me: M.Me, +id: Id.Id, +q: Q.Q) -> M.Me:
+def setLocalRotationOf(+me: M.Me, +id: Id.Id, +q: Q.Quat) -> M.Me:
   Transform.write(me, id, Tx.Write.LocalRotation{q})
 
-def setLocalScaleOf(+me: M.Me, +id: Id.Id, +v: V.V3) -> M.Me:
+def setLocalScaleOf(+me: M.Me, +id: Id.Id, +v: V.Vector) -> M.Me:
   Transform.write(me, id, Tx.Write.LocalScale{v})
 
 def setParentOf(+me: M.Me, +id: Id.Id, +parent: Id.Id) -> M.Me:
@@ -139,10 +139,10 @@ def detach(+me: M.Me, +id: Id.Id) -> M.Me:
 def setParent(+me: M.Me, +parent: Id.Id) -> M.Me:
   setParentOf(me, M.id(me), parent)
 
-def worldPointNoScale(+me: M.Me, +p: V.V3) -> Pl.Place:
+def worldPointNoScale(+me: M.Me, +p: V.Vector) -> Pl.Place:
   Pl.move(position(me), Q.rotate(rotation(me), p))
 
-def localPointNoScale(+me: M.Me, +p: Pl.Place) -> V.V3:
+def localPointNoScale(+me: M.Me, +p: Pl.Place) -> V.Vector:
   Q.rotate(Q.conj(rotation(me)), Pl.delta(position(me), p))
 
 def relativeTo(+me: M.Me, other: Reference) -> Maybe<&2, Tr.Transform>:

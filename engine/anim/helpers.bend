@@ -30,7 +30,7 @@
 #   drive another helper.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
@@ -49,7 +49,7 @@ type Rule is Data:
 # the driver's rest frame to the helper's parent's rest frame), and the
 # driver's place among the drivers.
 type Prepared is Data:
-  Prepared{bone: U32, seat: U32, part: Part, amount: F32, rest: Q.Q, driver_rest: Q.Q, frame: Q.Q}
+  Prepared{bone: U32, seat: U32, part: Part, amount: F32, rest: Q.Quat, driver_rest: Q.Quat, frame: Q.Quat}
 
 # The rules of a skeleton made ready, and the bones that drive them, each once. Both are in the
 # skeleton's order, so a pose is walked once to read the drivers and once to turn the helpers.
@@ -60,7 +60,7 @@ def rule_bone(r: Rule) -> U32:
   Rule{b, _, _, _} = r
   b
 
-def local_rest(+s: Sk.Skeleton, +i: U32) -> Q.Q:
+def local_rest(+s: Sk.Skeleton, +i: U32) -> Q.Quat:
   Tr.rotation(Sk.rest(Sk.at(s, i)))
 
 def Helpers.driver(r: Rule) -> U32:
@@ -131,11 +131,11 @@ def prepare(+s: Sk.Skeleton, +rs: List<&2, Rule>) -> Rules:
 # =======
 
 # The turn around the local Y axis inside a rotation (swing-twist).
-def twist_y(q: Q.Q) -> Q.Q:
-  Q.Q{_, y, _, w} = q
-  Q.normalize(Q.Q{0.0, y, 0.0, w})
+def twist_y(q: Q.Quat) -> Q.Quat:
+  Q.Quat{_, y, _, w} = q
+  Q.normalize(Q.Quat{0.0, y, 0.0, w})
 
-def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
+def pick_q(c: Bool, a: Q.Quat, b: Q.Quat) -> Q.Quat:
   match c:
     case True{}:
       a
@@ -143,15 +143,15 @@ def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
       b
 
 # A rotation scaled: the same axis, `k` times the angle.
-def times_far(+q: Q.Q, +k: F32) -> Q.Q:
+def times_far(+q: Q.Quat, +k: F32) -> Q.Quat:
   +c = Q.near(Q.identity(), q)
   +angle = (2.0 * F32.acos(F32.clamp(Q.w_part(c), (0.0 - 1.0 : F32), 1.0)) : F32)
   Q.axis_angle(Q.axis_part(c), (angle * k : F32))
 
-def times(+q: Q.Q, +k: F32) -> Q.Q:
+def times(+q: Q.Quat, +k: F32) -> Q.Quat:
   pick_q(F32.is_gt(F32.abs(Q.w_part(q)), 0.99999), Q.identity(), times_far(q, k))
 
-def chosen(p: Part, +delta: Q.Q) -> Q.Q:
+def chosen(p: Part, +delta: Q.Quat) -> Q.Quat:
   match p:
     case Roll{}:
       twist_y(delta)
@@ -161,7 +161,7 @@ def chosen(p: Part, +delta: Q.Q) -> Q.Q:
       Q.identity()
 
 # The helper's local rotation, given its driver's local rotation now.
-def turn(r: Prepared, +driver_now: Q.Q) -> Q.Q:
+def turn(r: Prepared, +driver_now: Q.Quat) -> Q.Quat:
   Prepared{_, _, p, +a, +rest, +drest, +frame} = r
   +part = times(chosen(p, Q.mul(Q.conj(drest), driver_now)), a)
   Q.normalize(Q.mul(Q.mul(frame, Q.mul(part, Q.conj(frame))), rest))
@@ -170,7 +170,7 @@ def Helpers.seat_of(r: Prepared) -> U32:
   Prepared{_, d, _, _, _, _, _} = r
   d
 
-def Helpers.at(qs: List<&2, Q.Q>, +k: U32) -> Q.Q:
+def Helpers.at(qs: List<&2, Q.Quat>, +k: U32) -> Q.Quat:
   match qs:
     case Nil{}:
       Q.identity()
@@ -182,7 +182,7 @@ def Helpers.at(qs: List<&2, Q.Q>, +k: U32) -> Q.Q:
           Helpers.at(t, (k - 1 : U32))
 
 # `now` is how the drivers are turned.
-def Helpers.turns(rs: List<&2, Prepared>, +now: List<&2, Q.Q>) -> List<&2, P.Turned>:
+def Helpers.turns(rs: List<&2, Prepared>, +now: List<&2, Q.Quat>) -> List<&2, P.Turned>:
   match rs:
     case Nil{}:
       Nil{}

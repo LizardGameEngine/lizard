@@ -6,8 +6,8 @@
 #
 #   start(assets, scene)        the state of a new renderer and the commands that put the scene on
 #                               the GPU
-#   rebuild(st, scene)          the same, when the scene's list of things changed
-#   edited(st, scene, i)        thing i of the scene changed: no command when it is drawn with the
+#   rebuild(st, scene)          the same, when the scene's list of actors changed
+#   edited(st, scene, i)        actor i of the scene changed: no command when it is drawn with the
 #                               same program, binds and pass (the frame's numbers say the rest)
 #   ready(st, scene, cam, w, h) before a frame: the ground's squares it will show and fill
 #                               (frame/land.bend; loading(st) says whether some are missing), and
@@ -16,18 +16,18 @@
 #   frame(st, scene, cam, w, h, block, vis)
 #                               one picture's numbers, written into the driver's two arrays; its
 #                               scene, camera and size are those ready() was given
-#   problem(st, i)              what is wrong with thing i's shader ("" when nothing is)
+#   problem(st, i)              what is wrong with actor i's shader ("" when nothing is)
 #
 # A shader that does not link, a shader file with a problem, and one whose uniforms do not match
-# its parameters all end the same way: the thing is drawn with the missing material
+# its parameters all end the same way: the actor is drawn with the missing material
 # (engine/render/material.bend) and problem() says why. The editor reads it to refuse the change.
 #
 # Limits now:
-# - frame() finds each drawn thing in the scene's list by its number, so its cost grows with the
-#   square of the things drawn; with 300 of them that is still little (docs/references/characters.md).
-# - Characters out of the picture are left out; other things are drawn wherever they are.
+# - frame() finds each drawn actor in the scene's list by its number, so its cost grows with the
+#   square of the actors drawn; with 300 of them that is still little (docs/references/characters.md).
+# - Characters out of the picture are left out; other actors are drawn wherever they are.
 # - Every character is a draw for each part of its skin, however far.
-# - edited() compares thing i's material and every character's "bones shown"; a character whose
+# - edited() compares actor i's material and every character's "bones shown"; a character whose
 #   skin name changes is seen at the next rebuild.
 # - No capabilities and no settings: one backend (WebGL2) and one look (render-plan.md, R3).
 
@@ -49,8 +49,8 @@ import ../scene/scene.bend as S
 import ../scene/world.bend as W
 import ../scene/camera.bend as Cam
 import ../scene/hierarchy.bend as H
-import ../scene/place.bend as Pl
-import ../core/vec.bend as V
+import ../core/place.bend as Pl
+import ../core/vector.bend as V
 
 # What arrived (a skin's file, a part's picture) and what did not, by id, the ground's squares, and the
 # poses the characters have.
@@ -108,13 +108,13 @@ def Render.again(had: Bool, +st: State, +scene: S.Scene) -> State & List<&2, G.C
 def rebuild(+st: State, +scene: S.Scene) -> State & List<&2, G.Cmd>:
   Render.again(Sy.land(plan(st)), st, scene)
 
-# Thing i's shader problem ("" when it has none, or is not drawn with a material).
+# Actor i's shader problem ("" when it has none, or is not drawn with a material).
 def Render.problem_in(xs: List<&2, Sy.Item>, +i: U32) -> String:
   match xs:
     case Nil{}:
       ""
     case +h <> t:
-      A.pick_string(U32.is_eq(Sy.item_thing(h), i), Sy.item_problem(h), Render.problem_in(t, i))
+      A.pick_string(U32.is_eq(Sy.item_actor(h), i), Sy.item_problem(h), Render.problem_in(t, i))
 
 def problem(+st: State, +i: U32) -> String:
   Render.problem_in(Sy.items(plan(st)), i)
@@ -122,7 +122,7 @@ def problem(+st: State, +i: U32) -> String:
 # Edits
 # =====
 
-# A Terrain where there was none: its mesh and its textures are made.
+# A Landscape where there was none: its mesh and its textures are made.
 def Render.replanned(new: Bool, +st: State, +p: Sy.Plan) -> State & List<&2, G.Cmd>:
   match new:
     case True{}:
@@ -138,7 +138,7 @@ def Render.remade(same: Bool, +st: State, +scene: S.Scene) -> State & List<&2, G
       +p = Sy.plan(scene, assets(st))
       Render.replanned((Sy.land(p) && Bool.not(Sy.land(plan(st)))), st, p)
 
-# The thing may be a character, or the ground under one: they all take a new pose.
+# The actor may be a character, or the ground under one: they all take a new pose.
 def edited(+st: State, +scene: S.Scene, +i: U32) -> State & List<&2, G.Cmd>:
   Render.remade(Sy.unchanged(plan(st), scene, i, assets(st)), st, scene)
 
@@ -274,7 +274,7 @@ def Render.wrong(us: List<&2, G.Uniform>, +all: List<&2, G.Uniform>, +ps: List<&
       +w = Render.wrong_one(h, all, ps, hlsl)
       A.pick_string(String.is_empty(w), Render.wrong(t, all, ps, hlsl), w)
 
-# Where a value begins among a thing's numbers, and how many numbers it is.
+# Where a value begins among an actor's numbers, and how many numbers it is.
 def Render.hold_at(hs: List<&2, Sy.Hold>, +want: String, +at: U32) -> U32:
   match hs:
     case Nil{}:
@@ -301,16 +301,16 @@ def Render.file_entries(us: List<&2, G.Uniform>, +hs: List<&2, Sy.Hold>, +at: U3
       List.append(&2, G.Entry, Render.entry_if(Bool.not(Render.is_engine(name)), name, Render.hold_at(hs, p, at), Render.hold_count(hs, p)), Render.file_entries(t, hs, at, hlsl))
 
 def Render.bind(+it: Sy.Item, +entries: List<&2, G.Entry>) -> G.Cmd:
-  +i = Sy.item_thing(it)
-  G.Bind{Sy.of_thing(i, Sy.its_bind()), Sy.of_thing(i, Sy.its_pipeline()),
+  +i = Sy.item_actor(it)
+  G.Bind{Sy.of_actor(i, Sy.its_bind()), Sy.of_actor(i, Sy.its_pipeline()),
     G.Floats{"u_vp", B.vp(), 16} <> G.Floats{"u_model", Sy.item_at(it), 16} <> entries}
 
-# The missing material in a thing's place: the plan with the item fallen, and its pipeline again.
+# The missing material in an actor's place: the plan with the item fallen, and its pipeline again.
 def Render.fall(+st: State, +it: Sy.Item, +message: String) -> State & List<&2, G.Cmd>:
-  +i = Sy.item_thing(it)
+  +i = Sy.item_actor(it)
   +down = Sy.fallen(i, Sy.item_indices(it), Sy.item_at(it), message)
   (State{assets(st), Sy.with_item(plan(st), down), arrived(st), absent(st), land(st), crowd(st)},
-   [G.Pipeline{Sy.of_thing(i, Sy.its_pipeline()), Glsl.mesh_vert(), Sy.item_frag(down), False{}, Sy.mesh_depth(), True{}}])
+   [G.Pipeline{Sy.of_actor(i, Sy.its_pipeline()), Glsl.mesh_vert(), Sy.item_frag(down), False{}, Sy.mesh_depth(), True{}}])
 
 def Render.bound(ok: Bool, +st: State, +it: Sy.Item, +entries: List<&2, G.Entry>, +message: String) -> State & List<&2, G.Cmd>:
   match ok:
@@ -347,7 +347,7 @@ def Render.fell(again: Bool, +st: State, +it: Sy.Item, +message: String) -> Stat
     case False{}:
       Render.fall(st, it, message)
 
-# A program that did not link: the thing falls to the missing material (once: the missing
+# A program that did not link: the actor falls to the missing material (once: the missing
 # material's own program is the engine's, and is not replaced again).
 def Render.failed(found: List<&2, Sy.Item>, +st: State, +message: String) -> State & List<&2, G.Cmd>:
   match found:
@@ -370,7 +370,7 @@ def answer(+st: State, a: G.Answer) -> State & List<&2, G.Cmd>:
 # The frame
 # =========
 
-# Each value of a thing's material, written after its matrix: a shader file's parameter is worth
+# Each value of an actor's material, written after its matrix: a shader file's parameter is worth
 # what shader/asset.bend says (the held numbers when they are valid, its default otherwise); a
 # graph's value is the numbers the material holds.
 def Render.values(hs: List<&2, Sy.Hold>, +at: U32, +held: List<&2, Mat.Value>, +ps: List<&2, A.Param>, +file: Bool, buf: Array<F32>) -> Array<F32>:
@@ -382,25 +382,25 @@ def Render.values(hs: List<&2, Sy.Hold>, +at: U32, +held: List<&2, Mat.Value>, +
       Render.values(t, (at + c : U32), held, ps, file,
         B.put_some(U32.to_nat(c), A.pick_nums(file, A.value_named(ps, held, n), A.held(held, n)), at, buf))
 
-def Render.item(m: Maybe<&2, V.M4>, +it: Sy.Item, +mat: Mat.Material, +as: As.Assets, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.item(m: Maybe<&2, V.Matrix>, +it: Sy.Item, +mat: Mat.Material, +as: As.Assets, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match m:
     case Some{mx}:
       (buf, vis) = acc
       +file = Bool.not(String.is_empty(Sy.item_shader(it)))
       +ps = A.params(As.shader_asset(As.shader_of(As.shaders(as), Sy.item_shader(it))))
       (Render.values(Sy.item_holds(it), (Sy.item_at(it) + 16 : U32), Mat.values(mat), ps, file, B.put_once(V.flat(mx), Sy.item_at(it), buf)),
-       Array.set(U32, vis, Sy.vis_drawn(Sy.item_thing(it)), 1))
+       Array.set(U32, vis, Sy.vis_drawn(Sy.item_actor(it)), 1))
     case None{}:
       (buf, vis) = acc
-      (buf, Array.set(U32, vis, Sy.vis_drawn(Sy.item_thing(it)), 0))
+      (buf, Array.set(U32, vis, Sy.vis_drawn(Sy.item_actor(it)), 0))
 
 def Render.items(xs: List<&2, Sy.Item>, +s: S.Scene, +origin: Pl.Place, +as: As.Assets, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match xs:
     case Nil{}:
       acc
     case +h <> t:
-      +thing = S.at(s, Sy.item_thing(h))
-      Render.items(t, s, origin, as, Render.item(H.drawn(s, thing, origin), h, S.material(S.look(thing)), as, acc))
+      +actor = S.at(s, Sy.item_actor(h))
+      Render.items(t, s, origin, as, Render.item(H.drawn(s, actor, origin), h, S.material(S.look(actor)), as, acc))
 
 def Render.palette_if(has: Bool, +a: Crowd.Act, +r: Sy.Rig, buf: Array<F32>) -> Array<F32>:
   match has:
@@ -451,7 +451,7 @@ def Render.pictures_settled(ps: List<&2, As.Part>, +k: U32, +p: U32, +got: List<
 
 def Render.rig(+a: Crowd.Act, +r: Sy.Rig, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   (buf, vis) = acc
-  +i = Sy.rig_thing(r)
+  +i = Sy.rig_actor(r)
   +sk = Sy.rig_skin(r)
   +k = Sy.rig_index(r)
   +has = Bool.not(String.is_empty(As.skin_name(sk)))
@@ -472,7 +472,7 @@ def Render.rigs(xs: List<&2, Sy.Rig>, acts: List<&2, Crowd.Act>, +st: State, acc
         case a <> at:
           Render.rigs(t, at, st, Render.rig(a, h, st, acc))
 
-# The area of the scene's Terrain, if it has one that is enabled.
+# The area of the scene's Landscape, if it has one that is enabled.
 def Render.hills(g: Hi.Ground) -> Maybe<&2, Hi.Area>:
   match g:
     case Hi.Ground.Flat{}:
@@ -487,7 +487,7 @@ def Render.eye(a: Maybe<&2, Hi.Area>, +cam: Cam.Cam) -> Lod.From:
       +o = Cam.render_origin(cam)
       Lod.from(o, Cam.eye(Cam.relative(cam, o)), x)
     case None{}:
-      Lod.From{Hi.zero(), Hi.zero(), V.V3{0.0, 0.0, 0.0}, 0.0}
+      Lod.From{Hi.zero(), Hi.zero(), V.Vector{0.0, 0.0, 0.0}, 0.0}
 
 def Render.aspect(+w: F32, +h: F32) -> F32:
   (w / F32.max(h, 1.0) : F32)

@@ -1,7 +1,7 @@
 # Colors: Bend-UI tokens ("#rrggbb") read as RGB in 0..1, the way the GPU takes them.
 
 import Base
-import ./vec.bend as V
+import ./vector.bend as V
 
 def pick(c: Bool, a: U32, b: U32) -> U32:
   match c:
@@ -19,9 +19,9 @@ def byte(hi: Char, lo: Char) -> F32:
   (U32.to_f32((digit(hi) * 16 + digit(lo) : U32)) / 255.0 : F32)
 
 # "#rrggbb" to RGB. Anything else is black.
-def rgb(s: String) -> V.V3:
+def rgb(s: String) -> V.Vector:
   match s:
     case SCon{_, SCon{r1, SCon{r2, SCon{g1, SCon{g2, SCon{b1, SCon{b2, _}}}}}}}:
-      V.V3{byte(r1, r2), byte(g1, g2), byte(b1, b2)}
+      V.Vector{byte(r1, r2), byte(g1, g2), byte(b1, b2)}
     case _:
-      V.V3{0.0, 0.0, 0.0}
+      V.Vector{0.0, 0.0, 0.0}

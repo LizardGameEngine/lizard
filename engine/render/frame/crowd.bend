@@ -33,7 +33,7 @@
 
 import Base
 import ./sync.bend as Sy
-import ../../core/vec.bend as V
+import ../../core/vector.bend as V
 import ../../core/quat.bend as Q
 import ../../core/transform.bend as Tr
 import ../../anim/figure.bend as Fig
@@ -43,16 +43,16 @@ import ../../anim/lod.bend as Lod
 import ../../scene/scene.bend as S
 import ../../scene/camera.bend as Cam
 import ../../scene/hierarchy.bend as H
-import ../../scene/place.bend as Pl
+import ../../core/place.bend as Pl
 import ../../scene/spatial.bend as Sp
 import ../../terrain/height.bend as Hi
 import ./block.bend as B
 
 type Act is Data:
   Act.Hide{}
-  Act.Stand{figure: Fig.Figure, floor: Feet.Floor, m: V.M4}
-  Act.Take{figure: Fig.Figure, floor: Feet.Floor, m: V.M4, slot: U32, mix: F32}
-  Act.Hold{m: V.M4, slot: U32, mix: F32}
+  Act.Stand{figure: Fig.Figure, floor: Feet.Floor, m: V.Matrix}
+  Act.Take{figure: Fig.Figure, floor: Feet.Floor, m: V.Matrix, slot: U32, mix: F32}
+  Act.Hold{m: V.Matrix, slot: U32, mix: F32}
 
 # The two poses a character has: the newer is in `slot` (0 or 1). `now` is its time in the last frame;
 # speed, grip and at are what the pose was made with.
@@ -89,9 +89,9 @@ def Crowd.new() -> Member:
 # A character as a frame finds it: its figure, where it is, its matrix if it is in the picture, and how
 # big it is there.
 type Sight is Data:
-  Sight{figure: Fig.Figure, at: Sp.Pose, m: Maybe<&2, V.M4>, size: F32, was: Member}
+  Sight{figure: Fig.Figure, at: Sp.Pose, m: Maybe<&2, V.Matrix>, size: F32, was: Member}
 
-def Crowd.sight_if(sees: Bool, +f: Fig.Figure, +at: Sp.Pose, +m: V.M4, +far: F32, +was: Member) -> Sight:
+def Crowd.sight_if(sees: Bool, +f: Fig.Figure, +at: Sp.Pose, +m: V.Matrix, +far: F32, +was: Member) -> Sight:
   match sees:
     case True{}:
       Sight{f, at, Some{m}, Lod.size((Fig.reach(f, m) / 2.0 : F32), far), was}
@@ -99,7 +99,7 @@ def Crowd.sight_if(sees: Bool, +f: Fig.Figure, +at: Sp.Pose, +m: V.M4, +far: F32
       Sight{f, at, None{}, 0.0, was}
 
 # Out of the picture (the ball that holds it is not seen) it is not posed and not drawn.
-def Crowd.sight(m: Maybe<&2, V.M4>, +f: Fig.Figure, +at: Sp.Pose, +eye: V.V3, +sides: List<&2, V.V3>, +was: Member) -> Sight:
+def Crowd.sight(m: Maybe<&2, V.Matrix>, +f: Fig.Figure, +at: Sp.Pose, +eye: V.Vector, +sides: List<&2, V.Vector>, +was: Member) -> Sight:
   match m:
     case None{}:
       Sight{f, at, None{}, 0.0, was}
@@ -123,12 +123,12 @@ def Crowd.shown(+m: Member) -> U32:
   Member{n, _, _, _} = m
   n
 
-def Crowd.sight_of(+r: Sy.Rig, +s: S.Scene, +origin: Pl.Place, +eye: V.V3, +sides: List<&2, V.V3>, +was: Member) -> Sight:
-  +thing = S.at(s, Sy.rig_thing(r))
-  +f = S.figure(S.look(thing))
-  Crowd.sight(H.drawn(s, thing, origin), f, H.world(s, thing), eye, sides, Crowd.look(U32.is_eq(Crowd.shown(was), Fig.shown(f)), was, f))
+def Crowd.sight_of(+r: Sy.Rig, +s: S.Scene, +origin: Pl.Place, +eye: V.Vector, +sides: List<&2, V.Vector>, +was: Member) -> Sight:
+  +actor = S.at(s, Sy.rig_actor(r))
+  +f = S.figure(S.look(actor))
+  Crowd.sight(H.drawn(s, actor, origin), f, H.world(s, actor), eye, sides, Crowd.look(U32.is_eq(Crowd.shown(was), Fig.shown(f)), was, f))
 
-def Crowd.sights(rs: List<&2, Sy.Rig>, ms: List<&2, Member>, +s: S.Scene, +origin: Pl.Place, +eye: V.V3, +sides: List<&2, V.V3>) -> List<&2, Sight>:
+def Crowd.sights(rs: List<&2, Sy.Rig>, ms: List<&2, Member>, +s: S.Scene, +origin: Pl.Place, +eye: V.Vector, +sides: List<&2, V.Vector>) -> List<&2, Sight>:
   match rs:
     case Nil{}:
       Nil{}
@@ -170,14 +170,14 @@ def Crowd.time(+f: Fig.Figure) -> F32:
   Fig.param(f, "time")
 
 # The figure at moment `to`, its pose written in `slot`.
-def Crowd.take(+i: Sight, +m: V.M4, +floor: Feet.Floor, +h: Held) -> Member:
+def Crowd.take(+i: Sight, +m: V.Matrix, +floor: Feet.Floor, +h: Held) -> Member:
   Sight{+f, _, _, _, was} = i
   Member{n, q, _, _} = was
   Held{+slot, +from, +to, +now, _, _, _, _} = h
   Member{n, q, Some{h}, Act.Take{Fig.set_param(f, "time", to), floor, m, slot, mixed(from, to, now)}}
 
 # The pose of this moment, whatever it has.
-def Crowd.fresh(+i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32) -> Member:
+def Crowd.fresh(+i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32) -> Member:
   Sight{+f, at, _, _, _} = i
   +t = Crowd.time(f)
   Crowd.take(i, m, floor, Held{0, t, t, t, level, Fig.param(f, "speed"), Fig.param(f, "grip"), at})
@@ -188,13 +188,13 @@ def Crowd.fresh(+i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32) -> Member:
 def Crowd.ahead(+from: F32, +to: F32, +now: F32, +wait: F32, +part: F32) -> F32:
   Bool.pick(F32, F32.is_lt(from, to), F32.max((to + wait : F32), now), (now + wait * part : F32))
 
-def Crowd.next(+i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32, +h: Held, +part: F32) -> Member:
+def Crowd.next(+i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32, +h: Held, +part: F32) -> Member:
   Sight{+f, at, _, _, _} = i
   Held{slot, from, +to, _, _, _, _, _} = h
   +t = Crowd.time(f)
   Crowd.take(i, m, floor, Held{(1 - slot : U32), to, Crowd.ahead(from, to, t, (Lod.wait(level) * Fig.pace(f) : F32), part), t, level, Fig.param(f, "speed"), Fig.param(f, "grip"), at})
 
-def Crowd.hold(+i: Sight, +m: V.M4, +level: U32, +h: Held) -> Member:
+def Crowd.hold(+i: Sight, +m: V.Matrix, +level: U32, +h: Held) -> Member:
   Sight{+f, at, _, _, was} = i
   Member{n, q, _, _} = was
   Held{+slot, +from, +to, _, _, v, g, _} = h
@@ -212,7 +212,7 @@ def Crowd.unchanged(+i: Sight, +h: Held) -> Bool:
   (F32.is_eq(v, Fig.param(f, "speed")) && F32.is_eq(g, Fig.param(f, "grip")) && Crowd.same_place(was, at))
 
 # With its time stopped `h` stays as it is, so many small moves are seen as the large one they make.
-def Crowd.still(same: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32, +h: Held) -> Member:
+def Crowd.still(same: Bool, +i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32, +h: Held) -> Member:
   match same:
     case True{}:
       Sight{_, _, _, _, was} = i
@@ -222,7 +222,7 @@ def Crowd.still(same: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32
     case False{}:
       Crowd.fresh(i, m, floor, level)
 
-def Crowd.going(back: Bool, past: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32, +h: Held, +part: F32) -> Member:
+def Crowd.going(back: Bool, past: Bool, +i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32, +h: Held, +part: F32) -> Member:
   match back past:
     case True{} _:
       Crowd.fresh(i, m, floor, level)
@@ -231,7 +231,7 @@ def Crowd.going(back: Bool, past: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor,
     case False{} False{}:
       Crowd.hold(i, m, level, h)
 
-def Crowd.moving(stopped: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32, +h: Held, +part: F32, +t: F32) -> Member:
+def Crowd.moving(stopped: Bool, +i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32, +h: Held, +part: F32, +t: F32) -> Member:
   match stopped:
     case True{}:
       Crowd.still(Crowd.unchanged(i, h), i, m, floor, level, h)
@@ -239,7 +239,7 @@ def Crowd.moving(stopped: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level:
       Held{_, +from, +to, _, _, _, _, _} = h
       Crowd.going(F32.is_lt(t, from), F32.is_gt(t, to), i, m, floor, level, h, part)
 
-def Crowd.far(h: Maybe<&2, Held>, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32, +part: F32, +t: F32) -> Member:
+def Crowd.far(h: Maybe<&2, Held>, +i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32, +part: F32, +t: F32) -> Member:
   match h:
     case None{}:
       Crowd.fresh(i, m, floor, level)
@@ -247,7 +247,7 @@ def Crowd.far(h: Maybe<&2, Held>, +i: Sight, +m: V.M4, +floor: Feet.Floor, +leve
       Held{_, _, _, now, _, _, _, _} = x
       Crowd.moving(F32.is_eq(now, t), i, m, floor, level, x, part, t)
 
-def Crowd.posed(stands: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U32, +part: F32) -> Member:
+def Crowd.posed(stands: Bool, +i: Sight, +m: V.Matrix, +floor: Feet.Floor, +level: U32, +part: F32) -> Member:
   match stands:
     case True{}:
       Sight{f, _, _, _, was} = i
@@ -265,7 +265,7 @@ def Crowd.level_of(h: Maybe<&2, Held>, +stood: Bool) -> U32:
     case Some{Held{_, _, _, _, l, _, _, _}}:
       l
 
-def Crowd.member(m: Maybe<&2, V.M4>, +i: Sight, +r: Sy.Rig, +g: Hi.Ground, +bar: F32, +k: U32) -> Member:
+def Crowd.member(m: Maybe<&2, V.Matrix>, +i: Sight, +r: Sy.Rig, +g: Hi.Ground, +bar: F32, +k: U32) -> Member:
   match m:
     case None{}:
       Sight{_, _, _, _, was} = i
@@ -293,14 +293,14 @@ def Crowd.members(rs: List<&2, Sy.Rig>, xs: List<&2, Sight>, +g: Hi.Ground, +bar
 
 # The characters in a frame seen from `eye`, which looks inside `sides` (engine/scene/camera.bend), both
 # from the render origin.
-def turned(c: Crowd, +rs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +eye: V.V3, +sides: List<&2, V.V3>) -> Crowd:
+def turned(c: Crowd, +rs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +eye: V.Vector, +sides: List<&2, V.Vector>) -> Crowd:
   Crowd{ms} = c
   +xs = Crowd.sights(rs, ms, s, origin, eye, sides)
   Crowd{Crowd.members(rs, xs, g, Lod.bar(Crowd.ranked(xs, Lod.none())), 0)}
 
 # ---------- The numbers ----------
 
-def Crowd.own(+m: V.M4, +slot: U32, +mix: F32, +fresh: U32, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Crowd.own(+m: V.Matrix, +slot: U32, +mix: F32, +fresh: U32, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   +row = U32.to_f32((slot * bones : U32))
   B.put([row, U32.to_f32(((1 - slot : U32) * bones : U32)), mix, row, U32.to_f32(fresh)], (at + Sy.pose_at() : U32),
     B.put_once(V.flat(m), at, buf))

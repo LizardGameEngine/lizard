@@ -2,14 +2,14 @@
 # `bend editor/inspector/PROOF.bend` must print ALL PROOFS CHECK.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/script/rule.bend as R
 import ./rules.bend as Ru
 
 def one() -> List<&2, R.Rule>:
   [R.Rule{"Box", R.Trigger.Clicked{}, R.Response.Play{2}}]
 
-# LAW: a rule added goes last, names its thing, and turns 0° when the thing is clicked.
+# LAW: a rule added goes last, names its actor, and turns 0° when the actor is clicked.
 law a_rule_added_goes_last:
   {Ru.added(one(), "Lamp") == [R.Rule{"Box", R.Trigger.Clicked{}, R.Response.Play{2}}, R.Rule{"Lamp", R.Trigger.Clicked{}, R.Response.Turn{0.0}}] : List<&2, R.Rule>}
 
@@ -31,7 +31,7 @@ law the_same_response_keeps_its_numbers:
 
 # LAW: picking another response starts it at nothing.
 law another_response_starts_at_nothing:
-  {Ru.with_does(one(), 0, 0) == [R.Rule{"Box", R.Trigger.Clicked{}, R.Response.Move{V.V3{0.0, 0.0, 0.0}}}] : List<&2, R.Rule>}
+  {Ru.with_does(one(), 0, 0) == [R.Rule{"Box", R.Trigger.Clicked{}, R.Response.Move{V.Vector{0.0, 0.0, 0.0}}}] : List<&2, R.Rule>}
 
 # LAW: a clip is set on Play only.
 law the_clip_is_plays:

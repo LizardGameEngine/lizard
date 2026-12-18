@@ -20,7 +20,7 @@
 # - Assumes a T-pose rest with palms down, as the mannequin has.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
@@ -50,22 +50,22 @@ def share(+segment: U32) -> F32:
 # axis it closes around as the bone itself sees it, and how far it turns with a full grip. Looking
 # the 28 of them up by name in every frame was most of what a character cost.
 type Curl is Data:
-  Curl{bone: U32, rest: Q.Q, axis: V.V3, angle: F32}
+  Curl{bone: U32, rest: Q.Quat, axis: V.Vector, angle: F32}
 
-def Hand.curl_if(found: Bool, +s: Sk.Skeleton, +i: U32, +axis: V.V3, +angle: F32) -> List<&2, Curl>:
+def Hand.curl_if(found: Bool, +s: Sk.Skeleton, +i: U32, +axis: V.Vector, +angle: F32) -> List<&2, Curl>:
   match found:
     case True{}:
       [Curl{i, Tr.rotation(Sk.rest(Sk.at(s, i))), Q.rotate(Q.conj(P.rest_rotation(s, i)), axis), angle}]
     case False{}:
       Nil{}
 
-def Hand.curl(+s: Sk.Skeleton, +slot: String, +angle: F32, +axis: V.V3) -> List<&2, Curl>:
+def Hand.curl(+s: Sk.Skeleton, +slot: String, +angle: F32, +axis: V.Vector) -> List<&2, Curl>:
   +i = Sk.find_slot(s, slot)
   Hand.curl_if(U32.is_lt(i, Sk.count(s)), s, i, axis, angle)
 
-def forward_axis() -> V.V3: V.V3{0.0, 0.0, 1.0}
+def forward_axis() -> V.Vector: V.Vector{0.0, 0.0, 1.0}
 
-def up_axis() -> V.V3: V.V3{0.0, 1.0, 0.0}
+def up_axis() -> V.Vector: V.Vector{0.0, 1.0, 0.0}
 
 def slot(+finger: String, +segment: U32, +side: String) -> String:
   String.concat([finger, "_", U32.show(segment), ".", side])

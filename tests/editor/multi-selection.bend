@@ -22,8 +22,8 @@ type Check is Data:
 def id(+i: U32) -> Id.Id:
   Id.Id{i, 0}
 
-def node(+name: String, +parent: Id.Id) -> S.Thing:
-  +t = S.thing(name, Tr.identity(), S.Hidden{})
+def node(+name: String, +parent: Id.Id) -> S.Actor:
+  +t = S.actor(name, Tr.identity(), S.Hidden{})
   S.with_spatial(t, S.place(t), S.Spatial{parent, S.root_position(t), True{}})
 
 def base() -> S.Scene:
@@ -67,22 +67,22 @@ def selected(+st: W.St, +ns: List<&2, U32>) -> Bool:
 def only_keep_rules(rs: List<&2, R.Rule>) -> Bool:
   match rs:
     case Con{h, Nil{}}:
-      String.eq(R.thing(h), "Keep")
+      String.eq(R.actor(h), "Keep")
     case _:
       False{}
 
 def checks() -> List<&2, Check>:
   +initial = start()
-  +two = toggle(send(initial, W.a_thing{1}), 3)
+  +two = toggle(send(initial, W.an_actor{1}), 3)
   +one = toggle(two, 3)
   +none = toggle(one, 1)
-  +span = range(send(initial, W.a_thing{4}), 3)
+  +span = range(send(initial, W.an_actor{4}), 3)
   +shrunk = send(span, Work.on_input(W.h_key{""}, Web.key{"arrowup", Spec.shift(), 0}))
-  +backward = range(send(initial, W.a_thing{3}), 4)
+  +backward = range(send(initial, W.an_actor{3}), 4)
   +folded = range(send(initial, W.h_fold{id(0)}), 3)
-  +hidden = send(toggle(send(initial, W.a_thing{3}), 1), W.h_fold{id(0)})
+  +hidden = send(toggle(send(initial, W.an_actor{3}), 1), W.h_fold{id(0)})
   +made = send(initial, W.h_make{0})
-  +batch = toggle(toggle(toggle(send(made, W.a_thing{0}), 1), 3), 6)
+  +batch = toggle(toggle(toggle(send(made, W.an_actor{0}), 1), 3), 6)
   +folded_batch = send(send(batch, W.h_fold{id(0)}), W.h_fold{id(3)})
   +deleted = send(folded_batch, W.h_key{"delete"})
   +typed = send(two, W.h_rename{id(3)})

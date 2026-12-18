@@ -14,20 +14,20 @@
 # - No mesh: the arm is drawn as lines.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/skeleton.bend as Sk
 import ../../engine/anim/helpers.bend as H
 
 def along(+y: F32) -> Tr.Transform:
-  Tr.at(V.V3{0.0, y, 0.0})
+  Tr.at(V.Vector{0.0, y, 0.0})
 
 def skeleton() -> Sk.Skeleton:
   Sk.Skeleton{[
     Sk.Bone{"root", "root", Sk.Root{}, 0, Tr.identity(), 0.0},
     Sk.Bone{"upper arm", "upper_arm.L", Sk.Deform{}, 0,
-      Tr.Transform{V.V3{0.2, 1.4, 0.0}, Q.axis_angle(V.V3{0.0, 0.0, 1.0}, (0.0 - 1.5707964 : F32)), V.V3{1.0, 1.0, 1.0}}, 0.3},
+      Tr.Transform{V.Vector{0.2, 1.4, 0.0}, Q.axis_angle(V.Vector{0.0, 0.0, 1.0}, (0.0 - 1.5707964 : F32)), V.Vector{1.0, 1.0, 1.0}}, 0.3},
     Sk.Bone{"forearm", "lower_arm.L", Sk.Deform{}, 1, along(0.3), 0.25},
     Sk.Bone{"forearm twist", "", Sk.Twist{}, 2, along(0.12), 0.08},
     Sk.Bone{"hand", "hand.L", Sk.Deform{}, 2, along(0.25), 0.1},

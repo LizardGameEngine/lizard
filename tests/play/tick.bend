@@ -5,7 +5,7 @@
 # - Checked at a few frame lengths, not for every one.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
 import ../../engine/play/tick.bend as Tick

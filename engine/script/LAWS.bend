@@ -2,7 +2,7 @@
 # `bend engine/script/PROOF.bend` must print ALL PROOFS CHECK.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
 import ./rule.bend as R
@@ -25,28 +25,28 @@ law no_rules_no_change:
   for hs: List<&2, R.Happening>
   {Resp.respond(s, [], hs) == s : S.Scene}
 
-# LAW: a Started rule moves its thing when Play starts.
+# LAW: a Started rule moves its actor when Play starts.
 def one() -> S.Scene:
-  S.scene([S.thing("a", Tr.identity(), S.Hidden{})])
+  S.scene([S.actor("a", Tr.identity(), S.Hidden{})])
 
-law started_moves_its_thing:
-  {Resp.respond(one(), [R.Rule{"a", R.Trigger.Started{}, R.Response.Move{V.V3{1.0, 0.0, 0.0}}}], [R.Happening.Started{}])
-   == S.put(one(), 0, S.with_place(S.at(one(), 0), Tr.with_position(Tr.identity(), V.add(Tr.position(Tr.identity()), V.V3{1.0, 0.0, 0.0})))) : S.Scene}
+law started_moves_its_actor:
+  {Resp.respond(one(), [R.Rule{"a", R.Trigger.Started{}, R.Response.Move{V.Vector{1.0, 0.0, 0.0}}}], [R.Happening.Started{}])
+   == S.put(one(), 0, S.with_place(S.at(one(), 0), Tr.with_position(Tr.identity(), V.add(Tr.position(Tr.identity()), V.Vector{1.0, 0.0, 0.0})))) : S.Scene}
 
-# LAW: a click on one thing does not answer another thing's Clicked rule.
-law a_click_answers_only_its_thing:
-  {Resp.respond(S.scene([S.thing("a", Tr.identity(), S.Hidden{}), S.thing("b", Tr.identity(), S.Hidden{})]), [R.Rule{"b", R.Trigger.Clicked{}, R.Response.Move{V.V3{1.0, 0.0, 0.0}}}], [R.Happening.Clicked{0}])
-   == S.scene([S.thing("a", Tr.identity(), S.Hidden{}), S.thing("b", Tr.identity(), S.Hidden{})]) : S.Scene}
+# LAW: a click on one actor does not answer another actor's Clicked rule.
+law a_click_answers_only_its_actor:
+  {Resp.respond(S.scene([S.actor("a", Tr.identity(), S.Hidden{}), S.actor("b", Tr.identity(), S.Hidden{})]), [R.Rule{"b", R.Trigger.Clicked{}, R.Response.Move{V.Vector{1.0, 0.0, 0.0}}}], [R.Happening.Clicked{0}])
+   == S.scene([S.actor("a", Tr.identity(), S.Hidden{}), S.actor("b", Tr.identity(), S.Hidden{})]) : S.Scene}
 
 # LAW: a Clicked rule does not answer Play starting.
 law a_click_rule_waits_for_a_click:
-  {Resp.respond(S.scene([S.thing("a", Tr.identity(), S.Hidden{})]), [R.Rule{"a", R.Trigger.Clicked{}, R.Response.Move{V.V3{1.0, 0.0, 0.0}}}], [R.Happening.Started{}])
-   == S.scene([S.thing("a", Tr.identity(), S.Hidden{})]) : S.Scene}
+  {Resp.respond(S.scene([S.actor("a", Tr.identity(), S.Hidden{})]), [R.Rule{"a", R.Trigger.Clicked{}, R.Response.Move{V.Vector{1.0, 0.0, 0.0}}}], [R.Happening.Started{}])
+   == S.scene([S.actor("a", Tr.identity(), S.Hidden{})]) : S.Scene}
 
 # LAW: a click past the end of the scene answers nothing.
-law a_click_on_no_thing_answers_nothing:
-  {Resp.respond(S.scene([S.thing("a", Tr.identity(), S.Hidden{})]), [R.Rule{"a", R.Trigger.Clicked{}, R.Response.Move{V.V3{1.0, 0.0, 0.0}}}], [R.Happening.Clicked{3}])
-   == S.scene([S.thing("a", Tr.identity(), S.Hidden{})]) : S.Scene}
+law a_click_on_no_actor_answers_nothing:
+  {Resp.respond(S.scene([S.actor("a", Tr.identity(), S.Hidden{})]), [R.Rule{"a", R.Trigger.Clicked{}, R.Response.Move{V.Vector{1.0, 0.0, 0.0}}}], [R.Happening.Clicked{3}])
+   == S.scene([S.actor("a", Tr.identity(), S.Hidden{})]) : S.Scene}
 
 # LAW: a project with no problems lets Play start.
 law no_problem_no_wait:
@@ -86,7 +86,7 @@ law a_field_not_saved_keeps_its_default:
 def ping(+to: Msg.To) -> Msg.Mail:
   Msg.Mail{Id.Id{9, 0}, to, Val.Value.Rec{[], []}}
 
-# LAW: a message to a thing's id is for that thing...
+# LAW: a message to an actor's id is for that actor...
 law a_message_to_an_id_is_for_it:
   {Msg.is_for(ping(Msg.To.One{Id.Id{1, 0}}), Id.Id{1, 0}, []) == True{} : Bool}
 
@@ -94,20 +94,20 @@ law a_message_to_an_id_is_for_it:
 law a_message_to_an_id_is_for_no_other:
   {Msg.is_for(ping(Msg.To.One{Id.Id{1, 1}}), Id.Id{1, 0}, []) == False{} : Bool}
 
-# LAW: a message to a tag is for every thing with the tag...
-law a_message_to_a_tag_is_for_its_things:
+# LAW: a message to a tag is for every actor with the tag...
+law a_message_to_a_tag_is_for_its_actors:
   {Msg.is_for(ping(Msg.To.Tagged{"crowd"}), Id.Id{1, 0}, ["enemy", "crowd"]) == True{} : Bool}
 
-# LAW: ...and for no thing without it.
+# LAW: ...and for no actor without it.
 law a_message_to_a_tag_is_for_no_other:
   {Msg.is_for(ping(Msg.To.Tagged{"crowd"}), Id.Id{1, 0}, ["enemy"]) == False{} : Bool}
 
 # ---------- Attached scripts in a tick (engine/script/run.bend) ----------
 
 def plain() -> S.Scene:
-  S.scene([S.thing("a", Tr.identity(), S.Hidden{}), S.thing("b", Tr.identity(), S.Hidden{})])
+  S.scene([S.actor("a", Tr.identity(), S.Hidden{}), S.actor("b", Tr.identity(), S.Hidden{})])
 
-# LAW: things with no script are what they were after the scripts' step.
-law things_with_no_script_do_not_change:
+# LAW: actors with no script are what they were after the scripts' step.
+law actors_with_no_script_do_not_change:
   for dt: F32
   {Run.step(~Run.none, plain(), [], False{}, dt) == plain() : S.Scene}

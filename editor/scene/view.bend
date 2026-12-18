@@ -1,4 +1,4 @@
-# The thing's own components in the Inspector: its Transform (position, rotation in degrees,
+# The actor's own components in the Inspector: its Transform (position, rotation in degrees,
 # scale) and, for a character, its Animation values. panels.bend says what they hold (the
 # sections, rows and fields) and what typing does; this file says what is drawn for them, in the
 # workspace's page (editor/inspector/ puts them in the Inspector), and what a typed number does.
@@ -87,14 +87,14 @@ def section_rows(+x: O.Section) -> List<&2, O.Row>:
 
 # ---------- The components ----------
 
-def thing(+st: W.St) -> S.Thing:
+def actor(+st: W.St) -> S.Actor:
   S.at(W.scene(st), W.selected(st))
 
 def transform(+st: W.St) -> Web.HTML<W.Ev>:
-  P.section("Transform", W.still(st), rows(section_rows(O.transform_section(S.place(thing(st)))), "transform", 0))
+  P.section("Transform", W.still(st), rows(section_rows(O.transform_section(S.place(actor(st)))), "transform", 0))
 
 def visibility(+st: W.St) -> W.St:
-  +t = thing(st)
+  +t = actor(st)
   +next = W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_enabled(t, Bool.not(S.enabled(t)))))
   P.pick_st(U32.is_eq(W.play_mode(st), 0), W.with_dirty(next, True{}), next)
 

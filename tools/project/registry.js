@@ -11,8 +11,8 @@
 //
 // What the registry gives (PROJECT.bend calls it for each project):
 //   scenes()             the scenes' names, by file name
-//   opened(name)         the scene as it opens: its code, minus the things deleted in the editor,
-//                        plus the things made in it (projects/prefabs.bend), at the places and with
+//   opened(name)         the scene as it opens: its code, minus the actors deleted in the editor,
+//                        plus the actors made in it (projects/prefabs.bend), at the places and with
 //                        the tags, parts and attached scripts saved, every attachment's fields over its
 //                        script's defaults
 //   rules(name)          its rules: the saved ones when the editor saved its own, the code's otherwise
@@ -151,19 +151,19 @@ import ../prefabs.bend as Pre
   t += byIndex("own_rules_at", "Bool", scenes.map((_, i) => saved[i] ? `Saved${i}.has_rules()` : "False{}"), "False{}") + "\n";
   t += byIndex("saved_rules_at", "List<&2, R.Rule>", scenes.map((_, i) => saved[i] ? `Saved${i}.rules()` : "[]"), "[]") + "\n";
   // A file saved before tags or attached scripts were saved has no tagged() or attached(): its
-  // things keep the code's.
+  // actors keep the code's.
   t += byIndex("tagged_at", "List<&2, Save.Tagged>", scenes.map((_, i) => savedHas(i, "tagged") ? `Saved${i}.tagged()` : "[]"), "[]") + "\n";
   t += byIndex("parted_at", "List<&2, Save.Parted>", scenes.map((_, i) => savedHas(i, "parted") ? `Saved${i}.parted()` : "[]"), "[]") + "\n";
   t += byIndex("tag_options_at", "List<&2, String>", scenes.map((_, i) => savedHas(i, "tag_options") ? `Saved${i}.tag_options()` : "[]"), "[]") + "\n";
   t += byIndex("own_attached_at", "Bool", scenes.map((_, i) => savedHas(i, "attached") ? "True{}" : "False{}"), "False{}") + "\n";
   t += byIndex("attached_at", "List<&2, Save.Attachment>", scenes.map((_, i) => savedHas(i, "attached") ? `Saved${i}.attached()` : "[]"), "[]") + "\n";
   t += byIndex("spatial_at", "List<&2, Save.SpatialRow>", scenes.map((_, i) => savedHas(i, "spatial") ? `Saved${i}.spatial()` : "[]"), "[]") + "\n";
-  t += `# ---------- Scripts attached to things (scripts/) ----------
+  t += `# ---------- Scripts attached to actors (scripts/) ----------
 # Each script's State to a Value and back, and one tick of it (tools/script/shape.js wrote them).
 
 `;
   scripts.forEach((s, k) => { t += stateCode(`Script${k}`, k, s.fields) + "\n"; });
-  t += `# The scripts things may carry, by name.
+  t += `# The scripts actors may carry, by name.
 def scripts() -> List<&2, String>:
   [${scripts.map((s) => quote(s.name)).join(", ")}]
 
@@ -208,13 +208,13 @@ def runs(+name: String) -> Me.Runs:
 # The scene as it opens: its code, minus what was deleted, with the saved names and new objects,
 # at the saved places, with
 # the tags, the parts and the attached scripts saved; every attachment's fields are its script's defaults with
-# its own values put in, and its references (by name) are the things' ids.
+# its own values put in, and its references (by name) are the actors' ids.
 def opened(+name: String) -> S.Scene:
   +i = index(name)
   +base = code_at(i)
   +authored = Save.renamed(renamed_at(i), Save.without(base, removed_at(i)))
   +saved = Save.apply(Pre.add(authored, base, made_at(i)), places_at(i))
-  +scene = Save.restore_spatial(spatial_at(i), Save.part(Save.tag(saved, tagged_at(i)), parted_at(i)))
+  +scene = Save.restore_spatial(spatial_at(i), Save.components(Save.tag(saved, tagged_at(i)), parted_at(i)))
   Save.settled(~Reg.known_defaults, Save.attach(scene, own_attached_at(i), attached_at(i)))
 
 def code(+name: String) -> S.Scene:

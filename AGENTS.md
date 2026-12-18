@@ -55,15 +55,18 @@ Say which of these you read in this session and which you only remember.
   do yet. Keep it true when you change the file.
 - Nothing is added "to have it": a number comes from a rule that already
   exists (the World's units, a Transform, a token), and the code says which.
-- Objects are data, the ECS way: a thing is data, and what things do are
+- Objects are data, the ECS way: an actor is data, and what actors do are
   pure functions from a scene to the next one.
 - Code, comments and documents are in English.
+- Names are Unreal's: Actor, Component, Vector, Quat, Transform, Box, Landscape,
+  CharacterMovement. Without Unreal's F, U and A letters: they name a C++ base class, and a Bend
+  type has none. A component is one file in `engine/components/` and one line in its `Component`.
 
 ## Where things live
 
 | Folder | What it is | Ships inside a game |
 | --- | --- | --- |
-| `engine/` | The runtime, pure Bend: one folder per system (`core/`, `scene/`, `render/`, `anim/`, `input/`, `play/`, `script/`), each with its laws | Yes |
+| `engine/` | The runtime, pure Bend: one folder per system (`core/` the classes, `components/` one file per component, `scene/`, `render/`, `anim/`, `physics/`, `terrain/`, `input/`, `play/`, `script/`), each with its laws | Yes |
 | `platform/web/` | The only JavaScript of the runtime: drawing, input, frames | Yes |
 | `editor/` | The editor: a tool | Never |
 | `tools/` | dev server, check, tests, importer | Never |

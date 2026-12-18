@@ -12,7 +12,7 @@ import ../../engine/scene/scene.bend as S
 import ../../engine/scene/id.bend as Id
 import ../../engine/scene/save.bend as Save
 import ../../engine/core/transform.bend as Tr
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/render/shader/asset.bend as A
 import ../../engine/render/primitives.bend as Prim
@@ -28,24 +28,24 @@ def id(+i: U32) -> Id.Id:
   Id.Id{i, 0}
 
 def local() -> Tr.Transform:
-  Tr.Transform{V.V3{2.0, 3.0, 4.0}, Q.Q{0.0, 0.0, 0.0, 1.0}, V.V3{1.0, 2.0, 3.0}}
+  Tr.Transform{V.Vector{2.0, 3.0, 4.0}, Q.Quat{0.0, 0.0, 0.0, 1.0}, V.Vector{1.0, 2.0, 3.0}}
 
-def under(+t: S.Thing, +parent: U32, +on: Bool) -> S.Thing:
+def under(+t: S.Actor, +parent: U32, +on: Bool) -> S.Actor:
   S.with_spatial(t, local(), S.Spatial{id(parent), S.root_position(t), on})
 
 def base(+name: String) -> S.Scene:
-  +root = S.thing(name, Tr.identity(), Pre.look(Pre.Prefab.Mesh{Prim.Primitive.Cube{}}))
-  +sensor = under(S.thing("Sensor", Tr.identity(), S.Hidden{}), 1, False{})
+  +root = S.actor(name, Tr.identity(), Pre.look(Pre.Prefab.Mesh{Prim.Primitive.Cube{}}))
+  +sensor = under(S.actor("Sensor", Tr.identity(), S.Hidden{}), 1, False{})
   +fields : Val.Value = Val.Value.Rec{["child", "outside", "speed", "other"],
     [Val.Value.Ref{id(2)}, Val.Value.Ref{id(0)}, Val.Value.Num{3.5}, Val.Value.Ref{id(5)}]}
   +back : At.Attached = At.Attached{"Watcher", Val.Value.Rec{["child"], [Val.Value.Ref{id(2)}]}}
   S.with_order(S.scene([
-    S.thing("Group", Tr.identity(), S.Hidden{}),
+    S.actor("Group", Tr.identity(), S.Hidden{}),
     S.with_scripts(under(root, 0, True{}), [At.Attached{"Watcher", fields}]),
     S.with_tags(sensor, ["Trigger"]),
-    under(S.thing("Relay", Tr.identity(), S.Hidden{}), 1, True{}),
-    under(S.thing("End", Tr.identity(), S.Hidden{}), 2, True{}),
-    S.with_scripts(under(S.thing("After", Tr.identity(), S.Hidden{}), 0, True{}), [back])]),
+    under(S.actor("Relay", Tr.identity(), S.Hidden{}), 1, True{}),
+    under(S.actor("End", Tr.identity(), S.Hidden{}), 2, True{}),
+    S.with_scripts(under(S.actor("After", Tr.identity(), S.Hidden{}), 0, True{}), [back])]),
     [id(0), id(1), id(5), id(3), id(2), id(4)])
 
 def state_of(up: Web.Update<W.St, W.Ev>) -> W.St:
@@ -60,7 +60,7 @@ def open_on(+s: S.Scene) -> W.St:
 def send(+st: W.St, +ev: W.Ev) -> W.St:
   state_of(Work.on_event(ev, st))
 
-def at(+st: W.St, +i: U32) -> S.Thing:
+def at(+st: W.St, +i: U32) -> S.Actor:
   S.at(W.scene(st), i)
 
 def shortcut(ev: Maybe<&2, W.Ev>, +st: W.St) -> W.St:
@@ -87,14 +87,14 @@ def has_rule(rs: List<&2, R.Rule>, +name: String) -> Bool:
     case Nil{}:
       False{}
     case Con{h, t}:
-      (String.eq(R.thing(h), name) || has_rule(t, name))
+      (String.eq(R.actor(h), name) || has_rule(t, name))
 
 def selects_pair(+st: W.St, +a: U32, +b: U32) -> Bool:
   +ids = W.selected_ids(st)
   (Nat.is_eq(List.length(&2, Id.Id, ids), 2n) && Id.contains(ids, id(a)) && Id.contains(ids, id(b)))
 
 def batch_checks(+start: W.St, +source: S.Scene) -> List<&2, Check>:
-  +set = send(send(send(start, W.a_thing{5}), W.h_select{1, True{}, False{}}), W.h_select{2, True{}, False{}})
+  +set = send(send(send(start, W.an_actor{5}), W.h_select{1, True{}, False{}}), W.h_select{2, True{}, False{}})
   +folded = send(set, W.h_fold{id(1)})
   +batch = control_d(folded)
   +menu = send(folded, W.h_menu{0.0, 0.0, 0.0, id(1)})
@@ -130,7 +130,7 @@ def checks() -> List<&2, Check>:
   +fields = At.fields(At.nth(S.scripts(copy), 0))
   +draft = send(copied, W.h_rename{id(6)})
   +playing = send(copied, W.p_play{})
-  +removed = send(send(copied, W.a_thing{1}), W.h_delete{})
+  +removed = send(send(copied, W.an_actor{1}), W.h_delete{})
   +c = W.cut(removed)
   +restored = Pre.add(Save.without(source, W.removed(c)), source, W.made(c))
   +long_copy = send(open_on(base(String.repeat("😀", 511n) ++ "x")), W.h_duplicate{id(1)})

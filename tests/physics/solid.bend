@@ -5,7 +5,7 @@
 # - 4000 solids by a fixed rule, boxes, balls and capsules turned any way, beside one capsule; not proven for all.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/physics/solid.bend as So
 
@@ -20,16 +20,16 @@ def between(+i: U32, +k: U32, +lo: F32, +hi: F32) -> F32:
   (lo + (hi - lo) * chance(i, k) : F32)
 
 def solid(+i: U32) -> So.Solid:
-  +q = Q.axis_angle(V.norm(V.V3{(chance(i, 1) - 0.5 : F32), (chance(i, 2) + 0.01 : F32), (chance(i, 3) - 0.5 : F32)}), between(i, 4, 0.0, 6.0))
+  +q = Q.axis_angle(V.norm(V.Vector{(chance(i, 1) - 0.5 : F32), (chance(i, 2) + 0.01 : F32), (chance(i, 3) - 0.5 : F32)}), between(i, 4, 0.0, 6.0))
   +kind = (i % 3 : U32)
-  +half = Bool.pick(V.V3, U32.is_eq(kind, 0), V.V3{between(i, 5, 0.05, 0.6), between(i, 6, 0.05, 0.6), between(i, 7, 0.05, 0.6)},
-    Bool.pick(V.V3, U32.is_eq(kind, 1), V.V3{0.0, 0.0, 0.0}, V.V3{0.0, between(i, 6, 0.0, 0.7), 0.0}))
-  So.Solid{V.V3{between(i, 8, (0.0 - 1.0 : F32), 1.0), between(i, 9, 0.0, 1.8), between(i, 10, (0.0 - 1.0 : F32), 1.0)},
-    Q.rotate(q, V.V3{1.0, 0.0, 0.0}), Q.rotate(q, V.V3{0.0, 1.0, 0.0}), Q.rotate(q, V.V3{0.0, 0.0, 1.0}),
+  +half = Bool.pick(V.Vector, U32.is_eq(kind, 0), V.Vector{between(i, 5, 0.05, 0.6), between(i, 6, 0.05, 0.6), between(i, 7, 0.05, 0.6)},
+    Bool.pick(V.Vector, U32.is_eq(kind, 1), V.Vector{0.0, 0.0, 0.0}, V.Vector{0.0, between(i, 6, 0.0, 0.7), 0.0}))
+  So.Solid{V.Vector{between(i, 8, (0.0 - 1.0 : F32), 1.0), between(i, 9, 0.0, 1.8), between(i, 10, (0.0 - 1.0 : F32), 1.0)},
+    Q.rotate(q, V.Vector{1.0, 0.0, 0.0}), Q.rotate(q, V.Vector{0.0, 1.0, 0.0}), Q.rotate(q, V.Vector{0.0, 0.0, 1.0}),
     half, Bool.pick(F32, U32.is_eq(kind, 0), 0.0, between(i, 11, 0.05, 0.4))}
 
 def person() -> So.Capsule:
-  So.Capsule{V.V3{0.0, 0.0, 0.0}, 0.2, 1.7}
+  So.Capsule{V.Vector{0.0, 0.0, 0.0}, 0.2, 1.7}
 
 # A push as numbers: which it is, and how far.
 def told(p: So.Push) -> List<&2, F32>:
@@ -75,7 +75,7 @@ def floors_agree(n: Nat, +up: F32, +down: F32) -> Bool:
       True{}
     case 1n++m:
       +s = solid(U32.from_nat(m))
-      (same(floor_told(So.land(s, person(), up, down)), floor_told(So.Solid.land_if(False{}, s, V.V3{0.0, 0.0, 0.0}, 0.2, up, down))) && floors_agree(m, up, down))
+      (same(floor_told(So.land(s, person(), up, down)), floor_told(So.Solid.land_if(False{}, s, V.Vector{0.0, 0.0, 0.0}, 0.2, up, down))) && floors_agree(m, up, down))
 
 def is_off(+s: So.Solid) -> Bool:
   So.Solid.off(s, 0.0, 0.0, (0.2 + So.round(s) : F32))

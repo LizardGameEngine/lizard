@@ -9,10 +9,10 @@ import Base
 import ../../engine/render/shader/ir.bend as IR
 import ../../engine/render/shader/eval.bend as E
 import ../../engine/render/shader/builtin.bend as B
-import ../../engine/core/vec.bend as V
-import ../../engine/scene/place.bend as Pl
+import ../../engine/core/vector.bend as V
+import ../../engine/core/place.bend as Pl
 import ../../engine/terrain/height.bend as Hi
-import ../../engine/terrain/land.bend as Ld
+import ../../engine/components/landscape.bend as Ls
 import ../../engine/terrain/lod.bend as Lod
 
 type Check is Data:
@@ -38,8 +38,8 @@ def agree(n: Nat, +a: Hi.Area, +o: U32, +u: U32, +v: U32) -> Bool:
     case 1n+m:
       (E.near_val(drawn(a, o, u, v), E.Num{Hi.rise(a, u, v)}, 0.001) && agree(m, a, o, (u + 7 : U32), (v + 5 : U32)))
 
-def area(+y: F32, +l: Ld.Land) -> Hi.Area:
-  Hi.area(Pl.at(V.V3{12.0, y, (0.0 - 9.0 : F32)}), l)
+def area(+y: F32, +l: Ls.Landscape) -> Hi.Area:
+  Hi.area(Pl.at(V.Vector{12.0, y, (0.0 - 9.0 : F32)}), l)
 
 def odd(+c: F32) -> E.Val:
   E.eval(B.land_odd(IR.Var{"c", IR.F{}}), [E.Bind{"c", E.Num{c}}])
@@ -54,6 +54,6 @@ def checks() -> List<&2, Check>:
      (E.near_val(odd(0.0), E.Num{0.0}, 0.0) && E.near_val(odd(7.0), E.Num{1.0}, 0.0) && E.near_val(odd(64.0), E.Num{0.0}, 0.0))},
    Check{"corners slide in the last fifth of their level, all of the way at its end and after",
      (E.near_val(slide(128.0), E.Num{0.0}, 0.0001) && E.near_val(slide(144.0), E.Num{0.5}, 0.0001) && E.near_val(slide(160.0), E.Num{1.0}, 0.0001) && E.near_val(slide(250.0), E.Num{1.0}, 0.0))},
-   Check{"the drawn ground is the one that is walked on, from a border to the other", agree(37n, area(0.0, Ld.Land{256.0, 12.0, 128.0, False{}}), Hi.zero(), from, (Hi.zero() - 137 : U32))},
-   Check{"the same for a Terrain that is raised, and seen from another cell", agree(37n, area(2.5, Ld.Land{300.0, 40.0, 64.0, False{}}), (Hi.zero() - 1024 : U32), from, (Hi.zero() - 100 : U32))},
-   Check{"the drawn border is at the World's ground", E.near_val(drawn(area(2.5, Ld.Land{256.0, 12.0, 128.0, False{}}), Hi.zero(), from, Hi.zero()), E.Num{0.0}, 0.0)}]
+   Check{"the drawn ground is the one that is walked on, from a border to the other", agree(37n, area(0.0, Ls.Landscape{256.0, 12.0, 128.0, False{}}), Hi.zero(), from, (Hi.zero() - 137 : U32))},
+   Check{"the same for a Landscape that is raised, and seen from another cell", agree(37n, area(2.5, Ls.Landscape{300.0, 40.0, 64.0, False{}}), (Hi.zero() - 1024 : U32), from, (Hi.zero() - 100 : U32))},
+   Check{"the drawn border is at the World's ground", E.near_val(drawn(area(2.5, Ls.Landscape{256.0, 12.0, 128.0, False{}}), Hi.zero(), from, Hi.zero()), E.Num{0.0}, 0.0)}]

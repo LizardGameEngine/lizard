@@ -10,11 +10,11 @@
 #
 # Picking a clip tries it on the character selected, as the animation library always did
 # (Mixamo's flow); Add in the Inspector keeps it. Picking a shader shows it in the Inspector, where
-# Apply gives it to the thing selected. Picking a project file shows its text there.
+# Apply gives it to the actor selected. Picking a project file shows its text there.
 #
 # Limits now:
 # - Only compiled component scripts can be dragged (Web.bend's drag): a tile carries its
-#   script's name, and a thing's row, the Inspector or the scene takes the drop.
+#   script's name, and an actor's row, the Inspector or the scene takes the drop.
 # - The folder tree takes clicks only: its keys (TREE.bend's key) are not wired yet.
 # Create makes a folder in the folder shown, and a scene, a script or a shader in its project
 # folder (editor/project/files.bend's target), from editor/project/templates.bend. A scene, a

@@ -20,16 +20,16 @@ def unruled(hs: List<&2, R.Happening>, s: S.Scene) -> {Resp.Resp.all(hs, [], s) 
 def Laws.no_rules_no_change(s, hs):
   unruled(hs, s)
 
-def Laws.started_moves_its_thing():
+def Laws.started_moves_its_actor():
   {==}
 
-def Laws.a_click_answers_only_its_thing():
+def Laws.a_click_answers_only_its_actor():
   {==}
 
 def Laws.a_click_rule_waits_for_a_click():
   {==}
 
-def Laws.a_click_on_no_thing_answers_nothing():
+def Laws.a_click_on_no_actor_answers_nothing():
   {==}
 
 def Laws.no_problem_no_wait():
@@ -59,11 +59,11 @@ def Laws.a_message_to_an_id_is_for_it():
 def Laws.a_message_to_an_id_is_for_no_other():
   {==}
 
-def Laws.a_message_to_a_tag_is_for_its_things():
+def Laws.a_message_to_a_tag_is_for_its_actors():
   {==}
 
 def Laws.a_message_to_a_tag_is_for_no_other():
   {==}
 
-def Laws.things_with_no_script_do_not_change(dt):
+def Laws.actors_with_no_script_do_not_change(dt):
   {==}

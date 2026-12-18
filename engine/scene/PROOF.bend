@@ -9,7 +9,7 @@ import ./save.bend as Save
 def Laws.scene_materials_are_complete():
   {==}
 
-def Laws.hidden_thing_is_complete():
+def Laws.hidden_actor_is_complete():
   {==}
 
 def Laws.origin_is_the_center_cell_x():
@@ -24,15 +24,15 @@ def Laws.cells_forward_and_back_come_home():
 def Laws.cells_back_and_forward_come_home():
   {==}
 
-# Applying nothing leaves every thing as it was: by induction on the things.
-def unsaved(xs: List<&2, S.Thing>) -> {xs == Save.Save.things(xs, []) : List<&2, S.Thing>}:
+# Applying nothing leaves every actor as it was: by induction on the actors.
+def unsaved(xs: List<&2, S.Actor>) -> {xs == Save.Save.actors(xs, []) : List<&2, S.Actor>}:
   match xs:
     case Nil{}:
       {==}
     case h <> t:
       match h:
-        case S.Thing{i, n, p, l, g, a, b, sp, ps}:
-          %unsaved(t) : {S.Thing{i, n, p, l, g, a, b, sp, ps} <> t == S.Thing{i, n, p, l, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
+        case S.Actor{i, n, p, l, g, a, b, sp, ps}:
+          %unsaved(t) : {S.Actor{i, n, p, l, g, a, b, sp, ps} <> t == S.Actor{i, n, p, l, g, a, b, sp, ps} <> _ : List<&2, S.Actor>}
           {==}
 
 def Laws.nothing_saved_changes_nothing(s):
@@ -44,19 +44,19 @@ def Laws.nothing_saved_changes_nothing(s):
 def Laws.a_save_goes_beside_its_scene():
   {==}
 
-def Laws.a_scene_numbers_its_things():
+def Laws.a_scene_numbers_its_actors():
   {==}
 
-def Laws.a_thing_is_found_by_its_id():
+def Laws.an_actor_is_found_by_its_id():
   {==}
 
-def Laws.a_thing_removed_is_not_found():
+def Laws.an_actor_removed_is_not_found():
   {==}
 
 def Laws.a_freed_index_comes_back_newer():
   {==}
 
-def Laws.an_old_id_never_names_a_new_thing():
+def Laws.an_old_id_never_names_a_new_actor():
   {==}
 
 def Laws.removing_twice_is_removing_once():
@@ -65,10 +65,10 @@ def Laws.removing_twice_is_removing_once():
 def Laws.moving_keeps_ids():
   {==}
 
-def Laws.a_thing_has_its_tags():
+def Laws.an_actor_has_its_tags():
   {==}
 
-def Laws.a_thing_starts_with_no_parts():
+def Laws.an_actor_starts_with_no_components():
   {==}
 
 def Laws.a_second_collider_replaces_the_first():
@@ -77,14 +77,14 @@ def Laws.a_second_collider_replaces_the_first():
 def Laws.a_collider_taken_off_is_gone():
   {==}
 
-def Laws.a_part_off_keeps_its_kind():
+def Laws.a_component_off_keeps_its_kind():
   {==}
 
-def Laws.a_part_switched_twice_is_the_same():
+def Laws.a_component_switched_twice_is_the_same():
   {==}
 
-def Laws.a_part_changed_stays_off():
+def Laws.a_component_changed_stays_off():
   {==}
 
-def Laws.parts_keep_the_id():
+def Laws.components_keep_the_id():
   {==}

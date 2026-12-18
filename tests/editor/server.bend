@@ -24,7 +24,7 @@ type Check is Data:
   Check{name: String, ok: Bool}
 
 def two() -> S.Scene:
-  S.scene([S.thing("Box", Tr.identity(), S.Hidden{}), S.thing("Lamp", Tr.identity(), S.Hidden{})])
+  S.scene([S.actor("Box", Tr.identity(), S.Hidden{}), S.actor("Lamp", Tr.identity(), S.Hidden{})])
 
 def state_of(u: Web.Update<W.St, W.Ev>) -> W.St:
   match u:

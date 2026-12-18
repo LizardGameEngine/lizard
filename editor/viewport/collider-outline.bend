@@ -1,4 +1,4 @@
-# The outline of the selected thing's Collider, over the scene: what is solid, which may not be what
+# The outline of the selected actor's Collider, over the scene: what is solid, which may not be what
 # is drawn. Unity and Godot draw it too, for the same reason: a character that stops where nothing
 # is seen. It shows while editing and in Play, where the collider stands now.
 #
@@ -9,14 +9,14 @@
 #   path(target, cam, w, h)   the SVG path, empty when there is nothing to draw
 #
 # Limits now:
-# - It is drawn over everything, also where the thing hides it.
-# - Only the selected thing's. A character with no Collider has a capsule in Play that is not drawn.
+# - It is drawn over everything, also where the actor hides it.
+# - Only the selected actor's. A character with no Collider has a capsule in Play that is not drawn.
 # - A round shape is drawn as circles, not as the edge the camera sees.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/camera.bend as Cam
-import ../../engine/scene/place.bend as Pl
+import ../../engine/core/place.bend as Pl
 import ../../engine/physics/solid.bend as So
 import ../../engine/physics/bodies.bend as B
 import ../../node_modules/bend-ui/TOKENS.bend as T
@@ -28,12 +28,12 @@ def tone() -> String: T.color_success()
 # ---------- Lines in the World ----------
 
 type Line is Data:
-  Line{a: V.V3, b: V.V3}
+  Line{a: V.Vector, b: V.Vector}
 
 # The point at (x, y, z) of the solid's own axes, each from -1 to 1 of its half.
-def Outline.at(+s: So.Solid, +x: F32, +y: F32, +z: F32) -> V.V3:
+def Outline.at(+s: So.Solid, +x: F32, +y: F32, +z: F32) -> V.Vector:
   So.Solid{_, _, _, _, +h, _} = s
-  So.outside(s, V.V3{(V.x(h) * x : F32), (V.y(h) * y : F32), (V.z(h) * z : F32)})
+  So.outside(s, V.Vector{(V.x(h) * x : F32), (V.y(h) * y : F32), (V.z(h) * z : F32)})
 
 def Outline.low() -> F32: (0.0 - 1.0 : F32)
 
@@ -49,7 +49,7 @@ def box(+s: So.Solid) -> List<&2, Line>:
   Outline.edges(s, l, l, Outline.edges(s, l, 1.0, Outline.edges(s, 1.0, l, Outline.edges(s, 1.0, 1.0, []))))
 
 # Part of a circle around c: from angle `from`, `n` steps of the Transform ring's.
-def Outline.arc(n: Nat, +i: F32, +c: V.V3, +u: V.V3, +v: V.V3, +from: F32, rest: List<&2, Line>) -> List<&2, Line>:
+def Outline.arc(n: Nat, +i: F32, +c: V.Vector, +u: V.Vector, +v: V.Vector, +from: F32, rest: List<&2, Line>) -> List<&2, Line>:
   match n:
     case 0n:
       rest
@@ -88,11 +88,11 @@ def lines(+s: So.Solid) -> List<&2, Line>:
 
 # ---------- On the screen ----------
 
-def Outline.between(+a: V.V4, +b: V.V4, +k: F32) -> V.V4:
+def Outline.between(+a: V.Vector4, +b: V.Vector4, +k: F32) -> V.Vector4:
   V.add4(a, V.scale4(V.add4(b, V.scale4(a, (0.0 - 1.0 : F32))), k))
 
 # The end `a` of a line, brought to the camera's near plane when it is behind it.
-def Outline.front(+a: V.V4, +b: V.V4) -> V.V4:
+def Outline.front(+a: V.Vector4, +b: V.Vector4) -> V.Vector4:
   +da = G.depth(a)
   +db = G.depth(b)
   Outline.between(a, b, F32.clamp(((Cam.near() - da) / F32.max((db - da : F32), 0.000001) : F32), 0.0, 1.0))
@@ -101,14 +101,14 @@ def Outline.point(p: G.Point) -> String:
   G.Point{x, y} = p
   F32.show(x) ++ " " ++ F32.show(y)
 
-def Outline.drawn(seen: Bool, +a: V.V4, +b: V.V4, +w: F32, +h: F32) -> String:
+def Outline.drawn(seen: Bool, +a: V.Vector4, +b: V.Vector4, +w: F32, +h: F32) -> String:
   match seen:
     case True{}:
       String.concat(["M", Outline.point(G.pixel(Outline.front(a, b), w, h)), "L", Outline.point(G.pixel(Outline.front(b, a), w, h))])
     case False{}:
       ""
 
-def Outline.segment(+a: V.V4, +b: V.V4, +w: F32, +h: F32) -> String:
+def Outline.segment(+a: V.Vector4, +b: V.Vector4, +w: F32, +h: F32) -> String:
   Outline.drawn((F32.is_gt(G.depth(a), Cam.near()) || F32.is_gt(G.depth(b), Cam.near())), a, b, w, h)
 
 def Outline.segments(ls: List<&2, Line>, +p: G.Projection, +w: F32, +h: F32) -> String:

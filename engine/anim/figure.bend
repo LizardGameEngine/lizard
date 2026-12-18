@@ -1,4 +1,4 @@
-# Figure: the component that makes a thing a character.
+# Figure: the component that makes an actor a character.
 #
 # A figure has a skeleton (engine/anim/skeleton.bend), the skin drawn over it
 # (the path of a mesh file the browser loads, or "" for bones only), its
@@ -52,8 +52,8 @@ import ./gait.bend as G
 import ./blend.bend as B
 import ../render/material.bend as Mat
 import ../core/transform.bend as Tr
-import ../core/vec.bend as V
-import ../core/affine.bend as A
+import ../core/vector.bend as V
+import ../core/matrix3x4.bend as A
 import ../core/ray.bend as R
 import ./skin.bend as Skin
 import ./helpers.bend as H
@@ -62,7 +62,7 @@ import ./lean.bend as Lean
 import ./hand.bend as Hand
 
 type Figure is Data:
-  Figure{skeleton: Sk.Skeleton, skin: String, params: List<&2, Mat.Value>, idle: C.Clip, walk: C.Clip, helpers: H.Rules, rest_model: List<&2, V.M4>, inverse: List<&2, A.Affine>, clips: List<&2, C.Clip>, shown: U32, on: Bool, trial: C.Clip, legs: Feet.Legs, lean: List<&2, Lean.Turn>, fingers: List<&2, Hand.Curl>, room: R.Box}
+  Figure{skeleton: Sk.Skeleton, skin: String, params: List<&2, Mat.Value>, idle: C.Clip, walk: C.Clip, helpers: H.Rules, rest_model: List<&2, V.Matrix>, inverse: List<&2, A.Matrix3x4>, clips: List<&2, C.Clip>, shown: U32, on: Bool, trial: C.Clip, legs: Feet.Legs, lean: List<&2, Lean.Turn>, fingers: List<&2, Hand.Curl>, room: R.Box}
 
 # No clip: one second of nothing.
 def no_clip() -> C.Clip:
@@ -80,7 +80,7 @@ def pick_n(c: Bool, +a: F32, +b: F32) -> F32:
 # beside the body are inside. It comes from the rest pose: the same whatever clip plays, and arms
 # held out (the T-pose) do not widen it. A skeleton without both shoulders is as wide as its bones
 # reach. It is never wider than tall, so a capsule fits in it standing.
-def Fig.head_of(+s: Sk.Skeleton, +rest: List<&2, V.M4>, +slot: String) -> V.V3:
+def Fig.head_of(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>, +slot: String) -> V.Vector:
   P.head(P.m4_at(rest, Sk.find_slot(s, slot)))
 
 def Fig.has(+s: Sk.Skeleton, +slot: String) -> Bool:
@@ -96,14 +96,14 @@ def Fig.top(+b: R.Box) -> F32:
 
 def Fig.standing(+reach: F32, +top: F32) -> R.Box:
   +r = F32.min(reach, (top / 2.0 : F32))
-  R.Box{V.V3{(0.0 - r : F32), 0.0, (0.0 - r : F32)}, V.V3{r, top, r}}
+  R.Box{V.Vector{(0.0 - r : F32), 0.0, (0.0 - r : F32)}, V.Vector{r, top, r}}
 
-def Fig.room_of(+s: Sk.Skeleton, +rest: List<&2, V.M4>) -> R.Box:
+def Fig.room_of(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>) -> R.Box:
   +bones = R.around6(P.lines_go(Sk.bones(s), rest))
   Fig.standing(pick_n((Fig.has(s, "upper_arm.L") && Fig.has(s, "upper_arm.R")),
     V.dist(Fig.head_of(s, rest, "upper_arm.L"), Fig.head_of(s, rest, "upper_arm.R")), Fig.widest(bones)), Fig.top(bones))
 
-def Fig.made(+s: Sk.Skeleton, +skin: String, rules: List<&2, H.Rule>, +walk: C.Clip, +rest: List<&2, V.M4>) -> Figure:
+def Fig.made(+s: Sk.Skeleton, +skin: String, rules: List<&2, H.Rule>, +walk: C.Clip, +rest: List<&2, V.Matrix>) -> Figure:
   Figure{s, skin, [Mat.Value{"time", [0.0]}, Mat.Value{"speed", [0.0]}, Mat.Value{"grip", [0.0]}, Mat.Value{"bones", [pick_n(String.eq(skin, ""), 1.0, 0.0)]}], C.ordered(G.idle(s)), C.ordered(walk), H.prepare(s, rules), rest, Skin.inverse_rest(s), Nil{}, 0, False{}, no_clip(), Feet.legs(s, rest, walk), Lean.turns(s, rest), Hand.curls(s), Fig.room_of(s, rest)}
 
 # A figure for a skeleton, standing at time 0, with the code-made clips
@@ -140,11 +140,11 @@ def helpers(f: Figure) -> H.Rules:
   h
 
 # The skeleton's rest model pose and its inverses, computed once in make().
-def rest_model(f: Figure) -> List<&2, V.M4>:
+def rest_model(f: Figure) -> List<&2, V.Matrix>:
   Figure{_, _, _, _, _, _, r, _, _, _, _, _, _, _, _, _} = f
   r
 
-def inverse(f: Figure) -> List<&2, A.Affine>:
+def inverse(f: Figure) -> List<&2, A.Matrix3x4>:
   Figure{_, _, _, _, _, _, _, v, _, _, _, _, _, _, _, _} = f
   v
 
@@ -324,25 +324,25 @@ def tall(f: Figure) -> F32:
 # the picture: around the middle of its body standing, twice as far as it is tall. A clip takes the
 # hips away from there (a jump of the library, 1.28 m) and the limbs reach from the hips; every clip
 # of the library stays inside (tests/anim/reach.bend).
-def middle(+f: Figure, +m: V.M4) -> V.V3:
+def middle(+f: Figure, +m: V.Matrix) -> V.Vector:
   P.at_point(m, 0.0, (tall(f) / 2.0 : F32), 0.0)
 
-def Fig.long(+v: V.V3) -> F32:
+def Fig.long(+v: V.Vector) -> F32:
   F32.sqrt(V.dot(v, v))
 
-def Fig.stretch(+m: V.M4) -> F32:
-  V.M4{a, b, c, _} = m
+def Fig.stretch(+m: V.Matrix) -> F32:
+  V.Matrix{a, b, c, _} = m
   F32.max(Fig.long(V.xyz(a)), F32.max(Fig.long(V.xyz(b)), Fig.long(V.xyz(c))))
 
-def reach(+f: Figure, +m: V.M4) -> F32:
+def reach(+f: Figure, +m: V.Matrix) -> F32:
   (2.0 * tall(f) * Fig.stretch(m) : F32)
 
-def lines_matrix(+f: Figure, +m: V.M4) -> List<&2, F32>:
+def lines_matrix(+f: Figure, +m: V.Matrix) -> List<&2, F32>:
   P.lines_matrix(skeleton(f), pose(f), m)
 
 # The two a renderer draws: standing where m puts it, on a floor. The first is the skinning matrices
 # of its pose (engine/anim/skin.bend), written into the frame's block; the second, its bones' lines.
-def put_palette(+f: Figure, +floor: Feet.Floor, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def put_palette(+f: Figure, +floor: Feet.Floor, +m: V.Matrix, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   Skin.put(skeleton(f), pose_on(f, floor), m, inverse(f), False{}, bones, at, buf)
 
 # The first of a character far away, measured from its own feet: the shorter way, which is the same to
@@ -350,7 +350,7 @@ def put_palette(+f: Figure, +floor: Feet.Floor, +m: V.M4, +bones: U32, +at: U32,
 def put_far(+f: Figure, +floor: Feet.Floor, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   Skin.put(skeleton(f), Fig.posed(True{}, f, floor), Tr.to_m4(Tr.identity()), inverse(f), True{}, bones, at, buf)
 
-def lines_on(+f: Figure, +floor: Feet.Floor, +m: V.M4) -> List<&2, F32>:
+def lines_on(+f: Figure, +floor: Feet.Floor, +m: V.Matrix) -> List<&2, F32>:
   P.lines_matrix(skeleton(f), pose_on(f, floor), m)
 
 # Time

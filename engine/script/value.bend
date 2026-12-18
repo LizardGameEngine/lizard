@@ -6,9 +6,9 @@
 # registry (tools/project/registry.js) writes, for each, the two functions between the type and a
 # Value, from the type's declaration. Bend has no reflection, so that generated code is how the
 # Inspector shows a script's fields by name. The kinds a field may be are the ones the Inspector
-# edits: Num (F32), Int (U32), Flag (Bool), Text (String), Vec (a V3) and Ref (a thing's id).
+# edits: Num (F32), Int (U32), Flag (Bool), Text (String), Vec (a Vector) and Ref (an actor's id).
 #
-# Named holds a reference as a saved scene writes it: by the thing's name, since ids are given
+# Named holds a reference as a saved scene writes it: by the actor's name, since ids are given
 # again when the scene opens (engine/scene/id.bend); opening the scene turns it into a Ref.
 #
 # Limits now:
@@ -16,7 +16,7 @@
 # - No list or nested record as a field: a field is one of the kinds above.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../scene/id.bend as Id
 
 type Value is Data:
@@ -24,7 +24,7 @@ type Value is Data:
   Value.Int{n: U32}
   Value.Flag{b: Bool}
   Value.Text{s: String}
-  Value.Vec{v: V.V3}
+  Value.Vec{v: V.Vector}
   Value.Ref{id: Id.Id}
   Value.Named{name: String}
   Value.Rec{names: List<&2, String>, values: List<&2, Value>}
@@ -59,12 +59,12 @@ def text(+v: Value) -> String:
     case _:
       ""
 
-def vec(+v: Value) -> V.V3:
+def vec(+v: Value) -> V.Vector:
   match v:
     case Value.Vec{x}:
       x
     case _:
-      V.V3{0.0, 0.0, 0.0}
+      V.Vector{0.0, 0.0, 0.0}
 
 def ref(+v: Value) -> Id.Id:
   match v:
@@ -161,14 +161,14 @@ def Val.pick_text(c: Bool, +a: String, +b: String) -> String:
     case False{}:
       b
 
-# The kind of a field whose type's name ends in `ty` (V.V3 ends in V3, Id.Id in Id), or "" when
+# The kind of a field whose type's name ends in `ty` (V.Vector ends in Vector, Id.Id in Id), or "" when
 # a field cannot be of that type.
 def field_kind(+ty: String) -> String:
   Val.pick_text(String.eq(ty, "F32"), "num",
   Val.pick_text(String.eq(ty, "U32"), "int",
   Val.pick_text(String.eq(ty, "Bool"), "flag",
   Val.pick_text(String.eq(ty, "String"), "text",
-  Val.pick_text(String.eq(ty, "V3"), "vec",
+  Val.pick_text(String.eq(ty, "Vector"), "vec",
   Val.pick_text(String.eq(ty, "Id"), "ref", ""))))))
 
 # The Value constructor that keeps a field of that kind (Value.<this>{...}).
@@ -182,7 +182,7 @@ def field_ctor(+kind: String) -> String:
 
 # The types a field may have, as an error says them.
 def field_types() -> String:
-  "F32, U32, Bool, String, V.V3 or Id.Id"
+  "F32, U32, Bool, String, V.Vector or Id.Id"
 
 # ---------- What kind a value is (the Inspector draws one field for each) ----------
 

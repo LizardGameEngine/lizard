@@ -19,7 +19,7 @@
 # - Scale is carried through the matrices but nothing uses it yet.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
@@ -28,7 +28,7 @@ type Pose is Data:
   Pose{locals: List<&2, Tr.Transform>}
 
 # Choosing between two values (a match must look at a parameter).
-def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
+def pick_q(c: Bool, a: Q.Quat, b: Q.Quat) -> Q.Quat:
   match c:
     case True{}:
       a
@@ -42,7 +42,7 @@ def pick_f(c: Bool, a: List<&2, F32>, b: List<&2, F32>) -> List<&2, F32>:
     case False{}:
       b
 
-def pick_m4(c: Bool, a: V.M4, b: V.M4) -> V.M4:
+def pick_m4(c: Bool, a: V.Matrix, b: V.Matrix) -> V.Matrix:
   match c:
     case True{}:
       a
@@ -98,7 +98,7 @@ def set(p: Pose, +i: U32, +x: Tr.Transform) -> Pose:
 
 # A bone's new local rotation.
 type Turned is Data:
-  Turned{bone: U32, rotation: Q.Q}
+  Turned{bone: U32, rotation: Q.Quat}
 
 def Turned.bone(t: Turned) -> U32:
   Turned{b, _} = t
@@ -140,7 +140,7 @@ def Pose.is_next(bones: List<&2, U32>, +i: U32) -> Bool:
     case h <> _:
       U32.is_eq(h, i)
 
-def Pose.rotations_go(ls: List<&2, Tr.Transform>, here: Bool, +bones: List<&2, U32>, +i: U32) -> List<&2, Q.Q>:
+def Pose.rotations_go(ls: List<&2, Tr.Transform>, here: Bool, +bones: List<&2, U32>, +i: U32) -> List<&2, Q.Quat>:
   match ls:
     case Nil{}:
       Nil{}
@@ -157,18 +157,18 @@ def Pose.rotations_go(ls: List<&2, Tr.Transform>, here: Bool, +bones: List<&2, U
 
 # The local rotations of some bones, in one walk of the pose. The bones come in the skeleton's order,
 # each once, and are in the pose: turn_all's rule.
-def rotations(p: Pose, +bones: List<&2, U32>) -> List<&2, Q.Q>:
+def rotations(p: Pose, +bones: List<&2, U32>) -> List<&2, Q.Quat>:
   Pose{xs} = p
   Pose.rotations_go(xs, Pose.is_next(bones, 0), bones, 0)
 
 # Model pose
 # ==========
 
-def ident4() -> V.M4:
+def ident4() -> V.Matrix:
   Tr.to_m4(Tr.identity())
 
 # Matrix k of a list (the first is 0).
-def m4_at(xs: List<&2, V.M4>, +k: U32) -> V.M4:
+def m4_at(xs: List<&2, V.Matrix>, +k: U32) -> V.Matrix:
   match xs:
     case Nil{}:
       ident4()
@@ -181,40 +181,40 @@ def m4_at(xs: List<&2, V.M4>, +k: U32) -> V.M4:
 
 # Walks bones and locals together. `done` holds the matrices computed so
 # far, newest first, so bone i's parent p sits at position i − 1 − p.
-def model_go(bs: List<&2, Sk.Bone>, ls: List<&2, Tr.Transform>, +base: V.M4, +i: U32, +done: List<&2, V.M4>) -> List<&2, V.M4>:
+def model_go(bs: List<&2, Sk.Bone>, ls: List<&2, Tr.Transform>, +base: V.Matrix, +i: U32, +done: List<&2, V.Matrix>) -> List<&2, V.Matrix>:
   match bs:
     case Nil{}:
-      List.reverse(&2, V.M4, done)
+      List.reverse(&2, V.Matrix, done)
     case +b <> bt:
       match ls:
         case Nil{}:
-          List.reverse(&2, V.M4, done)
+          List.reverse(&2, V.Matrix, done)
         case l <> lt:
           +own = Tr.to_m4(l)
           +m = pick_m4(U32.is_eq(i, 0), V.mul(base, own), V.mul(m4_at(done, ((i - 1 : U32) - Sk.parent(b) : U32)), own))
           model_go(bt, lt, base, (i + 1 : U32), m <> done)
 
 # Every bone's matrix, measured from the character's origin.
-def model(s: Sk.Skeleton, p: Pose) -> List<&2, V.M4>:
+def model(s: Sk.Skeleton, p: Pose) -> List<&2, V.Matrix>:
   model_go(Sk.bones(s), locals(p), ident4(), 0, Nil{})
 
 # The same, measured from the World's origin: the character stands where
-# its thing's place (a Transform) puts it.
-def world_matrix(s: Sk.Skeleton, p: Pose, +m: V.M4) -> List<&2, V.M4>:
+# its actor's place (a Transform) puts it.
+def world_matrix(s: Sk.Skeleton, p: Pose, +m: V.Matrix) -> List<&2, V.Matrix>:
   model_go(Sk.bones(s), locals(p), m, 0, Nil{})
 
-def world(s: Sk.Skeleton, p: Pose, +place: Tr.Transform) -> List<&2, V.M4>:
+def world(s: Sk.Skeleton, p: Pose, +place: Tr.Transform) -> List<&2, V.Matrix>:
   world_matrix(s, p, Tr.to_m4(place))
 
 # Where a matrix puts the point (x, y, z).
-def at_point(+m: V.M4, +x: F32, +y: F32, +z: F32) -> V.V3:
-  V.xyz(V.apply(m, V.V4{x, y, z, 1.0}))
+def at_point(+m: V.Matrix, +x: F32, +y: F32, +z: F32) -> V.Vector:
+  V.xyz(V.apply(m, V.Vector4{x, y, z, 1.0}))
 
 # A bone's head (its origin) and tail (length along its own +Y).
-def head(+m: V.M4) -> V.V3:
+def head(+m: V.Matrix) -> V.Vector:
   at_point(m, 0.0, 0.0, 0.0)
 
-def tail(+m: V.M4, +len: F32) -> V.V3:
+def tail(+m: V.Matrix, +len: F32) -> V.Vector:
   at_point(m, 0.0, len, 0.0)
 
 # Drawing
@@ -235,16 +235,16 @@ def color(r: Sk.Role) -> List<&2, F32>:
     case Sk.Chain{}:
       [0.35, 0.6, 0.95]
 
-def v3_list(+v: V.V3) -> List<&2, F32>:
+def v3_list(+v: V.Vector) -> List<&2, F32>:
   [V.x(v), V.y(v), V.z(v)]
 
 # One line per bone with a length, from head to tail: 6 floats per end
 # (x y z r g b), as the World's grid lines are.
-def line(+b: Sk.Bone, +m: V.M4) -> List<&2, F32>:
+def line(+b: Sk.Bone, +m: V.Matrix) -> List<&2, F32>:
   +c = color(Sk.role(b))
   List.concat(&2, F32, [v3_list(head(m)), c, v3_list(tail(m, Sk.length(b))), c])
 
-def lines_go(bs: List<&2, Sk.Bone>, ms: List<&2, V.M4>) -> List<&2, F32>:
+def lines_go(bs: List<&2, Sk.Bone>, ms: List<&2, V.Matrix>) -> List<&2, F32>:
   match bs:
     case Nil{}:
       Nil{}
@@ -259,7 +259,7 @@ def lines_go(bs: List<&2, Sk.Bone>, ms: List<&2, V.M4>) -> List<&2, F32>:
 def lines(+s: Sk.Skeleton, p: Pose, +place: Tr.Transform) -> List<&2, F32>:
   lines_go(Sk.bones(s), world(s, p, place))
 
-def lines_matrix(+s: Sk.Skeleton, p: Pose, +m: V.M4) -> List<&2, F32>:
+def lines_matrix(+s: Sk.Skeleton, p: Pose, +m: V.Matrix) -> List<&2, F32>:
   lines_go(Sk.bones(s), world_matrix(s, p, m))
 
 # Rest rotations
@@ -268,7 +268,7 @@ def lines_matrix(+s: Sk.Skeleton, p: Pose, +m: V.M4) -> List<&2, F32>:
 # Bone i's rotation at rest, measured from the character's origin (its
 # parents' rotations and its own, composed). `fuel` bounds the climb: no
 # skeleton is deeper than 64 bones.
-def rest_rotation_go(fuel: Nat, +s: Sk.Skeleton, +i: U32) -> Q.Q:
+def rest_rotation_go(fuel: Nat, +s: Sk.Skeleton, +i: U32) -> Q.Quat:
   match fuel:
     case 0n:
       Q.identity()
@@ -276,7 +276,7 @@ def rest_rotation_go(fuel: Nat, +s: Sk.Skeleton, +i: U32) -> Q.Q:
       +own = Tr.rotation(Sk.rest(Sk.at(s, i)))
       pick_q(U32.is_eq(i, 0), own, Q.mul(rest_rotation_go(f, s, Sk.parent_of(s, i)), own))
 
-def rest_rotation(+s: Sk.Skeleton, +i: U32) -> Q.Q:
+def rest_rotation(+s: Sk.Skeleton, +i: U32) -> Q.Quat:
   rest_rotation_go(64n, s, i)
 
 # A turn given in the character's own axes (X to its left, Y up, Z ahead),
@@ -284,6 +284,6 @@ def rest_rotation(+s: Sk.Skeleton, +i: U32) -> Q.Q:
 # measured from where the bone points at rest. This is how code (and the
 # walk in engine/anim/gait.bend) says "swing the thigh forward" without knowing
 # how each bone's own axes are set.
-def turned(+s: Sk.Skeleton, +i: U32, +turn: Q.Q) -> Q.Q:
+def turned(+s: Sk.Skeleton, +i: U32, +turn: Q.Quat) -> Q.Quat:
   +g = rest_rotation(s, i)
   Q.normalize(Q.mul(Tr.rotation(Sk.rest(Sk.at(s, i))), Q.mul(Q.conj(g), Q.mul(turn, g))))

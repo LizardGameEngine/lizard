@@ -3,7 +3,7 @@
 # - DOM input, pointer capture and drawing are checked in the browser.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/camera.bend as Cam
@@ -15,11 +15,11 @@ type Check is Data:
 def near(+a: F32, +b: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), 0.0001)
 
-def same(+a: V.V3, +b: V.V3) -> Bool:
+def same(+a: V.Vector, +b: V.Vector) -> Bool:
   (near(V.x(a), V.x(b)) && near(V.y(a), V.y(b)) && near(V.z(a), V.z(b)))
 
 def place() -> Tr.Transform:
-  Tr.Transform{V.V3{1.0, 2.0, 3.0}, Q.identity(), V.V3{2.0, 3.0, 4.0}}
+  Tr.Transform{V.Vector{1.0, 2.0, 3.0}, Q.identity(), V.Vector{2.0, 3.0, 4.0}}
 
 def did_move(+axis: U32) -> Bool:
   +new = G.apply(G.TransformTool.Move{}, axis, place(), 2.0)
@@ -78,7 +78,7 @@ def checks() -> List<&2, Check>:
    Check{"Rotate turns around each world axis and keeps position and scale", (did_rotate(0) && did_rotate(1) && did_rotate(2))},
    Check{"a rotated object's local X is used for its scale handle", same(
      G.direction(G.TransformTool.Scale{}, 0, G.apply(G.TransformTool.Rotate{}, 2, place(), (F32.pi() / 2.0 : F32))),
-     V.V3{0.0, 1.0, 0.0})},
+     V.Vector{0.0, 1.0, 0.0})},
    Check{"the three projected Move tips can each be picked", handles_hit(draw_move(Tr.identity()))},
    Check{"the object pivot stays available for scene selection", missed(G.grab(draw_move(Tr.identity()), G.TransformTool.Move{}, Tr.identity(), 400.0, 300.0))},
    Check{"a point away from the handles does not claim a drag", missed(G.grab(draw_move(Tr.identity()), G.TransformTool.Move{}, Tr.identity(), 0.0, 0.0))}]

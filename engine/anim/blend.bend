@@ -14,15 +14,15 @@
 #   order); nothing checks it.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./pose.bend as P
 
-def lerp3(a: V.V3, b: V.V3, +t: F32) -> V.V3:
-  V.V3{ax, ay, az} = a
-  V.V3{bx, by, bz} = b
-  V.V3{F32.lerp(ax, bx, t), F32.lerp(ay, by, t), F32.lerp(az, bz, t)}
+def lerp3(a: V.Vector, b: V.Vector, +t: F32) -> V.Vector:
+  V.Vector{ax, ay, az} = a
+  V.Vector{bx, by, bz} = b
+  V.Vector{F32.lerp(ax, bx, t), F32.lerp(ay, by, t), F32.lerp(az, bz, t)}
 
 def mix_one(a: Tr.Transform, b: Tr.Transform, +w: F32) -> Tr.Transform:
   Tr.Transform{ap, ar, as} = a

@@ -65,7 +65,7 @@ def problem(+name: String, +taken: Bool) -> String:
         P.pick_text(Rename.invalid(prefix), "Use a single line without / or control characters.",
           P.pick_text(taken, "Another object already uses this name.", "")))))
 
-def Rename.start(found: Maybe<&2, S.Thing>, +st: W.St) -> W.St:
+def Rename.start(found: Maybe<&2, S.Actor>, +st: W.St) -> W.St:
   match found:
     case None{}:
       st
@@ -116,7 +116,7 @@ def Rename.rules(rs: List<&2, R.Rule>, +old: String, +name: String, +shared: Boo
     case Nil{}:
       []
     case Con{+h, t}:
-      Rename.rule(String.eq(R.thing(h), old), shared, h, name, Rename.rules(t, old, name, shared))
+      Rename.rule(String.eq(R.actor(h), old), shared, h, name, Rename.rules(t, old, name, shared))
 
 def Rename.update_rules(has: Bool, +st: W.St, +old: String, +name: String) -> W.St:
   match has:
@@ -125,7 +125,7 @@ def Rename.update_rules(has: Bool, +st: W.St, +old: String, +name: String) -> W.
     case True{}:
       W.with_rules(st, Rename.rules(W.rules(st), old, name, Mk.has(Mk.names(W.scene(st)), old)))
 
-def Rename.applied(+st: W.St, +t: S.Thing, +name: String) -> W.St:
+def Rename.applied(+st: W.St, +t: S.Actor, +name: String) -> W.St:
   +s = W.scene(st)
   +c = W.cut(st)
   +old = S.name(t)
@@ -134,7 +134,7 @@ def Rename.applied(+st: W.St, +t: S.Thing, +name: String) -> W.St:
   +made = W.with_cut(next, W.with_made(c, Rename.prefabs(W.made(c), old, name)))
   W.with_dirty(cancel(Rename.update_rules(Mk.names_rule(W.rules(st), old), made, old, name)), True{})
 
-def Rename.finish(unchanged: Bool, valid: Bool, +st: W.St, +t: S.Thing, +text: String, +name: String, +error: String) -> W.St:
+def Rename.finish(unchanged: Bool, valid: Bool, +st: W.St, +t: S.Actor, +text: String, +name: String, +error: String) -> W.St:
   match unchanged valid:
     case True{} _:
       cancel(st)
@@ -143,7 +143,7 @@ def Rename.finish(unchanged: Bool, valid: Bool, +st: W.St, +t: S.Thing, +text: S
     case False{} False{}:
       W.with_rename(st, W.Rename.Draft{S.id(t), text, error})
 
-def Rename.submit(found: Maybe<&2, S.Thing>, +st: W.St, +text: String) -> W.St:
+def Rename.submit(found: Maybe<&2, S.Actor>, +st: W.St, +text: String) -> W.St:
   match found:
     case None{}:
       cancel(st)

@@ -1,5 +1,5 @@
-# A script attached to a thing: which script (its file's name in the project's scripts/) and this
-# attachment's own fields, as a Value (engine/script/value.bend). The same script on two things is
+# A script attached to an actor: which script (its file's name in the project's scripts/) and this
+# attachment's own fields, as a Value (engine/script/value.bend). The same script on two actors is
 # two attachments, each with its fields: Unity's MonoBehaviour instances, Stride's ScriptComponent
 # ([AllowMultipleComponents], one object each).
 #
@@ -52,7 +52,7 @@ def kind_runs(+k: Offer) -> String:
 def offered(+k: Offer) -> Bool:
   Bool.not(String.is_empty(kind_runs(k)))
 
-# ---------- A thing's attachments, by their place in its list ----------
+# ---------- An actor's attachments, by their place in its list ----------
 
 def At.pick(c: Bool, +a: Attached, +b: Attached) -> Attached:
   match c:

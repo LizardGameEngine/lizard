@@ -35,7 +35,7 @@
 # - The root's rest rotation is taken as none (the importer makes it so).
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
@@ -43,21 +43,21 @@ import ./pose.bend as P
 import ./clip.bend as C
 import ./motion.bend as M
 
-def pick_qs(c: Bool, a: List<&2, Q.Q>, b: List<&2, Q.Q>) -> List<&2, Q.Q>:
+def pick_qs(c: Bool, a: List<&2, Q.Quat>, b: List<&2, Q.Quat>) -> List<&2, Q.Quat>:
   match c:
     case True{}:
       a
     case False{}:
       b
 
-def head_or(xs: List<&2, Q.Q>, +last: Q.Q) -> Q.Q:
+def head_or(xs: List<&2, Q.Quat>, +last: Q.Quat) -> Q.Quat:
   match xs:
     case Nil{}:
       last
     case h <> _:
       h
 
-def tail_of(xs: List<&2, Q.Q>) -> List<&2, Q.Q>:
+def tail_of(xs: List<&2, Q.Quat>) -> List<&2, Q.Quat>:
   match xs:
     case Nil{}:
       Nil{}
@@ -67,21 +67,21 @@ def tail_of(xs: List<&2, Q.Q>) -> List<&2, Q.Q>:
 # The turns of the nearest bone, from bone i up, that the motion drives;
 # none when no bone above is driven. `fuel` bounds the climb, as in
 # engine/anim/pose.bend: no skeleton is deeper than 64 bones.
-def above_go(fuel: Nat, +s: Sk.Skeleton, +m: M.Motion, +i: U32) -> List<&2, Q.Q>:
+def above_go(fuel: Nat, +s: Sk.Skeleton, +m: M.Motion, +i: U32) -> List<&2, Q.Quat>:
   match fuel:
     case 0n:
       Nil{}
     case 1n+f:
       +b = Sk.at(s, i)
       +own = M.turns_of(m, Sk.slot(b))
-      pick_qs(Bool.not(List.is_empty(&2, Q.Q, own)), own, pick_qs(U32.is_eq(i, 0), Nil{}, above_go(f, s, m, Sk.parent(b))))
+      pick_qs(Bool.not(List.is_empty(&2, Q.Quat, own)), own, pick_qs(U32.is_eq(i, 0), Nil{}, above_go(f, s, m, Sk.parent(b))))
 
-def above(+s: Sk.Skeleton, +m: M.Motion, +i: U32) -> List<&2, Q.Q>:
+def above(+s: Sk.Skeleton, +m: M.Motion, +i: U32) -> List<&2, Q.Quat>:
   above_go(64n, s, m, i)
 
 # One key per step: the bone's rotation relative to its parent. A list that
 # ends early holds its last turn.
-def keys_go(n: Nat, +own: List<&2, Q.Q>, +up: List<&2, Q.Q>, +last_own: Q.Q, +last_up: Q.Q, +rest_up: Q.Q, +rest_own: Q.Q, +step: F32, +t: F32) -> List<&2, C.Turn>:
+def keys_go(n: Nat, +own: List<&2, Q.Quat>, +up: List<&2, Q.Quat>, +last_own: Q.Quat, +last_up: Q.Quat, +rest_up: Q.Quat, +rest_own: Q.Quat, +step: F32, +t: F32) -> List<&2, C.Turn>:
   match n:
     case 0n:
       Nil{}
@@ -112,7 +112,7 @@ def tracks_go(bs: List<&2, Sk.Bone>, +s: Sk.Skeleton, +m: M.Motion, +n: Nat, +i:
 def leg(+s: Sk.Skeleton) -> F32:
   V.y(P.head(P.m4_at(P.model(s, P.rest(s)), Sk.find_slot(s, "upper_leg.L"))))
 
-def shifts_go(hs: List<&2, V.V3>, +rest: V.V3, +leg: F32, +step: F32, +t: F32) -> List<&2, C.Shift>:
+def shifts_go(hs: List<&2, V.Vector>, +rest: V.Vector, +leg: F32, +step: F32, +t: F32) -> List<&2, C.Shift>:
   match hs:
     case Nil{}:
       Nil{}
@@ -129,4 +129,4 @@ def hips_track(has: Bool, +s: Sk.Skeleton, +m: M.Motion, +i: U32) -> List<&2, C.
 # The motion as a clip for this skeleton.
 def bake(+s: Sk.Skeleton, +m: M.Motion) -> C.Clip:
   +hips = Sk.find_slot(s, "hips")
-  C.Clip{M.name(m), M.seconds(m), 0.0, M.loops(m), List.append(&2, C.Track, hips_track(U32.is_lt(hips, Sk.count(s)), s, m, hips), tracks_go(Sk.bones(s), s, m, List.length(&2, V.V3, M.hips(m)), 0))}
+  C.Clip{M.name(m), M.seconds(m), 0.0, M.loops(m), List.append(&2, C.Track, hips_track(U32.is_lt(hips, Sk.count(s)), s, m, hips), tracks_go(Sk.bones(s), s, m, List.length(&2, V.Vector, M.hips(m)), 0))}

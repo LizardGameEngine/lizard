@@ -7,7 +7,7 @@ import ./LAYERS.bend as Ly
 
 # ---------- Projects ----------
 
-# LAW: every project opens with a complete scene (each drawn thing's
+# LAW: every project opens with a complete scene (each drawn actor's
 # material has a value for every parameter).
 law every_project_opens_complete:
   for p: P.Project

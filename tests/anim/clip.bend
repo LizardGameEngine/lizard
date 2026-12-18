@@ -2,7 +2,7 @@
 # engine/anim/gait.bend, on the test arm (projects/character/arm.bend).
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/skeleton.bend as Sk
@@ -20,17 +20,17 @@ type Check is Data:
 def close(+a: F32, +b: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), 0.0001)
 
-def close3(+a: V.V3, +b: V.V3) -> Bool:
+def close3(+a: V.Vector, +b: V.Vector) -> Bool:
   (close(V.x(a), V.x(b)) && close(V.y(a), V.y(b)) && close(V.z(a), V.z(b)))
 
-def closeq(+a: Q.Q, +b: Q.Q) -> Bool:
+def closeq(+a: Q.Quat, +b: Q.Quat) -> Bool:
   close(F32.abs(Q.dot(a, b)), 1.0)
 
-def quarter() -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 0.0, 1.0}, 1.5707964)
+def quarter() -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 0.0, 1.0}, 1.5707964)
 
-def eighth() -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 0.0, 1.0}, 0.7853982)
+def eighth() -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 0.0, 1.0}, 0.7853982)
 
 # A one-second clip that turns the forearm (bone 2) a quarter around Z.
 def bend() -> C.Clip:
@@ -39,13 +39,13 @@ def bend() -> C.Clip:
 def rest() -> P.Pose:
   P.rest(Arm.skeleton())
 
-def forearm(+p: P.Pose) -> Q.Q:
+def forearm(+p: P.Pose) -> Q.Quat:
   Tr.rotation(P.local_at(p, 2))
 
-def hand(+p: P.Pose) -> V.V3:
+def hand(+p: P.Pose) -> V.Vector:
   P.head(P.m4_at(P.model(Arm.skeleton(), p), 4))
 
-def fingertip(+p: P.Pose) -> V.V3:
+def fingertip(+p: P.Pose) -> V.Vector:
   P.tail(P.m4_at(P.model(Arm.skeleton(), p), 7), 0.03)
 
 def track_count(+c: C.Clip) -> U32:
@@ -59,7 +59,7 @@ def checks() -> List<&2, Check>:
    Check{"halfway between two keys, the rotation is halfway along the arc",
      closeq(forearm(C.sample(bend(), rest(), 0.5)), eighth())},
    Check{"bones without a track keep the base pose",
-     close3(Tr.position(P.local_at(C.sample(bend(), rest(), 0.5), 4)), V.V3{0.0, 0.25, 0.0})},
+     close3(Tr.position(P.local_at(C.sample(bend(), rest(), 0.5), 4)), V.Vector{0.0, 0.25, 0.0})},
    Check{"mixing with weight 0 gives the first pose",
      close3(hand(B.mix(rest(), C.sample(bend(), rest(), 0.99), 0.0)), hand(rest()))},
    Check{"mixing with weight 1 gives the second pose",

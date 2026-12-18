@@ -22,8 +22,8 @@ import ../../../engine/script/rule.bend as R
 
 def start() -> S.Scene:
   S.scene([
-    S.thing("Mannequin", Tr.identity(), S.Rigged{Mannequin.figure()})])
+    S.actor("Mannequin", Tr.identity(), S.Rigged{Mannequin.figure()})])
 
-# What the scene's things do in Play.
+# What the scene's actors do in Play.
 def rules() -> List<&2, R.Rule>:
   [R.Rule{"Mannequin", R.Trigger.Clicked{}, R.Response.Turn{1.5707964}}]

@@ -38,7 +38,7 @@
 # - The walk is as fast uphill and downhill as on flat ground.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
@@ -65,12 +65,12 @@ def trunk(+slope: F32) -> F32:
 
 # A bone that turns: its character's X axis as its parent has it, and how much of the lean it takes.
 type Turn is Data:
-  Turn{bone: U32, axis: V.V3, share: F32}
+  Turn{bone: U32, axis: V.Vector, share: F32}
 
 def Lean.turn_if(has: Bool, +s: Sk.Skeleton, +bone: U32, +share: F32) -> List<&2, Turn>:
   match has:
     case True{}:
-      [Turn{bone, Q.rotate(Q.conj(P.rest_rotation(s, Sk.parent_of(s, bone))), V.V3{1.0, 0.0, 0.0}), share}]
+      [Turn{bone, Q.rotate(Q.conj(P.rest_rotation(s, Sk.parent_of(s, bone))), V.Vector{1.0, 0.0, 0.0}), share}]
     case False{}:
       Nil{}
 
@@ -98,12 +98,12 @@ def Lean.back() -> List<&2, String>:
   ["spine", "chest", "upper_chest"]
 
 # How high a slot's bone starts, at rest.
-def Lean.high(+s: Sk.Skeleton, +rest: List<&2, V.M4>, +slot: String) -> F32:
+def Lean.high(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>, +slot: String) -> F32:
   V.y(P.head(P.m4_at(rest, Sk.find_slot(s, slot))))
 
 # How much of the line from the hip joints (`low`) to the neck (`top`) is over the back's bones, for
 # the mean one of them.
-def Lean.over(slots: List<&2, String>, +s: Sk.Skeleton, +rest: List<&2, V.M4>, +top: F32, +low: F32) -> F32:
+def Lean.over(slots: List<&2, String>, +s: Sk.Skeleton, +rest: List<&2, V.Matrix>, +top: F32, +low: F32) -> F32:
   match slots:
     case Nil{}:
       0.0
@@ -113,7 +113,7 @@ def Lean.over(slots: List<&2, String>, +s: Sk.Skeleton, +rest: List<&2, V.M4>, +
 # What was measured is how the line from the hip joints to the neck turns. The hips turn all of it, a
 # bone higher up only the part over itself, so a degree of that line is a little more than a degree of
 # the chest: by this much.
-def Lean.gain(+s: Sk.Skeleton, +rest: List<&2, V.M4>) -> F32:
+def Lean.gain(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>) -> F32:
   (1.0 / (hips() + (1.0 - hips()) * Lean.over(Lean.back(), s, rest, Lean.high(s, rest, "neck"), Lean.high(s, rest, "upper_leg.L")) / F32.max(Lean.count(Lean.back(), s), 1.0)) : F32)
 
 def Lean.all(+s: Sk.Skeleton, +g: F32) -> List<&2, Turn>:
@@ -122,7 +122,7 @@ def Lean.all(+s: Sk.Skeleton, +g: F32) -> List<&2, Turn>:
   List.append(&2, Turn, Lean.turns(["upper_leg.L", "upper_leg.R"], s, (0.0 - g * hips() : F32)),
   List.append(&2, Turn, Lean.shared(["neck", "head"], s, (0.0 - g : F32)), Lean.turns(["upper_arm.L", "upper_arm.R"], s, (0.0 - g : F32))))))
 
-def Lean.turns_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.M4>) -> List<&2, Turn>:
+def Lean.turns_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.Matrix>) -> List<&2, Turn>:
   match has:
     case True{}:
       Lean.all(s, Lean.gain(s, rest))
@@ -138,7 +138,7 @@ def Lean.before(a: Turn, b: Turn) -> Bool:
 
 # The bones of a skeleton that lean, in its order, once for a skeleton. `rest` is its rest model pose. One without
 # hips, a back bone, a neck or legs does not lean.
-def turns(+s: Sk.Skeleton, +rest: List<&2, V.M4>) -> List<&2, Turn>:
+def turns(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>) -> List<&2, Turn>:
   List.sort(~Turn, ~Lean.before, Lean.turns_if((Feet.found(s, "hips") && Feet.found(s, "neck") && Feet.found(s, "upper_leg.L") && F32.is_gt(Lean.count(Lean.back(), s), 0.0)), s, rest))
 
 # ---------- The pose ----------
@@ -151,7 +151,7 @@ def Lean.bones(ts: List<&2, Turn>) -> List<&2, U32>:
       Lean.bone(h) <> Lean.bones(t)
 
 # `now` is how each of them is turned.
-def Lean.bent(ts: List<&2, Turn>, now: List<&2, Q.Q>, +by: F32) -> List<&2, P.Turned>:
+def Lean.bent(ts: List<&2, Turn>, now: List<&2, Q.Quat>, +by: F32) -> List<&2, P.Turned>:
   match ts:
     case Nil{}:
       Nil{}

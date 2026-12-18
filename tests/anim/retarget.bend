@@ -9,7 +9,7 @@
 #   are looked at in the editor, not checked here.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/anim/skeleton.bend as Sk
 import ../../engine/anim/pose.bend as P
@@ -24,27 +24,27 @@ type Check is Data:
 def near(+a: F32, +b: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), 0.001)
 
-def near3(+a: V.V3, +b: V.V3) -> Bool:
+def near3(+a: V.Vector, +b: V.Vector) -> Bool:
   (near(V.x(a), V.x(b)) && near(V.y(a), V.y(b)) && near(V.z(a), V.z(b)))
 
-def still() -> Q.Q: Q.identity()
+def still() -> Q.Quat: Q.identity()
 
 # A quarter turn around the character's Z: what points along +X (the left
 # arm, in the T-pose) now points up.
-def up() -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 0.0, 1.0}, 1.5707964)
+def up() -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 0.0, 1.0}, 1.5707964)
 
 # One key; `hips` is where the hips are, in leg lengths from rest.
-def motion(+hips: V.V3, +tracks: List<&2, M.Track>) -> M.Motion:
+def motion(+hips: V.Vector, +tracks: List<&2, M.Track>) -> M.Motion:
   M.Motion{"test", 1.0, 1.0, True{}, [hips], tracks}
 
-def nowhere() -> V.V3: V.V3{0.0, 0.0, 0.0}
+def nowhere() -> V.Vector: V.Vector{0.0, 0.0, 0.0}
 
 # Where the bone of a slot starts when the mannequin plays motion m.
-def at(+m: M.Motion, +slot: String) -> V.V3:
+def at(+m: M.Motion, +slot: String) -> V.Vector:
   P.head(P.m4_at(P.model(Man.skeleton(), C.sample(R.bake(Man.skeleton(), m), P.rest(Man.skeleton()), 0.0)), Sk.find_slot(Man.skeleton(), slot)))
 
-def rest_at(+slot: String) -> V.V3:
+def rest_at(+slot: String) -> V.Vector:
   at(motion(nowhere(), Nil{}), slot)
 
 # The arm raised: the upper arm turned up, nothing else driven.
@@ -65,7 +65,7 @@ def checks() -> List<&2, Check>:
   [Check{"a motion that turns nothing leaves the mannequin in its T-pose",
      (near3(at(motion(nowhere(), [M.Track{"hips", [still()]}, M.Track{"upper_arm.L", [still()]}, M.Track{"foot.R", [still()]}]), "hand.L"), rest_at("hand.L")) && near3(at(motion(nowhere(), [M.Track{"hips", [still()]}, M.Track{"foot.R", [still()]}]), "toes.R"), rest_at("toes.R")))},
    Check{"the upper arm turned a quarter around Z points up: the elbow is over the shoulder",
-     near3(at(raised(), "lower_arm.L"), V.add(rest_at("upper_arm.L"), V.V3{0.0, upper_arm(), 0.0}))},
+     near3(at(raised(), "lower_arm.L"), V.add(rest_at("upper_arm.L"), V.Vector{0.0, upper_arm(), 0.0}))},
    Check{"a forearm the motion does not drive goes with the upper arm: the wrist is over the elbow",
      (near(V.x(at(raised(), "hand.L")), V.x(at(raised(), "lower_arm.L"))) && F32.is_lt(V.y(at(raised(), "lower_arm.L")), V.y(at(raised(), "hand.L"))))},
    Check{"a forearm told to stay as in the T-pose points along +X from the raised elbow",
@@ -73,4 +73,4 @@ def checks() -> List<&2, Check>:
    Check{"the right arm is not moved by the left arm's turn",
      near3(at(raised(), "hand.R"), rest_at("hand.R"))},
    Check{"hips half a leg down: they drop by half the height of the hip joint",
-     near(V.y(at(motion(V.V3{0.0, (0.0 - 0.5 : F32), 0.0}, Nil{}), "hips")), (V.y(rest_at("hips")) - 0.5 * R.leg(Man.skeleton()) : F32))}]
+     near(V.y(at(motion(V.Vector{0.0, (0.0 - 0.5 : F32), 0.0}, Nil{}), "hips")), (V.y(rest_at("hips")) - 0.5 * R.leg(Man.skeleton()) : F32))}]

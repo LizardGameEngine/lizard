@@ -31,7 +31,7 @@ import Base
 # A mesh is drawn with the depth test and writes its depth, so what is
 # nearer hides what is farther, whatever the order of drawing.
 #
-# Two things on one plane have the same depth and would flicker (the ground
+# Two actors on one plane have the same depth and would flicker (the ground
 # grid and a floor both lie on y = 0, engine/scene/world.bend). So a filled
 # surface is pushed back by the smallest amount the GPU can tell apart:
 # lines on the same plane, and a character's feet standing on it, then win.

@@ -5,16 +5,16 @@
 # - The path is a straight line. It does not check collisions or rotate the object.
 
 import Base
-import ../../../engine/core/vec.bend as V
+import ../../../engine/core/vector.bend as V
 import ../../../engine/core/transform.bend as Tr
 import ../../../engine/script/me.bend as Me
 
 type State is Data:
-  State{target: V.V3, speed: F32}
+  State{target: V.Vector, speed: F32}
 
 # Use the World origin and one meter per second until the Inspector supplies other values.
 def initial() -> State:
-  State{V.V3{0.0, 0.0, 0.0}, 1.0}
+  State{V.Vector{0.0, 0.0, 0.0}, 1.0}
 
 def runs() -> Me.Runs:
   Me.both()
@@ -24,7 +24,7 @@ def start(+me: Me.Me, +state: State) -> Me.Me & State:
 
 # Lerp by the fraction of the remaining distance covered in this tick. Assign the
 # target exactly when the step reaches it, including when the object is already there.
-def LerpPosition.next(reaches: Bool, +here: V.V3, +target: V.V3, +step: F32, +remaining: F32) -> V.V3:
+def LerpPosition.next(reaches: Bool, +here: V.Vector, +target: V.Vector, +step: F32, +remaining: F32) -> V.Vector:
   match reaches:
     case True{}:
       target

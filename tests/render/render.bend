@@ -137,7 +137,7 @@ def entries_of(cs: List<&2, G.Cmd>) -> U32:
 # =======
 
 def water_pipeline() -> U32:
-  Sy.of_thing(0, Sy.its_pipeline())
+  Sy.of_actor(0, Sy.its_pipeline())
 
 def after(+s: S.Scene, a: G.Answer) -> List<&2, G.Cmd>:
   cmds_of(R.answer(state(s), a))
@@ -210,22 +210,22 @@ def checks() -> List<&2, Check>:
      all_meshes_made(draws_of(cmds(water())), cmds(water()))},
    Check{"every draw of the mannequin names a mesh that was made",
      all_meshes_made(draws_of(cmds(mannequin())), cmds(mannequin()))},
-   Check{"a shader file the project does not have: the thing says so",
+   Check{"a shader file the project does not have: the actor says so",
      String.eq(R.problem(state(with_shader("nope.frag.glsl")), 0), Sy.missing_shader())},
-   Check{"a shader file with a problem: the thing says what the file's problem is",
+   Check{"a shader file with a problem: the actor says what the file's problem is",
      String.eq(R.problem(state(with_shader("bands.frag.hlsl")), 0), "It did not compile.")},
    Check{"a shader file the project has: nothing is wrong",
      String.is_empty(R.problem(state(with_shader("ripples.frag.glsl")), 0))},
    Check{"its program linked with a uniform for each parameter: a bind of the camera, the matrix and both",
      (first_is_bind(after(with_shader("ripples.frag.glsl"), G.linked(water_pipeline(), good())))
        && U32.is_eq(entries_of(after(with_shader("ripples.frag.glsl"), G.linked(water_pipeline(), good()))), 4))},
-   Check{"a uniform no parameter stands for: the thing falls to the missing material and says which",
+   Check{"a uniform no parameter stands for: the actor falls to the missing material and says which",
      String.eq(problem_after(with_shader("ripples.frag.glsl"), G.linked(water_pipeline(), G.uniform("speed", "float", 1) <> good())),
        "Uniform \"speed\" needs a unique scalar or RGB parameter in the descriptor.")},
    Check{"a color's uniform that is a float: the thing says the type is wrong for the control",
      String.eq(problem_after(with_shader("ripples.frag.glsl"), G.linked(water_pipeline(), [G.uniform("tint", "float", 1)])),
        "Uniform \"tint\" has the wrong type for the color control.")},
-   Check{"a program that did not link: the thing says what the GPU said, and its pipeline is made again",
+   Check{"a program that did not link: the actor says what the GPU said, and its pipeline is made again",
      (String.eq(problem_after(with_shader("ripples.frag.glsl"), G.failed(water_pipeline(), "syntax error")), "syntax error")
        && U32.is_eq(count(after(with_shader("ripples.frag.glsl"), G.failed(water_pipeline(), "syntax error"))), 1))},
    Check{"the engine's own programs linking changes nothing",
@@ -234,7 +234,7 @@ def checks() -> List<&2, Check>:
      U32.is_eq(entries_of(hlsl_binds()), 3)},
    Check{"an edit that changes no program sends no command",
      U32.is_eq(edit_cmds(water(), water()), 0)},
-   Check{"another shader on a thing sends commands",
+   Check{"another shader on an actor sends commands",
      U32.is_gt(edit_cmds(water(), with_shader("ripples.frag.glsl")), 0)},
    Check{"every uniform the renderer binds for lines is one of the line program's", line_names_declared()},
    Check{"every uniform the renderer binds for a skin is one of the skinned program's", skin_names_declared()},
@@ -242,5 +242,5 @@ def checks() -> List<&2, Check>:
    Check{"a block holds what it is asked to: 5000 numbers fit in 8192", U32.is_eq(B.size(5000), 8192)},
    Check{"a small scene gets the least block", U32.is_eq(B.size(100), B.least())},
    Check{"a frame says the World's lines are drawn", U32.is_eq(cell(water(), Sy.vis_always()), 1)},
-   Check{"a frame says a thing that is enabled is drawn", U32.is_eq(cell(water(), Sy.vis_drawn(0)), 1)},
-   Check{"a frame says a disabled thing is not drawn", U32.is_eq(cell(disabled(), Sy.vis_drawn(0)), 0)}]
+   Check{"a frame says an actor that is enabled is drawn", U32.is_eq(cell(water(), Sy.vis_drawn(0)), 1)},
+   Check{"a frame says a disabled actor is not drawn", U32.is_eq(cell(disabled(), Sy.vis_drawn(0)), 0)}]

@@ -17,7 +17,7 @@
 #   standard surface comes in R4.
 
 import Base
-import ../../core/vec.bend as V
+import ../../core/vector.bend as V
 import ./ir.bend as IR
 import ./node.bend as N
 import ./compile.bend as G
@@ -184,7 +184,7 @@ def skinned_frag() -> IR.Program:
       IR.vec4_of(IR.add(IR.mul(var("base", IR.V3{}), var("light", IR.F{})), var("rim", IR.F{})), IR.Lit{1.0}),
     IR.Stop{}}}}}}}}}}}
 
-# The ground of a Terrain
+# The ground of a Landscape
 # =======================
 #
 # Every square of ground (engine/terrain/patch.bend) is the same flat mesh of 65 x 65 corners
@@ -197,8 +197,8 @@ def skinned_frag() -> IR.Program:
 #   u_level   its level (engine/terrain/lod.bend): the meters between two of its points, and how far
 #             from the eye they begin and end to slide
 #   u_lens    the depths of its level (engine/scene/camera.bend)
-#   u_area    the Terrain's borders from the render origin: first X and Z, last X and Z
-#   u_land    how high its thing stands, how high its hills are, how wide its border is, and how far
+#   u_area    the Landscape's borders from the render origin: first X and Z, last X and Z
+#   u_land    how high its actor stands, how high its hills are, how wide its border is, and how far
 #             above or below all of them the eye is
 
 def Land.edge(+c: IR.Expr, +lo: String, +hi: String) -> IR.Expr:
@@ -246,7 +246,7 @@ def Land.faces(+i: IR.Expr, +j: IR.Expr, +x: IR.Expr, +z: IR.Expr, +by: F32) -> 
 # not jump either. The distance is measured before they slide, and from the height of the nearest
 # hill there could be, so two squares that share a corner move it the same.
 #
-# The corners outside the Terrain are brought to its border, where the ground is at the World's, so
+# The corners outside the Landscape are brought to its border, where the ground is at the World's, so
 # its edge is exact whatever squares it crosses. An endless one has its borders where nothing is.
 def land_vert() -> IR.Program:
   +patch = var("u_patch", IR.V4{})
@@ -294,7 +294,7 @@ def Land.line(+g: IR.Expr, +every: F32) -> IR.Expr:
   IR.mul(IR.call3(IR.Clamp{}, IR.sub(IR.Lit{1.0}, IR.div(away, IR.call2(IR.Max{}, wide, IR.Lit{0.00001}))), IR.Lit{0.0}, IR.Lit{1.0}),
     IR.call3(IR.Clamp{}, IR.sub(IR.Lit{1.0}, IR.div(IR.mul(IR.Lit{2.0}, wide), IR.Lit{every})), IR.Lit{0.0}, IR.Lit{1.0}))
 
-def Land.tone(+c: V.V3) -> IR.Expr:
+def Land.tone(+c: V.Vector) -> IR.Expr:
   IR.vec3(IR.Lit{V.x(c)}, IR.Lit{V.y(c)}, IR.Lit{V.z(c)})
 
 # One tone, the light of skinned_frag without its rim, darker the steeper the ground is, and the
@@ -304,7 +304,7 @@ def Land.tone(+c: V.V3) -> IR.Expr:
 #
 # From `fades` to `end` meters the ground becomes the sky's color: it has no edge where its last level
 # ends.
-def land_frag(+tone: V.V3, +minor: V.V3, +major: V.V3, +sky: V.V3, +every: F32, +near: F32, +far: F32, +fades: F32, +end: F32) -> IR.Program:
+def land_frag(+tone: V.Vector, +minor: V.Vector, +major: V.Vector, +sky: V.Vector, +every: F32, +near: F32, +far: F32, +fades: F32, +end: F32) -> IR.Program:
   +mark = var("v_mark", IR.V2{})
   +up = IR.call1(IR.Normalize{}, var("v_normal", IR.V3{}))
   +wrap = var("wrap", IR.F{})
@@ -334,4 +334,4 @@ def land_frag(+tone: V.V3, +minor: V.V3, +major: V.V3, +sky: V.V3, +every: F32, 
 # Every built-in program, for the laws (each is well typed).
 def all() -> List<&2, IR.Program>:
   [line_vert(), line_frag(), mesh_vert(), skinned_vert(), skinned_frag(), land_vert(),
-   land_frag(V.V3{0.5, 0.5, 0.5}, V.V3{0.2, 0.2, 0.2}, V.V3{0.3, 0.3, 0.3}, V.V3{0.1, 0.1, 0.1}, 10.0, 50.0, 100.0, 8000.0, 10000.0)]
+   land_frag(V.Vector{0.5, 0.5, 0.5}, V.Vector{0.2, 0.2, 0.2}, V.Vector{0.3, 0.3, 0.3}, V.Vector{0.1, 0.1, 0.1}, 10.0, 50.0, 100.0, 8000.0, 10000.0)]

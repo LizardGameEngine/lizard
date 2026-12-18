@@ -26,13 +26,13 @@
 #   switching to dual quaternions.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/transform.bend as Tr
-import ../core/affine.bend as A
+import ../core/matrix3x4.bend as A
 import ./skeleton.bend as Sk
 import ./pose.bend as P
 
-def inverses_go(ms: List<&2, V.M4>) -> List<&2, A.Affine>:
+def inverses_go(ms: List<&2, V.Matrix>) -> List<&2, A.Matrix3x4>:
   match ms:
     case Nil{}:
       Nil{}
@@ -40,12 +40,12 @@ def inverses_go(ms: List<&2, V.M4>) -> List<&2, A.Affine>:
       A.inverse(A.of_m4(h)) <> inverses_go(t)
 
 # Every bone's inverse rest matrix (glTF's inverseBindMatrices).
-def inverse_rest(+s: Sk.Skeleton) -> List<&2, A.Affine>:
+def inverse_rest(+s: Sk.Skeleton) -> List<&2, A.Matrix3x4>:
   inverses_go(P.model(s, P.rest(s)))
 
 # A bone that was walked: where it is, and its skinning matrix.
 type Joined is Data:
-  Joined{now: A.Affine, skin: A.Affine}
+  Joined{now: A.Matrix3x4, skin: A.Matrix3x4}
 
 # Bone k of a list of them (the first is 0).
 def Skin.at(xs: List<&2, Joined>, +k: U32) -> Joined:
@@ -59,7 +59,7 @@ def Skin.at(xs: List<&2, Joined>, +k: U32) -> Joined:
         case _:
           Skin.at(t, (k - 1 : U32))
 
-def Skin.made(+now: A.Affine, v: A.Affine) -> Joined:
+def Skin.made(+now: A.Matrix3x4, v: A.Matrix3x4) -> Joined:
   Joined{now, A.mul(now, v)}
 
 # A bone, from the one it hangs from. Nothing moves a Chain bone yet, and one at rest bends the mesh
@@ -67,7 +67,7 @@ def Skin.made(+now: A.Affine, v: A.Affine) -> Joined:
 # skinning matrix. So with `short` it takes that one, with nothing to work out: the same but for the
 # last digits (0.01 mm). No other bone hangs from a Chain bone (Sk.core_closed), so where it is is not
 # asked for.
-def Skin.bone(short: Bool, r: Sk.Role, over: Joined, l: Tr.Transform, v: A.Affine) -> Joined:
+def Skin.bone(short: Bool, r: Sk.Role, over: Joined, l: Tr.Transform, v: A.Matrix3x4) -> Joined:
   match short r:
     case True{} Sk.Chain{}:
       over
@@ -91,7 +91,7 @@ def Skin.up(+i: U32, +parent: U32) -> U32:
 # One pass over the bones, their local transforms and their inverses together. `done` holds the
 # bones so far, newest first, so bone i's parent p sits at position i - 1 - p; under them all is
 # where the character stands, which the first bone hangs from.
-def Skin.put_go(n: Nat, +short: Bool, bs: List<&2, Sk.Bone>, ls: List<&2, Tr.Transform>, vs: List<&2, A.Affine>, +i: U32, +done: List<&2, Joined>, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Skin.put_go(n: Nat, +short: Bool, bs: List<&2, Sk.Bone>, ls: List<&2, Tr.Transform>, vs: List<&2, A.Matrix3x4>, +i: U32, +done: List<&2, Joined>, +at: U32, buf: Array<F32>) -> Array<F32>:
   match n:
     case 0n:
       buf
@@ -115,7 +115,7 @@ def Skin.put_go(n: Nat, +short: Bool, bs: List<&2, Sk.Bone>, ls: List<&2, Tr.Tra
 # the frame's block from `at` on, with the character standing where `m` puts it. At most `bones` of
 # them: a place in the block never grows past what was laid out. `inverse` is inverse_rest(s),
 # computed once per skeleton (engine/anim/figure.bend keeps it). `short`: see Skin.bone.
-def put(+s: Sk.Skeleton, p: P.Pose, +m: V.M4, inverse: List<&2, A.Affine>, +short: Bool, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def put(+s: Sk.Skeleton, p: P.Pose, +m: V.Matrix, inverse: List<&2, A.Matrix3x4>, +short: Bool, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
   Skin.put_go(U32.to_nat(bones), short, Sk.bones(s), P.locals(p), inverse, 0, [Joined{A.of_m4(m), A.identity()}], at, buf)
 
 # Weights

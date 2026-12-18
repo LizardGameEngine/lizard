@@ -29,7 +29,7 @@
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/world.bend as W
 import ../../engine/scene/camera.bend as Cam
 import ../viewport/gizmo.bend as G
@@ -267,7 +267,7 @@ def about() -> String:
   "About the scene and accessibility"
 
 # "0, 0, 0": the origin as a person reads it.
-def point_text(+p: V.V3) -> String:
+def point_text(+p: V.Vector) -> String:
   F32.show(V.x(p)) ++ ", " ++ F32.show(V.y(p)) ++ ", " ++ F32.show(V.z(p))
 
 def info_row(+left: Web.HTML<Ev>, +right: Web.HTML<Ev>) -> Web.HTML<Ev>:

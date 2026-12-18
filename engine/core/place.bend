@@ -1,4 +1,4 @@
-# Places: where a thing is in an open World, kilometers from the origin, without losing precision.
+# Places: where an actor is in an open World, kilometers from the origin, without losing precision.
 #
 # An F32 has 24 bits of mantissa: at 10 km from the origin it can no longer tell two points 1 mm
 # apart, and at 100 km not 8 mm apart. So a Place is a cell of the ground (a square of `size()`
@@ -7,11 +7,11 @@
 #   Place{cx, cz, local}   the cell on X and on Z, and where in it (local.y is the height)
 #   at(v)                  the Place of a point given in meters from the origin
 #   move(p, d)             p moved by d meters; the Place changes cell when it crosses an edge
-#   delta(a, b)            b - a in meters, as a V3: what renders, physics and sound work with
+#   delta(a, b)            b - a in meters, as a Vector: what renders, physics and sound work with
 #
 # Renderers, physics and sound never see a Place: they work in meters around a chosen Place (the
 # camera's, the player's), with `delta(origin, p)`. Near that origin those numbers are small and
-# exact; far from it they are coarse, and far things matter less.
+# exact; far from it they are coarse, and far actors matter less.
 #
 # The World's conventions stay (engine/scene/world.bend): Y up, right-handed, one unit is one meter.
 # Cell numbers are U32 with the origin's cell at `center()`, since Bend 2.0.40 has no signed
@@ -25,10 +25,10 @@
 #   it is only exact near the origin it is measured from, which is how it is used.
 
 import Base
-import ../core/vec.bend as V
+import ./vector.bend as V
 
 type Place is Data:
-  Place{cx: U32, cz: U32, local: V.V3}
+  Place{cx: U32, cz: U32, local: V.Vector}
 
 # The side of a cell, in meters. At 1024 m an F32 still tells apart points 0.1 mm apart.
 def size() -> F32: 1024.0
@@ -37,7 +37,7 @@ def size() -> F32: 1024.0
 def center() -> U32: 2147483648
 
 def origin() -> Place:
-  Place{center(), center(), V.V3{0.0, 0.0, 0.0}}
+  Place{center(), center(), V.Vector{0.0, 0.0, 0.0}}
 
 def cell_x(+p: Place) -> U32:
   match p:
@@ -49,13 +49,13 @@ def cell_z(+p: Place) -> U32:
     case Place{_, z, _}:
       z
 
-def local(+p: Place) -> V.V3:
+def local(+p: Place) -> V.Vector:
   match p:
     case Place{_, _, l}:
       l
 
 def cell_origin(+p: Place) -> Place:
-  Place{cell_x(p), cell_z(p), V.V3{0.0, 0.0, 0.0}}
+  Place{cell_x(p), cell_z(p), V.Vector{0.0, 0.0, 0.0}}
 
 def Place.word(c: Bool, a: U32, b: U32) -> U32:
   match c:
@@ -90,14 +90,14 @@ def kept(+v: F32) -> F32:
 # A Place whose local position may have left its cell, put in the right cell.
 def settle(+p: Place) -> Place:
   match p:
-    case Place{cx, cz, V.V3{+lx, ly, +lz}}:
-      Place{shift(cx, cells_out(lx)), shift(cz, cells_out(lz)), V.V3{kept(lx), ly, kept(lz)}}
+    case Place{cx, cz, V.Vector{+lx, ly, +lz}}:
+      Place{shift(cx, cells_out(lx)), shift(cz, cells_out(lz)), V.Vector{kept(lx), ly, kept(lz)}}
 
 # The Place of a point given in meters from the origin.
-def at(v: V.V3) -> Place:
+def at(v: V.Vector) -> Place:
   settle(Place{center(), center(), v})
 
-def move(+p: Place, d: V.V3) -> Place:
+def move(+p: Place, d: V.Vector) -> Place:
   match p:
     case Place{cx, cz, l}:
       settle(Place{cx, cz, V.add(l, d)})
@@ -111,9 +111,9 @@ def Place.axis(+a: U32, +b: U32, +la: F32, +lb: F32) -> F32:
   (cells_between(a, b) * size() + (lb - la) : F32)
 
 # b - a in meters. Near a, this is exact to the precision of the local positions.
-def delta(+a: Place, +b: Place) -> V.V3:
+def delta(+a: Place, +b: Place) -> V.Vector:
   match a:
-    case Place{ax, az, V.V3{alx, aly, alz}}:
+    case Place{ax, az, V.Vector{alx, aly, alz}}:
       match b:
-        case Place{bx, bz, V.V3{blx, bly, blz}}:
-          V.V3{Place.axis(ax, bx, alx, blx), (bly - aly : F32), Place.axis(az, bz, alz, blz)}
+        case Place{bx, bz, V.Vector{blx, bly, blz}}:
+          V.Vector{Place.axis(ax, bx, alx, blx), (bly - aly : F32), Place.axis(az, bz, alz, blz)}

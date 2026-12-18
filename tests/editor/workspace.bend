@@ -9,7 +9,7 @@
 
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/save.bend as Save
@@ -35,7 +35,7 @@ type Check is Data:
   Check{name: String, ok: Bool}
 
 def two() -> S.Scene:
-  S.scene([S.thing("Box", Tr.identity(), S.Hidden{}), S.thing("Lamp", Tr.identity(), S.Hidden{})])
+  S.scene([S.actor("Box", Tr.identity(), S.Hidden{}), S.actor("Lamp", Tr.identity(), S.Hidden{})])
 
 def state_of(u: Web.Update<W.St, W.Ev>) -> W.St:
   match u:
@@ -109,7 +109,7 @@ def first_line_of(ls: List<&2, W.Line>) -> String:
 def typed(+text: String) -> W.Ev:
   Work.on_input(W.d_typed{O.Pos{0}, ""}, Web.typed{text})
 
-# Position X of the scene's first thing.
+# Position X of the scene's first actor.
 def x_of(+st: W.St) -> F32:
   V.x(Tr.position(S.place(S.at(W.scene(st), 0))))
 
@@ -126,12 +126,12 @@ def first_does(rs: List<&2, R.Rule>) -> R.Response:
     case h <> _:
       R.does(h)
 
-def first_thing(rs: List<&2, R.Rule>) -> String:
+def first_actor(rs: List<&2, R.Rule>) -> String:
   match rs:
     case Nil{}:
       ""
     case h <> _:
-      R.thing(h)
+      R.actor(h)
 
 def turn_of(+d: R.Response) -> F32:
   match d:
@@ -154,7 +154,7 @@ def two_cubes() -> W.St:
   after(W.h_make{3}, after(typed("2.5"), after(W.h_make{3}, opened())))
 
 def drag_box() -> W.Ev:
-  Work.gizmo_event(0, "Box", G.TransformTool.Move{}, Tr.at(V.V3{3.0, 0.0, 0.0}))
+  Work.gizmo_event(0, "Box", G.TransformTool.Move{}, Tr.at(V.Vector{3.0, 0.0, 0.0}))
 
 def box_id() -> Id.Id:
   Id.Id{0, 0}
@@ -175,7 +175,7 @@ def first_id(ids: List<&2, Id.Id>) -> Id.Id:
 def row_count(+st: W.St) -> Nat:
   List.length(&2, Tree.Row, Tree.rows(st))
 
-# With a Terrain made: the last kind of the menu.
+# With a Landscape made: the last kind of the menu.
 def ground() -> W.St:
   after(W.h_make{9}, opened())
 
@@ -198,12 +198,12 @@ def checks() -> List<&2, Check>:
    Check{"3 with no decimals is 3", String.eq(Num.fixed(3.0, 0), "3")},
    Check{"0.05 with two decimals keeps its zero: 0.05", String.eq(Num.fixed(0.05, 2), "0.05")},
    Check{"the workspace opens with nothing to save", Bool.not(W.dirty(opened()))},
-   Check{"typing 2.5 in Position X puts the thing at x = 2.5", close(x_of(after(typed("2.5"), opened())), 2.5)},
+   Check{"typing 2.5 in Position X puts the actor at x = 2.5", close(x_of(after(typed("2.5"), opened())), 2.5)},
    Check{"typing a place marks the scene as not saved", W.dirty(after(typed("2.5"), opened()))},
    Check{"the gizmo edits a hidden object's Transform and marks the scene dirty",
      (close(x_of(after(drag_box(), opened())), 3.0) && W.dirty(after(drag_box(), opened())))},
    Check{"a drag cannot edit after switching selection",
-     close(x_of(after(drag_box(), after(W.a_thing{1}, opened()))), 0.0)},
+     close(x_of(after(drag_box(), after(W.an_actor{1}, opened()))), 0.0)},
    Check{"a drag cannot edit during Play", close(x_of(after(drag_box(), after(W.p_play{}, opened()))), 0.0)},
    Check{"Play keeps the editor's current Transform tool",
      String.eq(G.key(W.transform_tool(after(W.g_tool{G.TransformTool.Scale{}}, after(W.p_play{}, opened())))), "KeyW")},
@@ -214,11 +214,11 @@ def checks() -> List<&2, Check>:
    Check{"an empty field changes nothing", close(x_of(after(typed(""), opened())), 0.0)},
    Check{"leaving a field changes nothing", close(x_of(after(W.a_left{}, after(typed("4"), opened()))), 4.0)},
    Check{"Save leaves nothing to save", Bool.not(W.dirty(after(W.p_save{}, after(typed("2.5"), opened()))))},
-   Check{"picking a thing in the Hierarchy selects it", U32.is_eq(W.selected(after(W.a_thing{1}, opened())), 1)},
-   Check{"Down on the Hierarchy selects the next thing", U32.is_eq(W.selected(after(key("arrowdown"), opened())), 1)},
-   Check{"Down on the last thing stays on it", U32.is_eq(W.selected(after(key("arrowdown"), after(W.a_thing{1}, opened()))), 1)},
-   Check{"Up on the first thing stays on it", U32.is_eq(W.selected(after(key("arrowup"), opened())), 0)},
-   Check{"End selects the last thing", U32.is_eq(W.selected(after(key("end"), opened())), 1)},
+   Check{"picking an actor in the Hierarchy selects it", U32.is_eq(W.selected(after(W.an_actor{1}, opened())), 1)},
+   Check{"Down on the Hierarchy selects the next actor", U32.is_eq(W.selected(after(key("arrowdown"), opened())), 1)},
+   Check{"Down on the last actor stays on it", U32.is_eq(W.selected(after(key("arrowdown"), after(W.an_actor{1}, opened()))), 1)},
+   Check{"Up on the first actor stays on it", U32.is_eq(W.selected(after(key("arrowup"), opened())), 0)},
+   Check{"End selects the last actor", U32.is_eq(W.selected(after(key("end"), opened())), 1)},
    Check{"a context-created object is attached and selected",
      (Id.same(S.parent(S.at(W.scene(child), 2)), box_id()) && U32.is_eq(W.selected(child), 2))},
    Check{"folding hides descendants and leaves keyboard navigation on visible rows",
@@ -234,15 +234,15 @@ def checks() -> List<&2, Check>:
      (S.is_shown(S.at(W.scene(hidden), 2)) && S.is_shown(S.at(Work.viewport_scene(after(W.p_play{}, hidden), W.scene(hidden)), 2)) &&
        Bool.not(S.is_shown(S.at(Work.viewport_scene(hidden, W.scene(hidden)), 2))))},
    Check{"a locked object remains selectable in the hierarchy with no viewport handle",
-     (W.locked(locked, plane_id) && U32.is_eq(W.selected(after(W.a_thing{2}, locked)), 2) && Bool.not(W.gizmo_enabled(locked)))},
+     (W.locked(locked, plane_id) && U32.is_eq(W.selected(after(W.an_actor{2}, locked)), 2) && Bool.not(W.gizmo_enabled(locked)))},
    Check{"Add Component > Rule adds a rule", U32.is_eq(count(with_rule()), 1)},
-   Check{"a new rule names the thing selected", String.eq(first_thing(W.rules(with_rule())), "Box")},
+   Check{"a new rule names the actor selected", String.eq(first_actor(W.rules(with_rule())), "Box")},
    Check{"a rule added makes the rules the editor's own", W.own_rules(with_rule())},
    Check{"a rule added marks the scene as not saved", W.dirty(with_rule())},
    Check{"typing 90 in Turn turns a quarter turn", close(turn_of(first_does(W.rules(after(Work.on_input(W.r_num{0, 0, ""}, Web.typed{"90"}), with_rule())))), 1.5707964)},
    Check{"Do > Move makes the rule a move by nothing", U32.is_eq(Ru.response_n(first_does(W.rules(after(W.r_does{0, 0}, with_rule())))), 0)},
    Check{"Remove rule takes it off", U32.is_eq(count(after(W.r_drop{0}, with_rule())), 0)},
-   Check{"a thing selected again shows in the Inspector", Bool.not(W.shows_asset(after(W.a_thing{0}, after(W.f_pick{"Assets/scenes/Test.bend"}, opened()))))},
+   Check{"an actor selected again shows in the Inspector", Bool.not(W.shows_asset(after(W.an_actor{0}, after(W.f_pick{"Assets/scenes/Test.bend"}, opened()))))},
    Check{"a project file picked shows in the Inspector", W.shows_asset(after(W.f_pick{"Assets/scenes/Test.bend"}, opened()))},
    Check{"a project file picked is asked of the dev server", String.eq(W.ask_what(W.ask(after(W.f_pick{"Assets/scenes/Test.bend"}, opened()))), "read")},
    Check{"a clip picked is the library's clip picked", W.picked(W.lib(after(W.f_pick{"Library/Animations/Universal Animation Library/Jog"}, opened())))},
@@ -252,18 +252,18 @@ def checks() -> List<&2, Check>:
    Check{"a line for the Console is kept", U32.is_eq(lines(after(W.c_log{"info", "Saved."}, opened())), 1)},
    Check{"Clear empties the Console", U32.is_eq(lines(after(W.c_clear{}, after(W.c_log{"info", "Saved."}, opened()))), 0)},
    Check{"the dock's tab is the one chosen", U32.is_eq(W.dock(after(W.a_tab{1}, opened())), 1)},
-   Check{"Create > Plane adds a thing", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, opened()))), 3n)},
-   Check{"Create > Terrain makes a thing with an endless ground, ready",
-     (String.eq(Save.parts_text(S.parts(S.at(W.scene(ground()), 2))), "Part.Part.Terrain{Ld.Land{256.0, 12.0, 128.0, True{}}}") && String.eq(S.name(S.at(W.scene(ground()), 2)), "Terrain") && U32.is_eq(W.selected(ground()), 2))},
-   Check{"it is saved as an Empty with its part, so a Terrain taken off does not come back",
-     (String.contains(Work.save_text(ground(), two(), W.scene(ground())), "Pre.Made{\"Terrain\", Pre.Prefab.Empty{}") && String.contains(Work.save_text(ground(), two(), W.scene(ground())), "Save.Parted{\"Terrain\", [Part.Part.Terrain{"))},
-   Check{"a scene has one ground: Create makes no second Terrain, and its menu has none",
-     (Nat.is_eq(S.count(W.scene(after(W.h_make{9}, ground()))), 3n) && Mk.offered(opened(), Pre.Prefab.Terrain{}) && Bool.not(Mk.offered(ground(), Pre.Prefab.Terrain{})) && Mk.offered(ground(), Pre.Prefab.Plane{}))},
-   Check{"a thing made is selected", U32.is_eq(W.selected(after(W.h_make{1}, opened())), 2)},
-   Check{"a thing made takes a free name", String.eq(S.name(S.at(W.scene(after(W.h_make{0}, after(W.h_make{0}, opened()))), 3)), "Empty 2")},
-   Check{"a thing made is saved as made", String.contains(Work.save_text(after(W.h_make{1}, opened()), two(), W.scene(after(W.h_make{1}, opened()))), "Pre.Made{\"Plane\", Pre.Prefab.Plane{}")},
-   Check{"making a thing marks the scene as not saved", W.dirty(after(W.h_make{0}, opened()))},
-   Check{"the list of things changed once per thing made", U32.is_eq(Work.built(after(W.h_make{0}, opened())), 1)},
+   Check{"Create > Plane adds an actor", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, opened()))), 3n)},
+   Check{"Create > Landscape makes an actor with an endless ground, ready",
+     (String.eq(Save.components_text(S.components(S.at(W.scene(ground()), 2))), "Comp.Component.Landscape{Ls.Landscape{256.0, 12.0, 128.0, True{}}}") && String.eq(S.name(S.at(W.scene(ground()), 2)), "Landscape") && U32.is_eq(W.selected(ground()), 2))},
+   Check{"it is saved as an Empty with its component, so a Landscape taken off does not come back",
+     (String.contains(Work.save_text(ground(), two(), W.scene(ground())), "Pre.Made{\"Landscape\", Pre.Prefab.Empty{}") && String.contains(Work.save_text(ground(), two(), W.scene(ground())), "Save.Parted{\"Landscape\", [Comp.Component.Landscape{"))},
+   Check{"a scene has one ground: Create makes no second Landscape, and its menu has none",
+     (Nat.is_eq(S.count(W.scene(after(W.h_make{9}, ground()))), 3n) && Mk.offered(opened(), Pre.Prefab.Landscape{}) && Bool.not(Mk.offered(ground(), Pre.Prefab.Landscape{})) && Mk.offered(ground(), Pre.Prefab.Plane{}))},
+   Check{"an actor made is selected", U32.is_eq(W.selected(after(W.h_make{1}, opened())), 2)},
+   Check{"an actor made takes a free name", String.eq(S.name(S.at(W.scene(after(W.h_make{0}, after(W.h_make{0}, opened()))), 3)), "Empty 2")},
+   Check{"an actor made is saved as made", String.contains(Work.save_text(after(W.h_make{1}, opened()), two(), W.scene(after(W.h_make{1}, opened()))), "Pre.Made{\"Plane\", Pre.Prefab.Plane{}")},
+   Check{"making an actor marks the scene as not saved", W.dirty(after(W.h_make{0}, opened()))},
+   Check{"the list of actors changed once per actor made", U32.is_eq(Work.built(after(W.h_make{0}, opened())), 1)},
    Check{"nothing is made in Play", Nat.is_eq(S.count(W.scene(after(W.h_make{1}, after(W.p_play{}, opened())))), 2n)},
    Check{"the second native cube is selected and has a free name",
      (U32.is_eq(W.selected(two_cubes()), 3) && String.eq(S.name(S.at(W.scene(two_cubes()), 3)), "Cube 2"))},
@@ -273,10 +273,10 @@ def checks() -> List<&2, Check>:
    Check{"Save records the native prefab's kind and name",
      String.contains(Work.save_text(two_cubes(), two(), W.scene(two_cubes())), "Pre.Made{\"Cube 2\", Pre.Prefab.Mesh{Prim.Primitive.Cube{}}")},
    Check{"the native plane uses its own catalog entry", String.eq(Pre.menu_name(Mk.kind_at(Pre.kinds(), 7)), "Mesh Plane")},
-   Check{"Delete removes the thing selected", Nat.is_eq(S.count(W.scene(after(W.h_delete{}, opened()))), 1n)},
-   Check{"a thing of the code deleted is saved as removed", String.contains(Work.save_text(after(W.h_delete{}, opened()), two(), W.scene(after(W.h_delete{}, opened()))), "[\"Box\"]")},
-   Check{"deleting a thing made forgets it", Bool.not(String.contains(Work.save_text(after(W.h_delete{}, after(W.h_make{1}, opened())), two(), W.scene(after(W.h_delete{}, after(W.h_make{1}, opened())))), "Pre.Made{"))},
-   Check{"deleting a thing deletes its rules", U32.is_eq(count(after(W.h_delete{}, with_rule())), 0)},
+   Check{"Delete removes the actor selected", Nat.is_eq(S.count(W.scene(after(W.h_delete{}, opened()))), 1n)},
+   Check{"an actor of the code deleted is saved as removed", String.contains(Work.save_text(after(W.h_delete{}, opened()), two(), W.scene(after(W.h_delete{}, opened()))), "[\"Box\"]")},
+   Check{"deleting an actor made forgets it", Bool.not(String.contains(Work.save_text(after(W.h_delete{}, after(W.h_make{1}, opened())), two(), W.scene(after(W.h_delete{}, after(W.h_make{1}, opened())))), "Pre.Made{"))},
+   Check{"deleting an actor deletes its rules", U32.is_eq(count(after(W.h_delete{}, with_rule())), 0)},
    Check{"Delete on the Hierarchy deletes", Nat.is_eq(S.count(W.scene(after(key("delete"), opened()))), 1n)},
    Check{"the scene saves beside itself", String.eq(Work.save_path(opened()), "projects/test/scenes/saved/Test.bend")},
    Check{"Create > Script asks for the script's files", String.eq(W.ask_what(W.ask(after(W.f_make{}, after(Work.on_input(W.f_name{""}, Web.typed{"Spin"}), after(W.f_new{"script"}, opened()))))), "create")},
@@ -306,7 +306,7 @@ def checks() -> List<&2, Check>:
    Check{"Play refused says why in the Console", U32.is_eq(lines(after(W.p_play{}, broken())), 2)},
    Check{"Play starts when every script compiles", U32.is_eq(W.play_mode(after(W.p_play{}, opened())), 1)},
    Check{"opening a script asks for its text", (String.eq(W.ask_what(W.ask(code_opened())), "read") && String.eq(W.ask_path(W.ask(code_opened())), "scripts/Mover.bend"))},
-   Check{"Add Component attaches the offered script to the selected thing", Nat.is_eq(attachments_at(after(W.x_add{"Mover"}, with_offer()), 0), 1n)},
+   Check{"Add Component attaches the offered script to the selected actor", Nat.is_eq(attachments_at(after(W.x_add{"Mover"}, with_offer()), 0), 1n)},
    Check{"a script drop selects and changes only its target",
      (Nat.is_eq(attachments_at(dropped_script(), 0), 0n) && Nat.is_eq(attachments_at(dropped_script(), 1), 1n) &&
        U32.is_eq(W.selected(dropped_script()), 1) && W.dirty(dropped_script()))},

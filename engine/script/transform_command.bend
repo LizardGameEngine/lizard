@@ -4,34 +4,34 @@
 # - When several scripts write the same field in a tick, the last command in scene order wins.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ../scene/id.bend as Id
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ../scene/scene.bend as S
 import ../scene/hierarchy.bend as H
 import ../scene/spatial.bend as Sp
 
 type Write is Data:
   Write.Position{value: Pl.Place}
-  Write.LocalPosition{value: V.V3}
-  Write.Rotation{value: Q.Q}
-  Write.LocalRotation{value: Q.Q}
-  Write.LocalScale{value: V.V3}
+  Write.LocalPosition{value: V.Vector}
+  Write.Rotation{value: Q.Quat}
+  Write.LocalRotation{value: Q.Quat}
+  Write.LocalScale{value: V.Vector}
   Write.Parent{value: Id.Id}
 
 type Command is Data:
   Command{target: Id.Id, write: Write}
 
-def Cmd.scale(ok: Bool, +t: S.Thing, +v: V.V3) -> S.Thing:
+def Cmd.scale(ok: Bool, +t: S.Actor, +v: V.Vector) -> S.Actor:
   match ok:
     case True{}:
       S.with_place(t, Tr.with_scale(S.place(t), v))
     case False{}:
       t
 
-def change(w: Write, +s: S.Scene, +t: S.Thing) -> S.Thing:
+def change(w: Write, +s: S.Scene, +t: S.Actor) -> S.Actor:
   match w:
     case Write.Position{p}:
       H.with_position(s, t, p)
@@ -46,12 +46,12 @@ def change(w: Write, +s: S.Scene, +t: S.Thing) -> S.Thing:
     case Write.Parent{_}:
       t
 
-def Cmd.write(+s: S.Scene, +w: Write, t: Maybe<&2, S.Thing>) -> S.Scene:
+def Cmd.write(+s: S.Scene, +w: Write, t: Maybe<&2, S.Actor>) -> S.Scene:
   match t:
     case None{}:
       s
-    case Some{+thing}:
-      S.put(s, S.index_of(s, S.id(thing)), change(w, s, thing))
+    case Some{+actor}:
+      S.put(s, S.index_of(s, S.id(actor)), change(w, s, actor))
 
 def Cmd.apply_write(w: Write, +s: S.Scene, +target: Id.Id) -> S.Scene:
   match w:

@@ -18,7 +18,7 @@ import ../../engine/script/problem.bend as Pb
 import ../../engine/script/attach.bend as At
 
 # What the page knows of the project's scripts when it opened: the ones that do not compile, and
-# the ones a thing may carry (Add Component > Script), with their fields and where they run.
+# the ones an actor may carry (Add Component > Script), with their fields and where they run.
 type Proj is Data:
   Proj{broken: List<&2, Pb.Problem>, offers: List<&2, At.Offer>}
 
@@ -101,7 +101,7 @@ def Cd.offers_of(+p: Proj) -> List<&2, At.Offer>:
 def broken(+c: Code) -> List<&2, Pb.Problem>:
   Cd.broken_of(project(c))
 
-# The scripts a thing of the project may carry.
+# The scripts an actor of the project may carry.
 def offers(+c: Code) -> List<&2, At.Offer>:
   Cd.offers_of(project(c))
 

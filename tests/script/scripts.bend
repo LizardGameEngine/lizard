@@ -1,13 +1,13 @@
 # Tests of a project's scripts in Play (engine/play/game.bend's tick_with, engine/play/play.bend's
 # frame_with): start runs once, on the first tick, and update on every tick, after the rules. The
 # script here is written as editor/project/templates.bend's script is, with a body: it raises a
-# thing named "Box" by 1 m at start and by 1 m per second in update.
+# actor named "Box" by 1 m at start and by 1 m per second in update.
 #
 # Limits now:
 # - Checked with one script; the registry's order of several is tools/project/registry.js's.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/scene/scene.bend as S
 import ../../engine/play/play.bend as Play
@@ -21,11 +21,11 @@ def close(+a: F32, +b: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), 0.001)
 
 def box() -> S.Scene:
-  S.scene([S.thing("Box", Tr.identity(), S.Hidden{})])
+  S.scene([S.actor("Box", Tr.identity(), S.Hidden{})])
 
-def raise(+t: S.Thing, +by: F32) -> S.Thing:
+def raise(+t: S.Actor, +by: F32) -> S.Actor:
   +p = S.place(t)
-  S.with_place(t, Tr.with_position(p, V.add(Tr.position(p), V.V3{0.0, by, 0.0})))
+  S.with_place(t, Tr.with_position(p, V.add(Tr.position(p), V.Vector{0.0, by, 0.0})))
 
 # The script: start raises the Box by 1 m, update by 1 m per second.
 def start(+s: S.Scene) -> S.Scene:

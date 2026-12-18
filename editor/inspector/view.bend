@@ -1,28 +1,28 @@
 # The Inspector: what was selected last, as Unity's Inspector shows it (Unreal: Details).
 #
-#   a thing (Hierarchy, viewport)   its object properties, followed by its components, one section each: Transform; Material for a
-#                                   shown thing (editor/shaders/); Animation for a character
+#   an actor (Hierarchy, viewport)   its object properties, followed by its components, one section each: Transform; Material for a
+#                                   shown actor (editor/shaders/); Animation for a character
 #                                   (editor/scene/); its Collider, when it has one
-#                                   (editor/inspector/collider.bend); its Terrain (editor/inspector/terrain.bend); one Rule for each rule that names it
+#                                   (editor/inspector/collider.bend); its Landscape (editor/inspector/landscape.bend); one Rule for each rule that names it
 #                                   (engine/script/rule.bend, editor/inspector/rules.bend); one for
 #                                   each script attached (editor/inspector/scripts.bend); then Add
 #                                   Component
 #   an asset (Project window)       what it is: a clip (where it comes from, how it plays, Root,
 #                                   Mirror, and Add to the character); a shader (its file, and
-#                                   Apply to the thing selected); a scene (Open, as a double click
+#                                   Apply to the actor selected); a scene (Open, as a double click
 #                                   opens one in Unity; with something not saved, Save first or
 #                                   Discard, as Unity asks); a script (when it runs, its text, and
 #                                   Edit script, which opens it in the script editor, editor/code/);
 #                                   a folder; any other project file (its text)
 #
-# A rule is a script made in the editor: when the thing is clicked in Play, or when Play starts,
+# A rule is a script made in the editor: when the actor is clicked in Play, or when Play starts,
 # it moves, turns, or plays a clip. Its trigger and its response are picked from menus, so a rule
 # is always one the engine knows how to run.
 #
 # Limits now:
-# - Add Component offers a Collider, a Terrain, rules and the project's scripts. A thing's other built-in
+# - Add Component offers a Collider, a Landscape, rules and the project's scripts. An actor's other built-in
 #   components follow its scene data.
-# - Colliders, the Terrain, rules and attached scripts can be removed. The other built-in components have no remove action here.
+# - Colliders, the Landscape, rules and attached scripts can be removed. The other built-in components have no remove action here.
 # - A file's text is shown as it is, without colors, and cannot be edited here (a script is
 #   edited in the script editor).
 
@@ -32,7 +32,7 @@ import ../../node_modules/bend-ui/UI.bend as Ui
 import ../../engine/scene/scene.bend as S
 import ../../engine/anim/figure.bend as Fig
 import ../../engine/script/rule.bend as R
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/render/shader/asset.bend as A
 import ../workspace/state.bend as W
 import ../workspace/pieces.bend as P
@@ -44,7 +44,7 @@ import ../project/files.bend as F
 import ./rules.bend as Ru
 import ./scripts.bend as Xs
 import ./collider.bend as Co
-import ./terrain.bend as Te
+import ./landscape.bend as Te
 import ../hierarchy/make.bend as Mk
 import ./objects.bend as Ob
 
@@ -98,7 +98,7 @@ def response_fields(+d: R.Response, +k: U32, +st: W.St, +rigged: Bool) -> List<&
     case R.Response.Play{c}:
       P.pick_html(rigged,
         [menu_field("Clip", nth_name("Locomotion" <> Fig.clip_names(W.figure(st)), c), clip_items("Locomotion" <> Fig.clip_names(W.figure(st)), 0, c, k))],
-        [P.help("Play needs a character: this thing has no clips.")])
+        [P.help("Play needs a character: this actor has no clips.")])
 
 def rule_section(+r: R.Rule, +k: U32, +st: W.St, +rigged: Bool) -> Web.HTML<W.Ev>:
   R.Rule{_, +w, +d} = r
@@ -109,15 +109,15 @@ def rule_section(+r: R.Rule, +k: U32, +st: W.St, +rigged: Bool) -> Web.HTML<W.Ev
       Ui.button_with(W.Ev, [Ui.btn_plain{}, Ui.btn_danger{}, Ui.btn_sm{}], "editor-inspector__remove", [Web.on{Web.click{W.r_drop{k}}}], [
         Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], "trash-2"), Web.text{"Remove rule"}])])))
 
-# Every rule that names this thing, with its place in the scene's list.
+# Every rule that names this actor, with its place in the scene's list.
 def rule_sections(rs: List<&2, R.Rule>, +k: U32, +name: String, +st: W.St, +rigged: Bool) -> List<&2, Web.HTML<W.Ev>>:
   match rs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      List.append(&2, Web.HTML<W.Ev>, P.pick_html(String.eq(R.thing(h), name), [rule_section(h, k, st, rigged)], Nil{}), rule_sections(t, (k + 1 : U32), name, st, rigged))
+      List.append(&2, Web.HTML<W.Ev>, P.pick_html(String.eq(R.actor(h), name), [rule_section(h, k, st, rigged)], Nil{}), rule_sections(t, (k + 1 : U32), name, st, rigged))
 
-# Add Component: a Collider, a Terrain, a Rule, or one of the project's scripts (editor/inspector/scripts.bend). Off in Play.
+# Add Component: a Collider, a Landscape, a Rule, or one of the project's scripts (editor/inspector/scripts.bend). Off in Play.
 def add_component(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.dropdown(W.Ev,
     Ui.trigger_with(W.Ev, [Ui.btn_bordered{}, Ui.btn_neutral{}, Ui.btn_sm{}], "editor-inspector__add",
@@ -126,17 +126,17 @@ def add_component(+st: W.St) -> Web.HTML<W.Ev>:
     Ui.menu_with(W.Ev, [Ui.menu_end{}], "", [Web.attr{"role", "menu"}, Web.attr{"aria-label", "Add Component"}],
       List.append(&2, Web.HTML<W.Ev>, List.append(&2, Web.HTML<W.Ev>, Co.menu_items(st), Te.menu_items(st)), Ui.menu_item(W.Ev, "mouse-pointer-click", "Rule", W.r_add{}) <> Xs.menu_items(st))))
 
-# ---------- A thing ----------
+# ---------- An actor ----------
 
-def look_sections(+st: W.St, +t: S.Thing) -> List<&2, Web.HTML<W.Ev>>:
+def look_sections(+st: W.St, +t: S.Actor) -> List<&2, Web.HTML<W.Ev>>:
   P.pick_html(S.is_rigged(t), [Sc.animation(st)], P.pick_html(S.is_shown(t), [Sh.material_section(st)], Nil{}))
 
-def thing_body(has: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
+def actor_body(has: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
   match has:
     case False{}:
-      [P.help("Select a thing in the Hierarchy or the viewport, or an asset in the Project window.")]
+      [P.help("Select an actor in the Hierarchy or the viewport, or an asset in the Project window.")]
     case True{}:
-      +t = Sc.thing(st)
+      +t = Sc.actor(st)
       List.append(&2, Web.HTML<W.Ev>, [
         Ui.box(W.Ev, "div", "editor-inspector__component-actions", [], [add_component(st)]),
         Sc.transform(st)],
@@ -161,8 +161,8 @@ def shader_body(+st: W.St, +path: String) -> List<&2, Web.HTML<W.Ev>>:
     P.pick_html(broken, [P.help("This shader could not be used: the Console says why.")],
       P.pick_html(Sh.has_material(st), [
         Ui.button_with(W.Ev, [Ui.btn_filled{}, Ui.btn_sm{}], "", Web.on{Web.click{W.s_apply{id}}} <> P.disabled(String.eq(Sh.shader_of(st), id)), [
-          Web.text{P.pick_text(String.eq(Sh.shader_of(st), id), "Applied to " ++ S.name(Sc.thing(st)), "Apply to " ++ S.name(Sc.thing(st)))}])],
-        [P.help("Select a thing with a material in the Hierarchy to apply this shader to it.")])))
+          Web.text{P.pick_text(String.eq(Sh.shader_of(st), id), "Applied to " ++ S.name(Sc.actor(st)), "Apply to " ++ S.name(Sc.actor(st)))}])],
+        [P.help("Select an actor with a material in the Hierarchy to apply this shader to it.")])))
 
 def folder_body(+st: W.St, +path: String) -> List<&2, Web.HTML<W.Ev>>:
   [P.section("Folder", W.still(st), [P.fact("Name", F.name(path)), P.fact("Path", path),
@@ -218,14 +218,14 @@ def body(asset: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
     case True{}:
       asset_body(st, W.picked_path(W.files(st)))
     case False{}:
-      thing_body(W.in_scene(st), st)
+      actor_body(W.in_scene(st), st)
 
 def title(asset: Bool, +st: W.St) -> String:
   match asset:
     case True{}:
       F.name(W.picked_path(W.files(st)))
     case False{}:
-      P.pick_text(W.in_scene(st), S.name(Sc.thing(st)), "")
+      P.pick_text(W.in_scene(st), S.name(Sc.actor(st)), "")
 
 def panel(+st: W.St) -> Web.HTML<W.Ev>:
   Ui.panel_as(W.Ev, "section", "editor-window editor-inspector",
@@ -304,4 +304,4 @@ def rule_number(+st: W.St, +k: U32, +a: U32, got: Maybe<&2, F32>) -> W.St:
       st
 
 def rule_added(+st: W.St) -> W.St:
-  P.pick_st(W.in_scene(st), ruled(st, Ru.added(W.rules(st), S.name(Sc.thing(st)))), st)
+  P.pick_st(W.in_scene(st), ruled(st, Ru.added(W.rules(st), S.name(Sc.actor(st)))), st)

@@ -5,9 +5,9 @@
 #
 #   scene(name)    scenes/<name>.bend: an empty scene and no rules; the editor fills it (Create in
 #                  the Hierarchy) and Save writes what was made beside it
-#   script(name)   scripts/<name>.bend: a script attached to things (engine/script/me.bend), as
+#   script(name)   scripts/<name>.bend: a script attached to actors (engine/script/me.bend), as
 #                  Unity's MonoBehaviour: its State (no fields yet), initial(), runs(), and start
-#                  and update giving their thing and fields back unchanged
+#                  and update giving their actor and fields back unchanged
 #   system(name)   systems/<name>.bend: start(scene) once when Play starts, update(scene, dt)
 #                  every tick, both giving the scene back unchanged; the project's registry runs it
 #   shader(name)   shaders/<name>.frag.glsl and its settings (.json), one color parameter, read by
@@ -33,31 +33,31 @@ def text(+f: Written) -> String:
 
 def scene(+name: String) -> List<&2, Written>:
   [Written{"scenes/" ++ name ++ ".bend", String.concat([
-    "# The scene ", name, ". Its things are made in the editor (the Hierarchy's Create) and saved\n",
-    "# in saved/", name, ".bend (engine/scene/save.bend); things written here open too.\n\n",
+    "# The scene ", name, ". Its actors are made in the editor (the Hierarchy's Create) and saved\n",
+    "# in saved/", name, ".bend (engine/scene/save.bend); actors written here open too.\n\n",
     "import Base\n",
     "import ../../../engine/scene/scene.bend as S\n",
     "import ../../../engine/script/rule.bend as R\n\n",
     "def start() -> S.Scene:\n",
     "  S.scene([])\n\n",
-    "# What the scene's things do in Play (engine/script/rule.bend).\n",
+    "# What the scene's actors do in Play (engine/script/rule.bend).\n",
     "def rules() -> List<&2, R.Rule>:\n",
     "  []\n"])}]
 
 def script(+name: String) -> List<&2, Written>:
   [Written{"scripts/" ++ name ++ ".bend", String.concat([
-    "# The script ", name, ": what one thing does in Play. Attach it to a thing (the Inspector's\n",
-    "# Add Component > Script); each thing it is on runs its own copy, with its own State.\n",
+    "# The script ", name, ": what one actor does in Play. Attach it to an actor (the Inspector's\n",
+    "# Add Component > Script); each actor it is on runs its own copy, with its own State.\n",
     "#\n",
-    "# Me (engine/script/me.bend) is the thing: Me.position(me), Me.moved(me, by), Me.turned(me, a),\n",
+    "# Me (engine/script/me.bend) is the actor: Me.position(me), Me.moved(me, by), Me.turned(me, a),\n",
     "# Me.tags(me), Me.clicked(me). Me.world(me) is the World at the start of the tick, to read the\n",
     "# others, never to change them (engine/script/world.bend: position_of, first_named, tagged).\n",
     "# To talk to them, declare the project's messages in ../messages.bend and import it with\n",
     "# ../messages_generated.bend as Mail: Mail.send, Mail.broadcast, Mail.received.\n\n",
     "import Base\n",
     "import ../../../engine/script/me.bend as Me\n\n",
-    "# This script's fields: each thing it is on has its own, shown in the Inspector. A field is\n",
-    "# F32, U32, Bool, String, V.V3 or Id.Id (a reference to a thing), written name: Type.\n",
+    "# This script's fields: each actor it is on has its own, shown in the Inspector. A field is\n",
+    "# F32, U32, Bool, String, V.Vector or Id.Id (a reference to an actor), written name: Type.\n",
     "type State is Data:\n",
     "  State{}\n\n",
     "def initial() -> State:\n",
@@ -78,7 +78,7 @@ def system(+name: String) -> List<&2, Written>:
     "# scene to the next one (a system, in Bevy's word). The engine runs every system of the project,\n",
     "# in the order of their file names, after the rules (engine/play/game.bend).\n",
     "#\n",
-    "# A thing is found by its name: S.things(s) lists them, S.at(s, i) and S.put(s, i, t) read and\n",
+    "# An actor is found by its name: S.actors(s) lists them, S.at(s, i) and S.put(s, i, t) read and\n",
     "# write the one at place i (engine/scene/scene.bend).\n\n",
     "import Base\n",
     "import ../../../engine/scene/scene.bend as S\n\n",

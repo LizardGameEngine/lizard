@@ -3,7 +3,7 @@
 # from the source, breaks a law and `bend PROOF.bend` fails.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/world.bend as W
 import ../../engine/scene/camera.bend as Cam
 import ../viewport/gizmo.bend as G
@@ -21,7 +21,7 @@ law reduce_motion_setting_is_the_files:
 
 # LAW: the origin shown is the World's origin.
 law origin_is_the_worlds:
-  {D.origin() == W.origin() : V.V3}
+  {D.origin() == W.origin() : V.Vector}
 
 # LAW: the axes shown are the World's axes, in order.
 law axes_are_the_worlds:

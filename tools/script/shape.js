@@ -46,7 +46,7 @@ function fieldsIn(inner, where) {
   for (const part of parts(body)) {
     const m = /^\s*([a-z_][A-Za-z0-9_]*)\s*:\s*(.+?)\s*$/.exec(part);
     if (!m) return { error: `${where}: a field is written name: Type, and "${part.trim()}" is not` };
-    // A field's kind, from the last part of its type's name (V.V3 -> V3, Id.Id -> Id).
+    // A field's kind, from the last part of its type's name (V.Vector -> Vector, Id.Id -> Id).
     const kind = /^[A-Za-z0-9_.]+$/.test(m[2]) ? Val.field_kind(m[2].split(".").pop()) : "";
     if (!kind) return { error: `${where}: the field ${m[1]} is a ${m[2]}, and a field is ${Val.field_types()}` };
     fields.push({ name: m[1], kind });
@@ -119,13 +119,13 @@ export function mailText(messages) {
 #
 # A script sends and reads the project's messages typed (Msg.Message), and the engine carries them as
 # Values (engine/script/message.bend, engine/script/value.bend):
-#   send(me, to, m)          to one thing, by its id (delivered on the next tick)
-#   broadcast(me, tag, m)    to every thing with a tag
-#   received(me)             what the thing received since the last tick, as Got: from, message
+#   send(me, to, m)          to one actor, by its id (delivered on the next tick)
+#   broadcast(me, tag, m)    to every actor with a tag
+#   received(me)             what the actor received since the last tick, as Got: from, message
 
 import Base
 import ../../engine/scene/id.bend as Id
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/script/value.bend as Val
 import ../../engine/script/message.bend as M
 import ../../engine/script/me.bend as Me
@@ -177,7 +177,7 @@ def Mail.all(ms: List<&2, M.Mail>) -> List<&2, Got>:
     case Con{+h, t}:
       Mail.got(M.from(h), decode(M.body(h)), Mail.all(t))
 
-# What the thing received since the last tick, in the order it was sent.
+# What the actor received since the last tick, in the order it was sent.
 def received(+me: Me.Me) -> List<&2, Got>:
   Mail.all(Me.received(me))
 `;

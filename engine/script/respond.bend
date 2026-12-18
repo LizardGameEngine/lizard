@@ -2,7 +2,7 @@
 #
 #   respond(scene, rules, happenings)
 #
-# For each thing that happened, in order, every rule whose trigger it is does its response, in
+# For each actor that happened, in order, every rule whose trigger it is does its response, in
 # the order the rules are written: the result is the same on every machine (Unity warns that
 # the order of the same event across objects is not reliable; here it is). A response never
 # makes something else happen in the same tick: what it causes is seen by the next tick (Bevy's
@@ -11,18 +11,18 @@
 # References: docs/references/scripting-and-events.md.
 #
 # Limits now:
-# - A rule finds its thing by name: two things with one name both answer.
+# - A rule finds its actor by name: two actors with one name both answer.
 # - Turn turns around the World's up only.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ../anim/figure.bend as Fig
 import ../scene/scene.bend as S
 import ./rule.bend as R
 
-# A response, done to a thing.
+# A response, done to an actor.
 def Resp.look_play(l: S.Look, +clip: U32) -> S.Look:
   match l:
     case S.Rigged{f}:
@@ -32,26 +32,26 @@ def Resp.look_play(l: S.Look, +clip: U32) -> S.Look:
     case S.Hidden{}:
       S.Hidden{}
 
-def apply(+d: R.Response, +t: S.Thing) -> S.Thing:
+def apply(+d: R.Response, +t: S.Actor) -> S.Actor:
   match d:
     case R.Response.Move{by}:
       +p = S.place(t)
       S.with_place(t, Tr.with_position(p, V.add(Tr.position(p), by)))
     case R.Response.Turn{a}:
       +p = S.place(t)
-      S.with_place(t, Tr.with_rotation(p, Q.mul(Q.axis_angle(V.V3{0.0, 1.0, 0.0}, a), Tr.rotation(p))))
+      S.with_place(t, Tr.with_rotation(p, Q.mul(Q.axis_angle(V.Vector{0.0, 1.0, 0.0}, a), Tr.rotation(p))))
     case R.Response.Play{c}:
       S.with_look(t, Resp.look_play(S.look(t), c))
 
-def Resp.if_named(hit: Bool, +d: R.Response, t: S.Thing) -> S.Thing:
+def Resp.if_named(hit: Bool, +d: R.Response, t: S.Actor) -> S.Actor:
   match hit:
     case True{}:
       apply(d, t)
     case False{}:
       t
 
-# Every thing with the rule's name does its response.
-def Resp.on_named(xs: List<&2, S.Thing>, +name: String, +d: R.Response) -> List<&2, S.Thing>:
+# Every actor with the rule's name does its response.
+def Resp.on_named(xs: List<&2, S.Actor>, +name: String, +d: R.Response) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       Nil{}
@@ -59,7 +59,7 @@ def Resp.on_named(xs: List<&2, S.Thing>, +name: String, +d: R.Response) -> List<
       Resp.if_named(String.eq(S.name(h), name), d, h) <> Resp.on_named(t, name, d)
 
 def Resp.do(+s: S.Scene, +r: R.Rule) -> S.Scene:
-  S.with_things(s, Resp.on_named(S.things(s), R.thing(r), R.does(r)))
+  S.with_actors(s, Resp.on_named(S.actors(s), R.actor(r), R.does(r)))
 
 def Resp.clicked(+h: R.Happening, +name: String, +s: S.Scene) -> Bool:
   match h:
@@ -79,7 +79,7 @@ def Resp.started(+h: R.Happening) -> Bool:
 def Resp.answers_when(w: R.Trigger, +r: R.Rule, +h: R.Happening, +s: S.Scene) -> Bool:
   match w:
     case R.Trigger.Clicked{}:
-      Resp.clicked(h, R.thing(r), s)
+      Resp.clicked(h, R.actor(r), s)
     case R.Trigger.Started{}:
       Resp.started(h)
 

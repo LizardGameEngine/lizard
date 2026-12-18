@@ -6,11 +6,11 @@
 # - The picture itself, the sliding between two levels in movement too, is looked at by hand.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/camera.bend as Cam
-import ../../engine/scene/place.bend as Pl
+import ../../engine/core/place.bend as Pl
 import ../../engine/terrain/height.bend as Hi
-import ../../engine/terrain/land.bend as Ld
+import ../../engine/components/landscape.bend as Ls
 import ../../engine/terrain/lod.bend as Lod
 import ../../engine/terrain/patch.bend as Pa
 import ../../engine/render/frame/land.bend as Land
@@ -38,10 +38,10 @@ def cell_u(r: Array<U32> & U32) -> U32:
 # ---------- The squares drawn ----------
 
 def endless() -> Hi.Area:
-  Hi.area(Pl.origin(), Ld.new())
+  Hi.area(Pl.origin(), Ls.new())
 
 def sized() -> Hi.Area:
-  Hi.area(Pl.origin(), Ld.Land{300.0, 12.0, 128.0, False{}})
+  Hi.area(Pl.origin(), Ls.Landscape{300.0, 12.0, 128.0, False{}})
 
 # n frames from the same eye.
 def frames(n: Nat, +l: Land.Loaded, +a: Hi.Area, +f: Lod.From) -> Land.Loaded:
@@ -111,11 +111,11 @@ def covered(+a: Hi.Area, +f: Lod.From) -> Bool:
   spiral(2000n, 0.0, masks(frames(400n, Land.none(), a, f), a, f), f, 1)
 
 def from(+o: Pl.Place, +x: F32, +y: F32, +z: F32) -> Lod.From:
-  Lod.from(o, V.V3{x, y, z}, endless())
+  Lod.from(o, V.Vector{x, y, z}, endless())
 
 # 2,000 km east of the origin.
 def away() -> Pl.Place:
-  Pl.Place{(Pl.center() + 1953 : U32), Pl.center(), V.V3{0.0, 0.0, 0.0}}
+  Pl.Place{(Pl.center() + 1953 : U32), Pl.center(), V.Vector{0.0, 0.0, 0.0}}
 
 # After a walk: the squares of one place, then those missing 900 m farther.
 def walked() -> Bool:
@@ -148,7 +148,7 @@ def count(n: Nat, +i: U32, acc: Array<U32> & U32) -> Array<U32> & U32:
     case 1n+m:
       count(m, (i + 1 : U32), with_cell(acc, i))
 
-def drawn(+a: Hi.Area, +f: Lod.From, +sides: List<&2, V.V3>) -> U32:
+def drawn(+a: Hi.Area, +f: Lod.From, +sides: List<&2, V.Vector>) -> U32:
   cell_u(count(U32.to_nat(Land.cells()), 0, (both(Land.numbers(frames(400n, Land.none(), a, f), Some{a}, f, sides, 0, (Array.new(F32, 13n, 0.0), Array.new(U32, 12n, 0)))), 0)))
 
 # ---------- Two levels where they meet ----------
@@ -179,13 +179,13 @@ def checks() -> List<&2, Check>:
    Check{"from the first frame on there is ground under the eye, and never twice", once(40n, Land.none(), endless(), from(Pl.origin(), 30.0, 2.0, 30.0))},
    Check{"the whole ground takes between 200 and 260 squares, one a frame", (U32.is_gt(steps, 200) && U32.is_lt(steps, 260))},
    Check{"standing still asks for nothing more", Bool.not(Land.loading(frames(1n, frames(400n, Land.none(), endless(), here), endless(), here)))},
-   Check{"a Terrain with a side asks only for the squares it covers", U32.is_lt(until(600n, Land.none(), sized(), here, 0), 80)},
+   Check{"a Landscape with a side asks only for the squares it covers", U32.is_lt(until(600n, Land.none(), sized(), here, 0), 80)},
    Check{"less than half of the ground is in the picture of a camera beside a character, and some is",
      (U32.is_lt((drawn(endless(), Lod.from(Pl.origin(), Cam.eye(cam), endless()), Cam.sides(cam, 1.6)) * 2 : U32), drawn(endless(), Lod.from(Pl.origin(), Cam.eye(cam), endless()), [])) &&
       U32.is_gt(drawn(endless(), Lod.from(Pl.origin(), Cam.eye(cam), endless()), Cam.sides(cam, 1.6)), 20))},
    Check{"two levels have the same number on the same meter",
      (same(0, 0, 0) && same(0, 7, 31) && same(1, 32, 5) && same(3, 12, 19) && same(5, 31, 32))},
-   Check{"things have the depths from -1 to 0.875, and the far ground those from there to 1",
+   Check{"actors have the depths from -1 to 0.875, and the far ground those from there to 1",
      (near(depth(Cam.lens(), Cam.near()), neg(1.0), 0.0001) && near(depth(Cam.lens(), Cam.far()), 0.875, 0.0001) &&
       near(depth(Cam.ground_lens(), Cam.ground_near()), 0.875, 0.0001) && near(depth(Cam.ground_lens(), Cam.ground_far()), 1.0, 0.0001))},
    Check{"no far ground is nearer than its lens begins, nor farther than it ends",

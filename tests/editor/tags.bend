@@ -18,8 +18,8 @@ type Check is Data:
 def id(+i: U32) -> Id.Id:
   Id.Id{i, 0}
 
-def object(+name: String, +tags: List<&2, String>) -> S.Thing:
-  S.with_tags(S.thing(name, Tr.identity(), S.Hidden{}), tags)
+def object(+name: String, +tags: List<&2, String>) -> S.Actor:
+  S.with_tags(S.actor(name, Tr.identity(), S.Hidden{}), tags)
 
 def state_of(up: Web.Update<W.St, W.Ev>) -> W.St:
   Web.update{st, _} = up
@@ -47,8 +47,8 @@ def checks() -> List<&2, Check>:
   +selected = send(start, W.d_tag{id(0), "legacy"})
   +cleared = send(selected, W.d_tag{id(0), ""})
   +created = send(send(send(selected, W.d_tag_open{False{}}), W.d_tag_text{" New tag "}), W.d_tag_add{})
-  +protected = delete(send(start, W.a_thing{2}), "player")
-  +copied = send(send(start, W.a_thing{1}), W.h_copy{id(1)})
+  +protected = delete(send(start, W.an_actor{2}), "player")
+  +copied = send(send(start, W.an_actor{1}), W.h_copy{id(1)})
   +deleted = delete(copied, "crowd")
   +pasted = send(deleted, W.h_paste{Id.none()})
   +unused = delete(deleted, "Unused")

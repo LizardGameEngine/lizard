@@ -1,7 +1,7 @@
-# The script Walk: what one thing does in Play. Attach it to a thing (the Inspector's
-# Add Component > Script); each thing it is on runs its own copy, with its own State.
+# The script Walk: what one actor does in Play. Attach it to an actor (the Inspector's
+# Add Component > Script); each actor it is on runs its own copy, with its own State.
 #
-# Me (engine/script/me.bend) is the thing: Me.position(me), Me.moved(me, by), Me.turned(me, a),
+# Me (engine/script/me.bend) is the actor: Me.position(me), Me.moved(me, by), Me.turned(me, a),
 # Me.tags(me), Me.clicked(me). Me.world(me) is the World at the start of the tick, to read the
 # others, never to change them (engine/script/world.bend: position_of, first_named, tagged).
 # To talk to them, declare the project's messages in ../messages.bend and import it with
@@ -10,8 +10,8 @@
 import Base
 import ../../../engine/script/me.bend as Me
 
-# This script's fields: each thing it is on has its own, shown in the Inspector. A field is
-# F32, U32, Bool, String, V.V3 or Id.Id (a reference to a thing), written name: Type.
+# This script's fields: each actor it is on has its own, shown in the Inspector. A field is
+# F32, U32, Bool, String, V.Vector or Id.Id (a reference to an actor), written name: Type.
 type State is Data:
   State{}
 

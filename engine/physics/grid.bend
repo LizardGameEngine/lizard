@@ -14,7 +14,7 @@
 #   of(xs)               the grid of a list of items, each with where it is and how far it reaches
 #   near(g, p, far)      those that may touch something within `far` meters of p, each once
 #
-# It is made again every tick, from where things are: nothing is remembered and nothing has to be
+# It is made again every tick, from where actors are: nothing is remembered and nothing has to be
 # kept in step.
 #
 # References: docs/references/characters.md.
@@ -22,11 +22,11 @@
 # Limits now:
 # - Squares on the ground, not cubes: people on every floor of a tower share the same ones.
 # - Many bodies in one square all look at each other, as without it.
-# - A thing that looks farther than 29 m around itself looks at everything.
+# - An actor that looks farther than 29 m around itself looks at everything.
 
 import Base
-import ../core/vec.bend as V
-import ../scene/place.bend as Pl
+import ../core/vector.bend as V
+import ../core/place.bend as Pl
 
 # One square holds a person: judged by eye. Smaller, and a step looks at more of them; larger, and
 # each holds more people. A cell of the World (1,024 m) is a whole number of turns

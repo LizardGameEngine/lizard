@@ -9,6 +9,6 @@ import ../../../mannequin/scene.bend as Mannequin
 def start() -> S.Scene:
   Mannequin.start()
 
-# What the scene's things do in Play (engine/script/rule.bend).
+# What the scene's actors do in Play (engine/script/rule.bend).
 def rules() -> List<&2, R.Rule>:
   []

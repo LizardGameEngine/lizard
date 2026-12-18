@@ -1,10 +1,10 @@
-# The scripts attached to the thing selected, in the Inspector (engine/script/attach.bend), as
+# The scripts attached to the actor selected, in the Inspector (engine/script/attach.bend), as
 # Unity's Inspector shows a MonoBehaviour: one section for each, titled with the script's name,
 # with where it runs, its fields, and Remove. Add Component > Script lists the project's scripts
 # (its registry's, PROJECT.bend's offers); a new attachment gets the script's initial() fields.
 #
 # A field is drawn by its kind (engine/script/value.bend): a number (F32 or U32), a switch (Bool),
-# a text (String), three numbers (a V3), or a menu of the scene's things (a reference, Id.Id), as
+# a text (String), three numbers (a Vector), or a menu of the scene's actors (a reference, Id.Id), as
 # Unity's object field takes a scene object. A field's name is shown with a capital first letter.
 #
 # Every change marks the scene as not saved: Save writes the attachments with the scene
@@ -13,12 +13,12 @@
 #
 # Limits now:
 # - A script's fields are edited here, not its code (the script editor, editor/code/, edits that).
-# - Attachments cannot be reordered; a thing's scripts run in the order they were added.
+# - Attachments cannot be reordered; an actor's scripts run in the order they were added.
 
 import Base
 import ../../node_modules/bend-ui/Web.bend as Web
 import ../../node_modules/bend-ui/UI.bend as Ui
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/scene.bend as S
 import ../../engine/scene/id.bend as Id
 import ../../engine/script/attach.bend as At
@@ -54,34 +54,34 @@ def Xs.axis(+k: U32, +field: String, +a: U32, +name: String, +x: F32) -> Web.HTM
     [Web.attr{"id", Xs.id(k, field) ++ "-" ++ name},
      Web.attr{"aria-label", Xs.nice(field) ++ " " ++ name}]))
 
-def Xs.vec(+k: U32, +field: String, +v: V.V3) -> Web.HTML<W.Ev>:
+def Xs.vec(+k: U32, +field: String, +v: V.Vector) -> Web.HTML<W.Ev>:
   P.vector_row(Xs.nice(field), [
     Xs.axis(k, field, 0, "X", V.x(v)), Xs.axis(k, field, 1, "Y", V.y(v)), Xs.axis(k, field, 2, "Z", V.z(v))])
 
-def Xs.thing_items(xs: List<&2, S.Thing>, +k: U32, +field: String, +n: U32, +now: Id.Id) -> List<&2, Web.HTML<W.Ev>>:
+def Xs.actor_items(xs: List<&2, S.Actor>, +k: U32, +field: String, +n: U32, +now: Id.Id) -> List<&2, Web.HTML<W.Ev>>:
   match xs:
     case Nil{}:
       Nil{}
     case Con{+h, t}:
       Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitemradio"}, Web.attr{"aria-checked", Ui.bool_text(Id.same(S.id(h), now))},
         Web.on{Web.click{W.x_ref{k, field, n}}}], [
-        Web.node{"span", [], [Web.text{S.name(h)}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "menu__check", [], "check")]} <> Xs.thing_items(t, k, field, (n + 1 : U32), now)
+        Web.node{"span", [], [Web.text{S.name(h)}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "menu__check", [], "check")]} <> Xs.actor_items(t, k, field, (n + 1 : U32), now)
 
-def Xs.name_in(m: Maybe<&2, S.Thing>) -> String:
+def Xs.name_in(m: Maybe<&2, S.Actor>) -> String:
   match m:
     case Some{t}:
       S.name(t)
     case None{}:
       "None"
 
-# A reference: a menu of the scene's things, and None.
+# A reference: a menu of the scene's actors, and None.
 def Xs.ref(+st: W.St, +k: U32, +field: String, +now: Id.Id) -> Web.HTML<W.Ev>:
   +label = Xs.nice(field)
   +shown = Xs.name_in(S.find(W.scene(st), now))
   P.property_menu(label, shown, label,
     Web.node{"button", [Web.attr{"class", "menu__item"}, Web.attr{"type", "button"}, Web.attr{"role", "menuitemradio"}, Web.attr{"aria-checked", Ui.bool_text(Id.is_none(now))},
       Web.on{Web.click{W.x_ref{k, field, U32.from_nat(S.count(W.scene(st)))}}}], [Web.node{"span", [], [Web.text{"None"}]}, Ui.icon_with(W.Ev, [Ui.icon_sm{}], "menu__check", [], "check")]} <>
-    Xs.thing_items(S.things(W.scene(st)), k, field, 0, now))
+    Xs.actor_items(S.actors(W.scene(st)), k, field, 0, now))
 
 def Xs.field(+st: W.St, +k: U32, +field: String, +v: Val.Value) -> Web.HTML<W.Ev>:
   match v:
@@ -126,12 +126,12 @@ def Xs.sections_go(+st: W.St, as: List<&2, At.Attached>, +k: U32) -> List<&2, We
     case Con{+h, t}:
       Xs.section(st, k, h) <> Xs.sections_go(st, t, (k + 1 : U32))
 
-def thing_of(+st: W.St) -> S.Thing:
+def actor_of(+st: W.St) -> S.Actor:
   S.at(W.scene(st), W.selected(st))
 
-# A section for every script attached to the thing selected.
+# A section for every script attached to the actor selected.
 def sections(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
-  Xs.sections_go(st, S.scripts(thing_of(st)), 0)
+  Xs.sections_go(st, S.scripts(actor_of(st)), 0)
 
 def Xs.offer_items(os: List<&2, At.Offer>) -> List<&2, Web.HTML<W.Ev>>:
   match os:
@@ -149,16 +149,16 @@ def menu_items(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
 def Xs.is_editing(+st: W.St) -> Bool:
   U32.is_eq(W.play_mode(st), 0)
 
-# The thing selected with these attachments: the scene changed, and something to save.
+# The actor selected with these attachments: the scene changed, and something to save.
 def Xs.with_attached(+st: W.St, +as: List<&2, At.Attached>) -> W.St:
-  P.pick_st(Xs.is_editing(st), W.with_dirty(W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_scripts(thing_of(st), as))), True{}), st)
+  P.pick_st(Xs.is_editing(st), W.with_dirty(W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_scripts(actor_of(st), as))), True{}), st)
 
 def Xs.add_if(allowed: Bool, +st: W.St, +i: U32, +offer: At.Offer) -> W.St:
   match allowed:
     case True{}:
       +target = W.chosen(st, i)
       +attachment : At.Attached = At.Attached{At.kind_name(offer), At.kind_defaults(offer)}
-      Xs.with_attached(target, List.append(&2, At.Attached, S.scripts(thing_of(target)), [attachment]))
+      Xs.with_attached(target, List.append(&2, At.Attached, S.scripts(actor_of(target)), [attachment]))
     case False{}:
       st
 
@@ -172,12 +172,12 @@ def added(+st: W.St, +name: String) -> W.St:
 
 # Attachment k removed.
 def dropped(+st: W.St, +k: U32) -> W.St:
-  Xs.with_attached(st, At.drop(S.scripts(thing_of(st)), k))
+  Xs.with_attached(st, At.drop(S.scripts(actor_of(st)), k))
 
 # Attachment k with field `field` set to x.
 def set_field(+st: W.St, +k: U32, +field: String, +x: Val.Value) -> W.St:
-  +a = At.nth(S.scripts(thing_of(st)), k)
-  Xs.with_attached(st, At.put(S.scripts(thing_of(st)), k, At.with_fields(a, Val.with_field(At.fields(a), field, x))))
+  +a = At.nth(S.scripts(actor_of(st)), k)
+  Xs.with_attached(st, At.put(S.scripts(actor_of(st)), k, At.with_fields(a, Val.with_field(At.fields(a), field, x))))
 
 def Xs.set_num(+st: W.St, +k: U32, +field: String, got: Maybe<&2, F32>) -> W.St:
   match got:
@@ -199,13 +199,13 @@ def numbered(+st: W.St, +k: U32, +field: String, +text: String) -> W.St:
 def counted(+st: W.St, +k: U32, +field: String, +text: String) -> W.St:
   Xs.set_int(st, k, field, U32.read(text))
 
-def Xs.with_axis(+v: V.V3, +a: U32, +x: F32) -> V.V3:
-  V.V3{P.pick_f(U32.is_eq(a, 0), x, V.x(v)), P.pick_f(U32.is_eq(a, 1), x, V.y(v)), P.pick_f(U32.is_eq(a, 2), x, V.z(v))}
+def Xs.with_axis(+v: V.Vector, +a: U32, +x: F32) -> V.Vector:
+  V.Vector{P.pick_f(U32.is_eq(a, 0), x, V.x(v)), P.pick_f(U32.is_eq(a, 1), x, V.y(v)), P.pick_f(U32.is_eq(a, 2), x, V.z(v))}
 
 def Xs.set_axis(+st: W.St, +k: U32, +field: String, +a: U32, got: Maybe<&2, F32>) -> W.St:
   match got:
     case Some{x}:
-      set_field(st, k, field, Val.Value.Vec{Xs.with_axis(Val.vec(Val.at(At.fields(At.nth(S.scripts(thing_of(st)), k)), field)), a, x)})
+      set_field(st, k, field, Val.Value.Vec{Xs.with_axis(Val.vec(Val.at(At.fields(At.nth(S.scripts(actor_of(st)), k)), field)), a, x)})
     case None{}:
       st
 
@@ -219,6 +219,6 @@ def Xs.pick_id(c: Bool, +a: Id.Id, +b: Id.Id) -> Id.Id:
     case False{}:
       b
 
-# A reference set to the scene's thing n (none, when n is past the last).
+# A reference set to the scene's actor n (none, when n is past the last).
 def referred(+st: W.St, +k: U32, +field: String, +n: U32) -> W.St:
   set_field(st, k, field, Val.Value.Ref{Xs.pick_id(U32.is_lt(n, U32.from_nat(S.count(W.scene(st)))), S.id(S.at(W.scene(st), n)), Id.none())})

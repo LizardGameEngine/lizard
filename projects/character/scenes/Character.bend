@@ -18,8 +18,8 @@ import ../arm.bend as Arm
 
 def start() -> S.Scene:
   S.scene([
-    S.thing("Arm", Tr.identity(), S.Rigged{Fig.make(Arm.skeleton(), "", Arm.rules())})])
+    S.actor("Arm", Tr.identity(), S.Rigged{Fig.make(Arm.skeleton(), "", Arm.rules())})])
 
-# What the scene's things do in Play (engine/script/rule.bend).
+# What the scene's actors do in Play (engine/script/rule.bend).
 def rules() -> List<&2, R.Rule>:
   []

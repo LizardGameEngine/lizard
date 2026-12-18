@@ -1,33 +1,33 @@
-# Sync: a scene as the GPU's things (docs/render-plan.md, A3: the work done when the scene
+# Sync: a scene as the GPU's actors (docs/render-plan.md, A3: the work done when the scene
 # changes, not every frame).
 #
 # From a scene and the page's assets it makes a Plan and the commands that put it on the GPU:
 #
-#   Plan      what is drawn and where each thing's numbers are in the frame block: an Item for
-#             every thing with a mesh and a material, a Rig for every character
+#   Plan      what is drawn and where each actor's numbers are in the frame block: an Item for
+#             every actor with a mesh and a material, a Rig for every character
 #   made      the commands of a new scene: every mesh, picture, pipeline and bind, and the pass
 #   remade    the same without the meshes and the pictures (a material changed, bones were shown
 #             or hidden)
 #
 # A pass draws in this order, as platform/web/draw.js did before it: the characters' skins, then
-# the things with a material, pushed back a little (engine/render/mesh.bend's depth_offset), both
+# the actors with a material, pushed back a little (engine/render/mesh.bend's depth_offset), both
 # with the depth test; then the lines of the World, tested against them but writing no depth; then
 # the characters' bones, with no depth test, so they show through a skin.
 #
-# A thing's uniforms are bound once it is known which ones its program kept: the bind of an Item
+# An actor's uniforms are bound once it is known which ones its program kept: the bind of an Item
 # is made by engine/render/render.bend when the driver answers that the pipeline linked.
 #
-# Numbers a thing is given (its id on the GPU): 1 to 6 are the World's lines and the three
+# Numbers an actor is given (its id on the GPU): 1 to 6 are the World's lines and the three
 # programs every scene has; 64 + k is skin k's mesh and 1024 + 64 k + p its part p's picture;
-# 65536 + 64 i + n belongs to thing i of the scene (n: 0 its mesh, 1 its pipeline, 2 its bind,
+# 65536 + 64 i + n belongs to actor i of the scene (n: 0 its mesh, 1 its pipeline, 2 its bind,
 # 3 its bone matrices, 4 its bone lines, 8 + p the bind of its skin's part p).
 #
-# The ground of a Terrain (engine/terrain/) is drawn with the things that have a material, when the
+# The ground of a Landscape (engine/terrain/) is drawn with the actors that have a material, when the
 # scene has one: frame/land.bend. Its numbers come first in the frame block, and its ids above 2^31
 # are kept when a scene is made again, so its squares are worked out once.
 #
 # Limits now:
-# - A scene is put on the GPU whole again when its list of things changes: nothing is compared
+# - A scene is put on the GPU whole again when its list of actors changes: nothing is compared
 #   with what was there (the driver keeps files, pictures and linked programs, so nothing is
 #   fetched or compiled twice). render-plan.md's gpu/patch.bend is for when that costs.
 # - At most 960 skins, 64 parts in a skin, and 56 parts drawn per character.
@@ -48,7 +48,7 @@ import ../../scene/scene.bend as S
 import ../../scene/world.bend as W
 import ../../scene/hierarchy.bend as H
 import ../../scene/spatial.bend as Sp
-import ../../scene/place.bend as Pl
+import ../../core/place.bend as Pl
 import ../../anim/figure.bend as Fig
 
 # Ids
@@ -67,7 +67,7 @@ def skin_mesh(+k: U32) -> U32:
 def skin_texture(+k: U32, +p: U32) -> U32:
   (1024 + k * 64 + p : U32)
 
-def of_thing(+i: U32, +n: U32) -> U32:
+def of_actor(+i: U32, +n: U32) -> U32:
   (65536 + i * 64 + n : U32)
 
 def its_mesh() -> U32: 0
@@ -77,7 +77,7 @@ def its_bones() -> U32: 3
 def its_lines() -> U32: 4
 def its_part() -> U32: 8
 
-# The `vis` cell that is always 1, the one that says thing i is drawn (it is enabled, and so is
+# The `vis` cell that is always 1, the one that says actor i is drawn (it is enabled, and so is
 # everything above it), and the one that says its skin is drawn too (its files have arrived).
 def vis_always() -> U32: 0
 
@@ -87,7 +87,7 @@ def vis_drawn(+i: U32) -> U32:
 def vis_skin(+i: U32) -> U32:
   (2 + i * 2 : U32)
 
-# How many `vis` cells a scene of n things needs.
+# How many `vis` cells a scene of n actors needs.
 def vis_cells(+n: U32) -> U32:
   (1 + n * 2 : U32)
 
@@ -98,22 +98,22 @@ def vis_cells(+n: U32) -> U32:
 type Hold is Data:
   Hold{name: String, count: U32}
 
-# A thing with a mesh and a material: its place in the scene's list, the shader file it uses (""
+# An actor with a mesh and a material: its place in the scene's list, the shader file it uses (""
 # for a graph), its fragment program, the values it holds, how many indices its mesh has, where
 # its numbers begin in the frame block (its matrix, then each value), and what is wrong with its
 # shader ("" when nothing is: then the program is the missing material's).
 type Item is Data:
-  Item{thing: U32, shader: String, frag: String, holds: List<&2, Hold>, indices: U32, at: U32, problem: String}
+  Item{actor: U32, shader: String, frag: String, holds: List<&2, Hold>, indices: U32, at: U32, problem: String}
 
 # A character: its place in the scene's list, its skin (no name: none) and the skin's place in
 # the assets, how many numbers its bone lines are, whether they are shown, and where its bone
 # matrices (two poses of them, frame/crowd.bend), its parts' "has a picture" numbers and its bone
 # lines begin in the frame block.
 type Rig is Data:
-  Rig{thing: U32, skin: As.Skin, index: U32, lines: U32, shown: Bool, palette: U32, flags: U32, lines_at: U32}
+  Rig{actor: U32, skin: As.Skin, index: U32, lines: U32, shown: Bool, palette: U32, flags: U32, lines_at: U32}
 
 type Plan is Data:
-  Plan{items: List<&2, Item>, rigs: List<&2, Rig>, floats: U32, things: U32, land: Bool}
+  Plan{items: List<&2, Item>, rigs: List<&2, Rig>, floats: U32, actors: U32, land: Bool}
 
 def none() -> Plan:
   Plan{Nil{}, Nil{}, B.head(), 0, False{}}
@@ -130,24 +130,24 @@ def floats(p: Plan) -> U32:
   Plan{_, _, f, _, _} = p
   f
 
-def things(p: Plan) -> U32:
+def actors(p: Plan) -> U32:
   Plan{_, _, _, n, _} = p
   n
 
-# Does the scene have a Terrain?
+# Does the scene have a Landscape?
 def land(p: Plan) -> Bool:
   Plan{_, _, _, _, l} = p
   l
 
-# The `vis` cells of the ground's squares: after the things'.
+# The `vis` cells of the ground's squares: after the actors'.
 def vis_land(+p: Plan) -> U32:
-  vis_cells(things(p))
+  vis_cells(actors(p))
 
 # How many `vis` cells a plan needs.
 def cells(+p: Plan) -> U32:
   (vis_land(p) + Bool.pick(U32, land(p), Land.cells(), 0) : U32)
 
-def item_thing(it: Item) -> U32:
+def item_actor(it: Item) -> U32:
   Item{i, _, _, _, _, _, _} = it
   i
 
@@ -212,14 +212,14 @@ def Sync.pick_item(c: Bool, a: Item, b: Item) -> Item:
     case False{}:
       b
 
-# The missing material in a thing's place, with what was wrong.
+# The missing material in an actor's place, with what was wrong.
 def fallen(+i: U32, +indices: U32, +at: U32, +problem: String) -> Item:
   Item{i, "", Mat.frag(Mat.missing()), Nil{}, indices, at, problem}
 
 def missing_shader() -> String:
   "The shader is missing from this project's catalog."
 
-# A thing's material as an Item (not placed yet). A shader file with a problem, or one the
+# An actor's material as an Item (not placed yet). A shader file with a problem, or one the
 # project does not have, gives the missing material and says why.
 def Sync.imported(+i: U32, +n: U32, +id: String, +as: As.Assets) -> Item:
   +bad = A.problem_of(As.problems(as), id)
@@ -244,7 +244,7 @@ def Sync.item_if(shown: Bool, +i: U32, +l: S.Look, +as: As.Assets) -> List<&2, I
     case False{}:
       Nil{}
 
-def Sync.items(xs: List<&2, S.Thing>, +i: U32, +as: As.Assets) -> List<&2, Item>:
+def Sync.items(xs: List<&2, S.Actor>, +i: U32, +as: As.Assets) -> List<&2, Item>:
   match xs:
     case Nil{}:
       Nil{}
@@ -269,7 +269,7 @@ def Sync.items_end(xs: List<&2, Item>, +at: U32) -> U32:
 def Sync.parts(s: As.Skin) -> U32:
   U32.from_nat(List.length(&2, As.Part, As.skin_parts(s)))
 
-def Sync.rig_if(rigged: Bool, +i: U32, +s: S.Scene, +t: S.Thing, +as: As.Assets) -> List<&2, Rig>:
+def Sync.rig_if(rigged: Bool, +i: U32, +s: S.Scene, +t: S.Actor, +as: As.Assets) -> List<&2, Rig>:
   match rigged:
     case True{}:
       +f = S.figure(S.look(t))
@@ -279,7 +279,7 @@ def Sync.rig_if(rigged: Bool, +i: U32, +s: S.Scene, +t: S.Thing, +as: As.Assets)
     case False{}:
       Nil{}
 
-def Sync.rigs(xs: List<&2, S.Thing>, +i: U32, +s: S.Scene, +as: As.Assets) -> List<&2, Rig>:
+def Sync.rigs(xs: List<&2, S.Actor>, +i: U32, +s: S.Scene, +as: As.Assets) -> List<&2, Rig>:
   match xs:
     case Nil{}:
       Nil{}
@@ -319,8 +319,8 @@ def Sync.rigs_end(xs: List<&2, Rig>, +at: U32) -> U32:
       Sync.rigs_end(t, (at + Sync.rig_width(sk, n) : U32))
 
 def plan(+s: S.Scene, +as: As.Assets) -> Plan:
-  +its = Sync.items(S.things(s), 0, as)
-  +rgs = Sync.rigs(S.things(s), 0, s, as)
+  +its = Sync.items(S.actors(s), 0, as)
+  +rgs = Sync.rigs(S.actors(s), 0, s, as)
   +has = Gr.has(s)
   +from = (B.head() + Bool.pick(U32, has, Land.floats(), 0) : U32)
   +mid = Sync.items_end(its, from)
@@ -347,7 +347,7 @@ def item_indices(it: Item) -> U32:
   n
 
 def Sync.same_item(+a: Item, +b: Item) -> Bool:
-  (U32.is_eq(item_thing(a), item_thing(b)) && String.eq(item_shader(a), item_shader(b)) && String.eq(item_frag(a), item_frag(b))
+  (U32.is_eq(item_actor(a), item_actor(b)) && String.eq(item_shader(a), item_shader(b)) && String.eq(item_frag(a), item_frag(b))
     && Sync.same_holds(item_holds(a), item_holds(b)) && U32.is_eq(item_indices(a), item_indices(b)) && U32.is_eq(item_at(a), item_at(b)))
 
 def Sync.same_items(a: List<&2, Item>, b: List<&2, Item>) -> Bool:
@@ -385,7 +385,7 @@ def Sync.same_rigs(a: List<&2, Rig>, b: List<&2, Rig>) -> Bool:
           (Sync.same_rig(h, g) && Sync.same_rigs(t, u))
 
 def same(+p: Plan, +q: Plan) -> Bool:
-  (Sync.same_items(items(p), items(q)) && Sync.same_rigs(rigs(p), rigs(q)) && U32.is_eq(things(p), things(q)) && Sync.same_bool(land(p), land(q)))
+  (Sync.same_items(items(p), items(q)) && Sync.same_rigs(rigs(p), rigs(q)) && U32.is_eq(actors(p), actors(q)) && Sync.same_bool(land(p), land(q)))
 
 def Sync.keep_if(c: Bool, +it: Item) -> List<&2, Item>:
   match c:
@@ -411,7 +411,7 @@ def pick_u32(c: Bool, +a: U32, +b: U32) -> U32:
 def one_if(c: Bool) -> U32:
   pick_u32(c, 1, 0)
 
-def rig_thing(r: Rig) -> U32:
+def rig_actor(r: Rig) -> U32:
   Rig{i, _, _, _, _, _, _, _} = r
   i
 
@@ -448,7 +448,7 @@ def rig_lines_at(r: Rig) -> U32:
   Rig{_, _, _, _, _, _, _, a} = r
   a
 
-# The items of thing i (none or one), not placed: what Sync.item_if makes for a thing.
+# The items of actor i (none or one), not placed: what Sync.item_if makes for an actor.
 def Sync.unplaced(xs: List<&2, Item>, +i: U32) -> List<&2, Item>:
   match xs:
     case Nil{}:
@@ -466,23 +466,23 @@ def Sync.bones_as_planned(rs: List<&2, Rig>, +s: S.Scene) -> Bool:
       Rig{i, _, _, _, shown, _, _, _} = h
       (Sync.same_bool(shown, Fig.shows_bones(S.figure(S.look(S.at(s, i))))) && Sync.bones_as_planned(t, s))
 
-# Is the scene, after thing i changed, still drawn as the plan says? A thing whose shader fell to
+# Is the scene, after actor i changed, still drawn as the plan says? An actor whose shader fell to
 # the missing material is never: its material is tried again.
 def unchanged(+p: Plan, +s: S.Scene, +i: U32, +as: As.Assets) -> Bool:
   +t = S.at(s, i)
   (Sync.same_items(Sync.item_if(S.is_shown(t), i, S.look(t), as), Sync.unplaced(items(p), i))
-    && Sync.bones_as_planned(rigs(p), s) && U32.is_eq(things(p), U32.from_nat(S.count(s))) && Sync.same_bool(land(p), Gr.has(s)))
+    && Sync.bones_as_planned(rigs(p), s) && U32.is_eq(actors(p), U32.from_nat(S.count(s))) && Sync.same_bool(land(p), Gr.has(s)))
 
 def Sync.with(xs: List<&2, Item>, +it: Item) -> List<&2, Item>:
   match xs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      Sync.pick_item(U32.is_eq(item_thing(h), item_thing(it)), it, h) <> Sync.with(t, it)
+      Sync.pick_item(U32.is_eq(item_actor(h), item_actor(it)), it, h) <> Sync.with(t, it)
 
-# The plan with the item of the same thing replaced.
+# The plan with the item of the same actor replaced.
 def with_item(+p: Plan, +it: Item) -> Plan:
-  Plan{Sync.with(items(p), it), rigs(p), floats(p), things(p), land(p)}
+  Plan{Sync.with(items(p), it), rigs(p), floats(p), actors(p), land(p)}
 
 # The item whose pipeline has this id (none or one).
 def item_of_pipeline(xs: List<&2, Item>, +id: U32) -> List<&2, Item>:
@@ -490,7 +490,7 @@ def item_of_pipeline(xs: List<&2, Item>, +id: U32) -> List<&2, Item>:
     case Nil{}:
       Nil{}
     case +h <> t:
-      List.append(&2, Item, Sync.keep_if(U32.is_eq(of_thing(item_thing(h), its_pipeline()), id), h), item_of_pipeline(t, id))
+      List.append(&2, Item, Sync.keep_if(U32.is_eq(of_actor(item_actor(h), its_pipeline()), id), h), item_of_pipeline(t, id))
 
 # The commands
 # ============
@@ -583,11 +583,11 @@ def Sync.mesh_if(shown: Bool, +i: U32, +l: S.Look) -> List<&2, G.Cmd>:
   match shown:
     case True{}:
       +sh = S.shape(l)
-      [G.Mesh{of_thing(i, its_mesh()), mesh_layout(), G.Numbers{M.vertices(sh), M.indices(sh)}}]
+      [G.Mesh{of_actor(i, its_mesh()), mesh_layout(), G.Numbers{M.vertices(sh), M.indices(sh)}}]
     case False{}:
       Nil{}
 
-def Sync.meshes(xs: List<&2, S.Thing>, +i: U32) -> List<&2, G.Cmd>:
+def Sync.meshes(xs: List<&2, S.Actor>, +i: U32) -> List<&2, G.Cmd>:
   match xs:
     case Nil{}:
       Nil{}
@@ -600,7 +600,7 @@ def Sync.pipelines(xs: List<&2, Item>) -> List<&2, G.Cmd>:
       Nil{}
     case h <> t:
       Item{i, _, f, _, _, _, _} = h
-      G.Pipeline{of_thing(i, its_pipeline()), Glsl.mesh_vert(), f, False{}, mesh_depth(), True{}} <> Sync.pipelines(t)
+      G.Pipeline{of_actor(i, its_pipeline()), Glsl.mesh_vert(), f, False{}, mesh_depth(), True{}} <> Sync.pipelines(t)
 
 # The picture of a part's place in its skin; 0 (none) for a part without one.
 def Sync.picture_id(has: Bool, +k: U32, +p: U32) -> U32:
@@ -616,11 +616,11 @@ def Sync.part_binds(ps: List<&2, As.Part>, +i: U32, +k: U32, +p: U32, +flags: U3
       Nil{}
     case h <> t:
       As.Part{_, _, url} = h
-      G.Bind{of_thing(i, (its_part() + p : U32)), skin_pipeline(),
+      G.Bind{of_actor(i, (its_part() + p : U32)), skin_pipeline(),
         [G.Floats{"u_vp", B.vp(), 16},
          G.Floats{"u_place", (flags - own() : U32), 16},
          G.Floats{"u_pose", (flags - own() + pose_at() : U32), 3},
-         G.Sampler{"u_bones", 1, of_thing(i, its_bones())},
+         G.Sampler{"u_bones", 1, of_actor(i, its_bones())},
          G.Sampler{"u_tex", 0, Sync.picture_id(Bool.not(String.is_empty(url)), k, p)},
          G.Floats{"u_textured", (flags + p : U32), 1},
          G.Floats{"u_tint", B.tint(), 3},
@@ -630,14 +630,14 @@ def Sync.part_binds(ps: List<&2, As.Part>, +i: U32, +k: U32, +p: U32, +flags: U3
 def Sync.skinned_if(has: Bool, +i: U32, +sk: As.Skin, +k: U32, +palette: U32, +flags: U32) -> List<&2, G.Cmd>:
   match has:
     case True{}:
-      G.Texture{of_thing(i, its_bones()), G.Texels{4, (As.skin_bones(sk) * 2 : U32), palette, (flags - own() + rows_at() : U32)}} <> Sync.part_binds(As.skin_parts(sk), i, k, 0, flags)
+      G.Texture{of_actor(i, its_bones()), G.Texels{4, (As.skin_bones(sk) * 2 : U32), palette, (flags - own() + rows_at() : U32)}} <> Sync.part_binds(As.skin_parts(sk), i, k, 0, flags)
     case False{}:
       Nil{}
 
 def Sync.lines_if(has: Bool, +i: U32, +at: U32, +n: U32) -> List<&2, G.Cmd>:
   match has:
     case True{}:
-      [G.Mesh{of_thing(i, its_lines()), line_layout(), G.Stream{at, n}}]
+      [G.Mesh{of_actor(i, its_lines()), line_layout(), G.Stream{at, n}}]
     case False{}:
       Nil{}
 
@@ -659,7 +659,7 @@ def Sync.part_draws(ps: List<&2, As.Part>, +i: U32, +k: U32, +p: U32) -> List<&2
       Nil{}
     case h <> t:
       As.Part{first, count, _} = h
-      G.Draw{skin_mesh(k), first, count, skin_pipeline(), of_thing(i, (its_part() + p : U32)), vis_skin(i)} <> Sync.part_draws(t, i, k, (p + 1 : U32))
+      G.Draw{skin_mesh(k), first, count, skin_pipeline(), of_actor(i, (its_part() + p : U32)), vis_skin(i)} <> Sync.part_draws(t, i, k, (p + 1 : U32))
 
 def Sync.skin_draws(xs: List<&2, Rig>) -> List<&2, G.Draw>:
   match xs:
@@ -675,12 +675,12 @@ def Sync.item_draws(xs: List<&2, Item>) -> List<&2, G.Draw>:
       Nil{}
     case h <> t:
       Item{+i, _, _, _, n, _, _} = h
-      G.Draw{of_thing(i, its_mesh()), 0, n, of_thing(i, its_pipeline()), of_thing(i, its_bind()), vis_drawn(i)} <> Sync.item_draws(t)
+      G.Draw{of_actor(i, its_mesh()), 0, n, of_actor(i, its_pipeline()), of_actor(i, its_bind()), vis_drawn(i)} <> Sync.item_draws(t)
 
 def Sync.bone_draw_if(shown: Bool, +i: U32, +n: U32) -> List<&2, G.Draw>:
   match shown:
     case True{}:
-      [G.Draw{of_thing(i, its_lines()), 0, (n / 6 : U32), bone_pipeline(), bone_bind(), vis_drawn(i)}]
+      [G.Draw{of_actor(i, its_lines()), 0, (n / 6 : U32), bone_pipeline(), bone_bind(), vis_drawn(i)}]
     case False{}:
       Nil{}
 
@@ -728,7 +728,7 @@ def remade(+p: Plan) -> List<&2, G.Cmd>:
   List.append(&2, G.Cmd, Sync.rig_cmds(rigs(p)),
   List.append(&2, G.Cmd, Sync.land_cmds(land(p)), [pass(p)]))))
 
-# The same for a plan whose scene has a Terrain and the one before did not.
+# The same for a plan whose scene has a Landscape and the one before did not.
 def landed(+p: Plan) -> List<&2, G.Cmd>:
   List.append(&2, G.Cmd, Land.made(), remade(p))
 
@@ -737,4 +737,4 @@ def made(+s: S.Scene, +as: As.Assets, +p: Plan, +kept: Bool) -> List<&2, G.Cmd>:
   G.Reset{Bool.pick(U32, kept, Land.ids(), 4294967295)} <> Sync.grid() <>
   List.append(&2, G.Cmd, Sync.land_made((land(p) && Bool.not(kept))),
   List.append(&2, G.Cmd, Sync.skins(As.skins(as), 0, rigs(p)),
-  List.append(&2, G.Cmd, Sync.meshes(S.things(s), 0), remade(p))))
+  List.append(&2, G.Cmd, Sync.meshes(S.actors(s), 0), remade(p))))

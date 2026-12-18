@@ -37,7 +37,7 @@ function described(skins, shaders) {
     list((shaders.diagnostics ?? []).map((d) => Assets.problem(d.path, d.message))));
 }
 
-// A renderer for `canvas`, ready for the things of `opening`. `redraw` is called when something
+// A renderer for `canvas`, ready for the actors of `opening`. `redraw` is called when something
 // arrives late (a skin's file, a picture) and the picture must be drawn again.
 export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redraw = () => {} } = {}) {
   const backend = createBackend(canvas, { antialias: Render.antialias() });
@@ -120,9 +120,9 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
       backend.frame(block, vis);
       if (Render.loading(state)) redraw();
     },
-    // The scene's list of things changed (a thing made or deleted).
+    // The scene's list of actors changed (an actor made or deleted).
     rebuild(scene) { took(Render.rebuild(state, scene)); },
-    // Thing i of `scene` changed. Answers what is wrong with its shader ("" when nothing is).
+    // Actor i of `scene` changed. Answers what is wrong with its shader ("" when nothing is).
     edited(scene, i) {
       took(Render.edited(state, scene, i));
       return Render.problem(state, i);

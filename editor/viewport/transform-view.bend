@@ -1,6 +1,6 @@
 # The selected object's Transform handles on screen, and its Collider's outline under them, as a page written in Bend (Bend-UI's
 # Web.bend): an SVG over the scene, drawn from transform-gizmo.bend's paths. The page keeps what
-# it draws from (the selected thing, the tool, the camera and the scene's size, handed over
+# it draws from (the selected actor, the tool, the camera and the scene's size, handed over
 # before each picture) and the drag that owns the pointer.
 #
 #   start()                           nothing selected
@@ -9,7 +9,7 @@
 #   press_event(x, y)                 the pointer went down on the scene at (x, y)
 #   holding(state)                    a handle took that press
 #   moved(state, x, y)                the pointer moved to (x, y) while a handle is held: the
-#                                     event the workspace gets (the thing's new Transform)
+#                                     event the workspace gets (the actor's new Transform)
 #   release_event()                   the pointer was let go
 #
 # Limits now:
@@ -53,7 +53,7 @@ def holding(+st: St) -> Bool:
   Seen{_, _, _, _, _, drag, _} = st
   View.is_some(drag)
 
-# The handle under a press, if the selected thing has one there.
+# The handle under a press, if the selected actor has one there.
 def View.grabbed(target: Maybe<&2, W.GizmoTarget>, +tool: G.TransformTool, +cam: Cam.Cam, +w: F32, +h: F32, +x: F32, +y: F32) -> Maybe<&2, G.Drag>:
   match target:
     case Some{W.GizmoTarget{_, _, +place}}:

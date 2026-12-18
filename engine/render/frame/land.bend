@@ -1,4 +1,4 @@
-# The ground of a Terrain on the GPU: which squares of it are there, and their numbers in the frame
+# The ground of a Landscape on the GPU: which squares of it are there, and their numbers in the frame
 # block.
 #
 # The GPU has one flat mesh, and a texture for each place of each level (engine/terrain/lod.bend),
@@ -11,7 +11,7 @@
 # always comes after the one it is a quarter of. Until it is there that one is drawn in its place:
 # there is a coarse ground everywhere first, and it gets finer from the camera out.
 #
-# A square is known by its place in the World and its hills' width. So a Terrain whose height, side or
+# A square is known by its place in the World and its hills' width. So a Landscape whose height, side or
 # place changes asks for no square it has, and one whose hills change of width shows the old ones
 # until the new are worked out.
 #
@@ -25,7 +25,7 @@
 # are not in the picture are left out.
 #
 # Limits now:
-# - The textures are made for the largest ground, 8 MB, also for a Terrain with a small side.
+# - The textures are made for the largest ground, 8 MB, also for a Landscape with a small side.
 # - Moving faster than the squares are worked out (one each frame) shows the coarser ones.
 
 import Base
@@ -35,7 +35,7 @@ import ../mesh.bend as M
 import ../assets.bend as As
 import ../shader/glsl.bend as Glsl
 import ../shader/builtin.bend as Builtin
-import ../../core/vec.bend as V
+import ../../core/vector.bend as V
 import ../../scene/camera.bend as Cam
 import ../../scene/world.bend as W
 import ../../terrain/height.bend as Hi
@@ -318,7 +318,7 @@ def ready(ls: List<&2, Level>, +f: Lod.From, +a: Hi.Area, +up: Lod.Mask) -> List
 
 # Is some of the box around c, from -e to e of it, on the inner side of every side of the picture
 # (engine/scene/camera.bend's sides)? c is from the eye.
-def Land.seen(sides: List<&2, V.V3>, +c: V.V3, +e: V.V3) -> Bool:
+def Land.seen(sides: List<&2, V.Vector>, +c: V.Vector, +e: V.Vector) -> Bool:
   match sides:
     case Nil{}:
       True{}
@@ -334,10 +334,10 @@ def Land.tall(+f: Lod.From, +a: Hi.Area) -> Tall:
   Lod.From{_, _, e, _} = f
   Tall{((Hi.low(a) + Hi.top(a)) / 2.0 - V.y(e) : F32), ((Hi.top(a) - Hi.low(a)) / 2.0 : F32)}
 
-def seen(+sides: List<&2, V.V3>, +f: Lod.From, +h: Tall, +k: U32, +px: U32, +pz: U32) -> Bool:
+def seen(+sides: List<&2, V.Vector>, +f: Lod.From, +h: Tall, +k: U32, +px: U32, +pz: U32) -> Bool:
   Tall{y, e} = h
   +half = (U32.to_f32(Pa.wide(k)) / 2.0 : F32)
-  Land.seen(sides, V.V3{(Lod.west(f, k, px) + half : F32), y, (Lod.north(f, k, pz) + half : F32)}, V.V3{half, e, half})
+  Land.seen(sides, V.Vector{(Lod.west(f, k, px) + half : F32), y, (Lod.north(f, k, pz) + half : F32)}, V.Vector{half, e, half})
 
 # ---------- A frame ----------
 
@@ -351,7 +351,7 @@ def Land.bit(c: Bool) -> U32:
 
 # What every quarter of the ground needs to be drawn.
 type Scope is Data:
-  Scope{from: Lod.From, sides: List<&2, V.V3>, tall: Tall, vis: U32}
+  Scope{from: Lod.From, sides: List<&2, V.Vector>, tall: Tall, vis: U32}
 
 def Land.from_of(+c: Scope) -> Lod.From:
   Scope{f, _, _, _} = c
@@ -457,7 +457,7 @@ def Land.fresh(f: Maybe<&2, Found>, +hill: U32, buf: Array<F32>) -> Array<F32>:
       Pa.fill(hill, k, px, pz, points_at(), B.one(mark(slot(k, n)), fresh_at(), buf))
 
 # Everything a frame needs of the ground; its `vis` cells begin at `vis`.
-def numbers(+l: Loaded, a: Maybe<&2, Hi.Area>, +f: Lod.From, +sides: List<&2, V.V3>, +vis: U32, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def numbers(+l: Loaded, a: Maybe<&2, Hi.Area>, +f: Lod.From, +sides: List<&2, V.Vector>, +vis: U32, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   Loaded{+ls, fresh} = l
   match a:
     case None{}:

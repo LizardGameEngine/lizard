@@ -1,4 +1,4 @@
-# Play mode: editing a scene and playing it are two different things.
+# Play mode: editing a scene and playing it are two different actors.
 #
 #   Edit     the scene is edited; nothing walks. With motion allowed, characters breathe (their
 #            clock runs, as before); with reduce motion on, nothing moves by itself.
@@ -47,7 +47,7 @@ import ../script/rule.bend as R
 import ../script/problem.bend as Pb
 import ../input/pointer.bend as Ptr
 import ../scene/pick.bend as Pick
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/transform.bend as Tr
 import ../scene/camera.bend as Cam
 import ./follow.bend as Fo
@@ -236,7 +236,7 @@ type Run is Data:
 # The project's scripts run in each tick (engine/play/game.bend's tick_at): start and update
 # are passed down as templates. When the machine fell behind, far characters walk less often
 # (engine/play/authority.bend).
-def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, n: Nat, +r: Run, +ahead: V.V3, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> Run:
+def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, n: Nat, +r: Run, +ahead: V.Vector, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> Run:
   match n:
     case 0n:
       r
@@ -401,14 +401,14 @@ def Play.click_in(answer: Bool, +x: Session, +cam: Cam.Cam, +px: F32, +py: F32, 
       x
 
 # The main button pressed at (x0, y0) and let go at (px, py) on a canvas w × h, seen by `cam`.
-# While playing, a click (engine/input/pointer.bend) on a thing is a Clicked for the next tick's
+# While playing, a click (engine/input/pointer.bend) on an actor is a Clicked for the next tick's
 # rules; a drag, a click on nothing, or any click while editing or paused, is not.
 def click(+x: Session, +cam: Cam.Cam, +x0: F32, +y0: F32, +px: F32, +py: F32, +w: F32, +h: F32) -> Session:
   Play.click_in((is_playing(x) && Ptr.is_click(x0, y0, px, py)), x, cam, px, py, w, h)
 
 # ---------- The camera ----------
 
-def Play.first_if(c: Bool, +h: S.Thing, rest: Maybe<&2, S.Thing>) -> Maybe<&2, S.Thing>:
+def Play.first_if(c: Bool, +h: S.Actor, rest: Maybe<&2, S.Actor>) -> Maybe<&2, S.Actor>:
   match c:
     case True{}:
       Some{h}
@@ -416,7 +416,7 @@ def Play.first_if(c: Bool, +h: S.Thing, rest: Maybe<&2, S.Thing>) -> Maybe<&2, S
       rest
 
 # The first character of the scene: the one the camera follows.
-def Play.first(xs: List<&2, S.Thing>) -> Maybe<&2, S.Thing>:
+def Play.first(xs: List<&2, S.Actor>) -> Maybe<&2, S.Actor>:
   match xs:
     case Nil{}:
       None{}
@@ -431,7 +431,7 @@ def Play.with_sight(+x: Session, +si: Fo.Sight) -> Session:
   Session{m, e, r, k, c, cs, sc, _, v} = x
   Session{m, e, r, k, c, cs, sc, si, v}
 
-def Play.camera_at(m: Maybe<&2, S.Thing>, +si: Fo.Sight, +cam: Cam.Cam) -> Cam.Cam:
+def Play.camera_at(m: Maybe<&2, S.Actor>, +si: Fo.Sight, +cam: Cam.Cam) -> Cam.Cam:
   match m:
     case Some{t}:
       Fo.camera(si, Tr.position(S.place(t)), cam)
@@ -443,14 +443,14 @@ def Play.camera_in(editing: Bool, +x: Session, +cam: Cam.Cam) -> Cam.Cam:
     case True{}:
       cam
     case False{}:
-      Play.camera_at(Play.first(S.things(shown(x))), Play.sight(x), cam)
+      Play.camera_at(Play.first(S.actors(shown(x))), Play.sight(x), cam)
 
 # The camera this frame: in Edit the person's, as they left it; in Play it follows the first
 # character (engine/play/follow.bend).
 def camera(+x: Session, +cam: Cam.Cam) -> Cam.Cam:
   Play.camera_in(is_editing(x), x, cam)
 
-def Play.looked_at(m: Maybe<&2, S.Thing>, +x: Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Session:
+def Play.looked_at(m: Maybe<&2, S.Actor>, +x: Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Session:
   match m:
     case Some{+t}:
       Play.with_sight(x, Fo.looked(Play.sight(x), shown(x), t, cam, is_playing(x), dt, reduce))
@@ -462,7 +462,7 @@ def Play.looked_in(editing: Bool, +x: Session, +cam: Cam.Cam, +dt: F32, +reduce:
     case True{}:
       x
     case False{}:
-      Play.looked_at(Play.first(S.things(shown(x))), x, cam, dt, reduce)
+      Play.looked_at(Play.first(S.actors(shown(x))), x, cam, dt, reduce)
 
 # The follow after a browser frame of `dt` seconds, `cam` being the camera as the person left it.
 # Called once a frame, after the scene moved and before it is drawn.

@@ -1,9 +1,9 @@
-# A thing's id: which thing it is, for as long as it exists, as Bevy's Entity is (an index and a
+# An actor's id: which actor it is, for as long as it exists, as Bevy's Entity is (an index and a
 # generation; read in crates/bevy_ecs/src/entity/mod.rs) and Gregory's handles are.
 #
-# A scene gives ids from its own book (Ids): a new thing takes a free index, or the next one. When
-# a thing goes, its index's generation goes up and the index is free again. So an id kept by
-# someone (a script's reference) never names the thing that later takes the same index: the
+# A scene gives ids from its own book (Ids): a new actor takes a free index, or the next one. When
+# an actor goes, its index's generation goes up and the index is free again. So an id kept by
+# someone (a script's reference) never names the actor that later takes the same index: the
 # generations differ, and asking for it finds nothing, as Unity's destroyed object reads as null.
 #
 # Limits now:
@@ -29,7 +29,7 @@ def generation(+i: Id) -> U32:
   Id{_, g} = i
   g
 
-# No thing: the id of nothing (an index no book gives: the largest U32).
+# No actor: the id of nothing (an index no book gives: the largest U32).
 def none() -> Id:
   Id{4294967295, 0}
 
@@ -129,7 +129,7 @@ def Ids.has(xs: List<&2, U32>, +x: U32) -> Bool:
     case Con{+h, t}:
       (U32.is_eq(h, x) || Ids.has(t, x))
 
-# Is this id a thing that exists now? (Its index was given, is not free, and is at its generation.)
+# Is this id an actor that exists now? (Its index was given, is not free, and is at its generation.)
 def alive(+ids: Ids, +i: Id) -> Bool:
   Ids{gs, fs} = ids
   (U32.is_lt(index(i), Ids.count(gs)) && Bool.not(Ids.has(fs, index(i))) && U32.is_eq(Ids.nth(gs, index(i)), generation(i)))
@@ -142,7 +142,7 @@ def Ids.taken_if(live: Bool, +ids: Ids, +i: Id) -> Ids:
     case False{}:
       ids
 
-# The book after the thing with id i went: its index's generation goes up and the index is free.
+# The book after the actor with id i went: its index's generation goes up and the index is free.
 # An id that is not alive changes nothing.
 def taken(+ids: Ids, +i: Id) -> Ids:
   Ids.taken_if(alive(ids, i), ids, i)

@@ -1,47 +1,47 @@
 # The World as a script sees it: the scene as it was at the start of the tick, to read and never
-# to change. A script reads where another thing is, or finds things by name, by tag, by the script
+# to change. A script reads where another actor is, or finds actors by name, by tag, by the script
 # they carry or near a place (indirect references, as Unity's GameObject.Find and FindWithTag and
-# Godot's groups); it changes another thing only by sending it a message
+# Godot's groups); it changes another actor only by sending it a message
 # (engine/script/message.bend).
 #
 # Every script of a tick reads the same World, so the order the scripts run in never changes what
 # they see (Gregory's "one-frame-off" problem does not arise), and they may run in parallel.
 #
-# A reference is a thing's id (engine/scene/id.bend). A thing that is gone, or an id from nowhere,
+# A reference is an actor's id (engine/scene/id.bend). An actor that is gone, or an id from nowhere,
 # is not found: exists is False, and the functions that give a value give the fallback.
 #
-# The World is indexed once per tick (of), so finding is a lookup, not a walk over every thing:
-#   things    each thing by its id
-#   names, tags, scripts   the ids of the things with a name, a tag, a script (each id put at the
+# The World is indexed once per tick (of), so finding is a lookup, not a walk over every actor:
+#   actors    each actor by its id
+#   names, tags, scripts   the ids of the actors with a name, a tag, a script (each id put at the
 #             front, so making the index never walks a list; read back in the scene's order)
-#   cells     the ids and positions of the things in each cell of the ground: the World's own cells
-#             (engine/scene/place.bend, 1024 m a side), the same cells a server uses to send each
+#   cells     the ids and positions of the actors in each cell of the ground: the World's own cells
+#             (engine/core/place.bend, 1024 m a side), the same cells a server uses to send each
 #             player what is near it
 # near(w, p, r) looks in the cells within r of p (one to four, for r up to a cell) and keeps the
-# things within r.
+# actors within r.
 #
 # Limits now:
-# - The index is made again every tick, from every thing (n log n); a scene that keeps it up to
-#   date as things move would make it once.
-# - near() finds by a thing's position on the ground (X and Z); height is not in the cells, so a
-#   thing far above or below is found when it is near on the ground, and then measured in 3D.
+# - The index is made again every tick, from every actor (n log n); a scene that keeps it up to
+#   date as actors move would make it once.
+# - near() finds by an actor's position on the ground (X and Z); height is not in the cells, so a
+#   actor far above or below is found when it is near on the ground, and then measured in 3D.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/transform.bend as Tr
 import ../scene/scene.bend as S
 import ../scene/id.bend as Id
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ../scene/hierarchy.bend as H
 import ../scene/spatial.bend as Sp
 import ./attach.bend as At
 
-# A thing in a cell: its id and its position.
+# An actor in a cell: its id and its position.
 type Spot is Data:
-  Spot{id: Id.Id, at: V.V3}
+  Spot{id: Id.Id, at: V.Vector}
 
 type Index is Data:
-  Index{things: Map<&2, S.Thing>, names: Map<&2, List<&2, Id.Id>>, tags: Map<&2, List<&2, Id.Id>>, scripts: Map<&2, List<&2, Id.Id>>, cells: Map<&2, List<&2, Spot>>}
+  Index{actors: Map<&2, S.Actor>, names: Map<&2, List<&2, Id.Id>>, tags: Map<&2, List<&2, Id.Id>>, scripts: Map<&2, List<&2, Id.Id>>, cells: Map<&2, List<&2, Spot>>}
 
 type World is Data:
   World{scene: S.Scene, index: Index}
@@ -54,7 +54,7 @@ def Wd.key(+i: Id.Id) -> String:
 def Wd.cell_key(+cx: U32, +cz: U32) -> String:
   U32.show(cx) ++ ":" ++ U32.show(cz)
 
-def Wd.cell_of(+v: V.V3) -> String:
+def Wd.cell_of(+v: V.Vector) -> String:
   +p = Pl.at(v)
   Wd.cell_key(Pl.cell_x(p), Pl.cell_z(p))
 
@@ -86,14 +86,14 @@ def Wd.pushed_spot(r: Map<&2, List<&2, Spot>> & List<&2, Spot>, +key: String, +s
 def Wd.push_spot(m: Map<&2, List<&2, Spot>>, +key: String, +s: Spot) -> Map<&2, List<&2, Spot>>:
   Wd.pushed_spot(Map.get(List<&2, Spot>, [], m, key), key, s)
 
-def Wd.with(+x: Index, +s: S.Scene, +t: S.Thing) -> Index:
+def Wd.with(+x: Index, +s: S.Scene, +t: S.Actor) -> Index:
   Index{th, ns, gs, ss, cs} = x
   +i = S.id(t)
   +point = Sp.position(H.world(s, t))
   +at = Pl.delta(Pl.origin(), point)
-  Index{Map.set(&2, S.Thing, th, Wd.key(i), t), Wd.push_id(ns, S.name(t), i), Wd.push_all(S.tags(t), gs, i), Wd.push_all(Wd.script_names(S.scripts(t)), ss, i), Wd.push_spot(cs, Wd.cell_key(Pl.cell_x(point), Pl.cell_z(point)), Spot{i, at})}
+  Index{Map.set(&2, S.Actor, th, Wd.key(i), t), Wd.push_id(ns, S.name(t), i), Wd.push_all(S.tags(t), gs, i), Wd.push_all(Wd.script_names(S.scripts(t)), ss, i), Wd.push_spot(cs, Wd.cell_key(Pl.cell_x(point), Pl.cell_z(point)), Spot{i, at})}
 
-def Wd.indexed(xs: List<&2, S.Thing>, +s: S.Scene, +x: Index) -> Index:
+def Wd.indexed(xs: List<&2, S.Actor>, +s: S.Scene, +x: Index) -> Index:
   match xs:
     case Nil{}:
       x
@@ -101,11 +101,11 @@ def Wd.indexed(xs: List<&2, S.Thing>, +s: S.Scene, +x: Index) -> Index:
       Wd.indexed(t, s, Wd.with(x, s, h))
 
 def Wd.empty() -> Index:
-  Index{Map.new(&2, S.Thing), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Spot>)}
+  Index{Map.new(&2, S.Actor), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Id.Id>), Map.new(&2, List<&2, Spot>)}
 
 # The World of a scene: the scene, indexed.
 def of(+s: S.Scene) -> World:
-  World{s, Wd.indexed(S.things(s), s, Wd.empty())}
+  World{s, Wd.indexed(S.actors(s), s, Wd.empty())}
 
 def scene(+w: World) -> S.Scene:
   World{s, _} = w
@@ -115,7 +115,7 @@ def Wd.index(+w: World) -> Index:
   World{_, x} = w
   x
 
-def Ix.things(+x: Index) -> Map<&2, S.Thing>:
+def Ix.actors(+x: Index) -> Map<&2, S.Actor>:
   Index{th, _, _, _, _} = x
   th
 
@@ -135,75 +135,75 @@ def Ix.cells(+x: Index) -> Map<&2, List<&2, Spot>>:
   Index{_, _, _, _, cs} = x
   cs
 
-# ---------- Reading a thing by its reference ----------
+# ---------- Reading an actor by its reference ----------
 
-def Wd.thing_at(r: Map<&2, S.Thing> & S.Thing) -> Maybe<&2, S.Thing>:
+def Wd.actor_at(r: Map<&2, S.Actor> & S.Actor) -> Maybe<&2, S.Actor>:
   (_, t) = r
   Some{t}
 
-def Wd.found_in(r: Map<&2, S.Thing> & Bool, +key: String) -> Maybe<&2, S.Thing>:
+def Wd.found_in(r: Map<&2, S.Actor> & Bool, +key: String) -> Maybe<&2, S.Actor>:
   (+m, has) = r
   match has:
     case True{}:
-      Wd.thing_at(Map.get(S.Thing, S.thing("", Tr.identity(), S.Hidden{}), m, key))
+      Wd.actor_at(Map.get(S.Actor, S.actor("", Tr.identity(), S.Hidden{}), m, key))
     case False{}:
       None{}
 
-def Wd.find(+w: World, +i: Id.Id) -> Maybe<&2, S.Thing>:
-  Wd.found_in(Map.has(&2, S.Thing, Ix.things(Wd.index(w)), Wd.key(i)), Wd.key(i))
+def Wd.find(+w: World, +i: Id.Id) -> Maybe<&2, S.Actor>:
+  Wd.found_in(Map.has(&2, S.Actor, Ix.actors(Wd.index(w)), Wd.key(i)), Wd.key(i))
 
-def Wd.found(m: Maybe<&2, S.Thing>) -> Bool:
+def Wd.found(m: Maybe<&2, S.Actor>) -> Bool:
   match m:
     case Some{_}:
       True{}
     case None{}:
       False{}
 
-# Is there a thing with this id now?
+# Is there an actor with this id now?
 def exists(+w: World, +i: Id.Id) -> Bool:
   Wd.found(Wd.find(w, i))
 
-def Wd.place_in(m: Maybe<&2, S.Thing>, +s: S.Scene, +fallback: Tr.Transform) -> Tr.Transform:
+def Wd.place_in(m: Maybe<&2, S.Actor>, +s: S.Scene, +fallback: Tr.Transform) -> Tr.Transform:
   match m:
     case Some{t}:
       Sp.approximate(H.world(s, t))
     case None{}:
       fallback
 
-# Where the thing with this id is (its Transform), or the fallback when it is not there.
+# Where the actor with this id is (its Transform), or the fallback when it is not there.
 def place_of(+w: World, +i: Id.Id, +fallback: Tr.Transform) -> Tr.Transform:
   Wd.place_in(Wd.find(w, i), scene(w), fallback)
 
-def Wd.position_in(m: Maybe<&2, S.Thing>, +s: S.Scene, +fallback: V.V3) -> V.V3:
+def Wd.position_in(m: Maybe<&2, S.Actor>, +s: S.Scene, +fallback: V.Vector) -> V.Vector:
   match m:
     case Some{t}:
       Pl.delta(Pl.origin(), Sp.position(H.world(s, t)))
     case None{}:
       fallback
 
-# Where the thing with this id is (its position), or the fallback when it is not there.
-def position_of(+w: World, +i: Id.Id, +fallback: V.V3) -> V.V3:
+# Where the actor with this id is (its position), or the fallback when it is not there.
+def position_of(+w: World, +i: Id.Id, +fallback: V.Vector) -> V.Vector:
   Wd.position_in(Wd.find(w, i), scene(w), fallback)
 
-def Wd.name_in(m: Maybe<&2, S.Thing>) -> String:
+def Wd.name_in(m: Maybe<&2, S.Actor>) -> String:
   match m:
     case Some{t}:
       S.name(t)
     case None{}:
       ""
 
-# The name of the thing with this id ("" when it is not there).
+# The name of the actor with this id ("" when it is not there).
 def name_of(+w: World, +i: Id.Id) -> String:
   Wd.name_in(Wd.find(w, i))
 
-# ---------- Finding things ----------
+# ---------- Finding actors ----------
 
 # A list of the index, in the scene's order (the index puts each id at the front: O(1)).
 def Wd.ids_of(r: Map<&2, List<&2, Id.Id>> & List<&2, Id.Id>) -> List<&2, Id.Id>:
   (_, xs) = r
   List.reverse(&2, Id.Id, xs)
 
-# Every thing with this name, in the scene's order.
+# Every actor with this name, in the scene's order.
 def named(+w: World, +name: String) -> List<&2, Id.Id>:
   Wd.ids_of(Map.get(List<&2, Id.Id>, [], Ix.names(Wd.index(w)), name))
 
@@ -214,15 +214,15 @@ def Wd.first_of(ids: List<&2, Id.Id>) -> Id.Id:
     case Con{+h, _}:
       h
 
-# The first thing with this name, or no thing (Id.none(): exists is False for it).
+# The first actor with this name, or no actor (Id.none(): exists is False for it).
 def first_named(+w: World, +name: String) -> Id.Id:
   Wd.first_of(named(w, name))
 
-# Every thing with this tag, in the scene's order.
+# Every actor with this tag, in the scene's order.
 def tagged(+w: World, +tag: String) -> List<&2, Id.Id>:
   Wd.ids_of(Map.get(List<&2, Id.Id>, [], Ix.tags(Wd.index(w)), tag))
 
-# Every thing that carries this script, in the scene's order.
+# Every actor that carries this script, in the scene's order.
 def with_script(+w: World, +script: String) -> List<&2, Id.Id>:
   Wd.ids_of(Map.get(List<&2, Id.Id>, [], Ix.scripts(Wd.index(w)), script))
 
@@ -240,21 +240,21 @@ def Wd.keep(c: Bool, +i: Id.Id, rest: List<&2, Id.Id>) -> List<&2, Id.Id>:
     case False{}:
       rest
 
-def Wd.within(ss: List<&2, Spot>, +p: V.V3, +r: F32) -> List<&2, Id.Id>:
+def Wd.within(ss: List<&2, Spot>, +p: V.Vector, +r: F32) -> List<&2, Id.Id>:
   match ss:
     case Nil{}:
       []
     case Con{Spot{+i, +at}, t}:
       Wd.keep(F32.is_le(V.dist(at, p), r), i, Wd.within(t, p, r))
 
-def Wd.row(n: Nat, +cs: Map<&2, List<&2, Spot>>, +cx: U32, +cz: U32, +p: V.V3, +r: F32) -> List<&2, Id.Id>:
+def Wd.row(n: Nat, +cs: Map<&2, List<&2, Spot>>, +cx: U32, +cz: U32, +p: V.Vector, +r: F32) -> List<&2, Id.Id>:
   match n:
     case 0n:
       []
     case 1n+k:
       List.append(&2, Id.Id, Wd.within(Wd.cell(cs, cx, cz), p, r), Wd.row(k, cs, (cx + 1 : U32), cz, p, r))
 
-def Wd.rows(n: Nat, +cs: Map<&2, List<&2, Spot>>, +across: Nat, +cx: U32, +cz: U32, +p: V.V3, +r: F32) -> List<&2, Id.Id>:
+def Wd.rows(n: Nat, +cs: Map<&2, List<&2, Spot>>, +across: Nat, +cx: U32, +cz: U32, +p: V.Vector, +r: F32) -> List<&2, Id.Id>:
   match n:
     case 0n:
       []
@@ -264,9 +264,9 @@ def Wd.rows(n: Nat, +cs: Map<&2, List<&2, Spot>>, +across: Nat, +cx: U32, +cz: U
 def Wd.span(+a: U32, +b: U32) -> Nat:
   Nat.add(U32.to_nat((b - a : U32)), 1n)
 
-# Every thing within r meters of p (measured in 3D), found in the cells of the ground around p.
-def near(+w: World, +p: V.V3, +r: F32) -> List<&2, Id.Id>:
+# Every actor within r meters of p (measured in 3D), found in the cells of the ground around p.
+def near(+w: World, +p: V.Vector, +r: F32) -> List<&2, Id.Id>:
   +cs = Ix.cells(Wd.index(w))
-  +lo = Pl.at(V.V3{(V.x(p) - r : F32), 0.0, (V.z(p) - r : F32)})
-  +hi = Pl.at(V.V3{(V.x(p) + r : F32), 0.0, (V.z(p) + r : F32)})
+  +lo = Pl.at(V.Vector{(V.x(p) - r : F32), 0.0, (V.z(p) - r : F32)})
+  +hi = Pl.at(V.Vector{(V.x(p) + r : F32), 0.0, (V.z(p) + r : F32)})
   Wd.rows(Wd.span(Pl.cell_z(lo), Pl.cell_z(hi)), cs, Wd.span(Pl.cell_x(lo), Pl.cell_x(hi)), Pl.cell_x(lo), Pl.cell_z(lo), p, r)

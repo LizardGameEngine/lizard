@@ -17,7 +17,7 @@
 # meter, and nothing else: no map is saved, and the same place gives the same hill on any machine.
 # Meters are whole U32 numbers, so a hill is as exact a thousand kilometers away as at the origin.
 #
-# An endless Terrain has no border. Along the border of any other the ground goes down to the World's
+# An endless Landscape has no border. Along the border of any other the ground goes down to the World's
 # own (y = 0) over a quarter of its side, so it never ends in a cliff.
 #
 # References: docs/references/terrain.md.
@@ -28,10 +28,10 @@
 # - The hills are rolling hills everywhere: no erosion, no rivers.
 
 import Base
-import ../core/vec.bend as V
-import ../scene/place.bend as Pl
+import ../core/vector.bend as V
+import ../core/place.bend as Pl
 import ../scene/world.bend as W
-import ./land.bend as Ld
+import ../components/landscape.bend as Ls
 
 # ---------- Meters ----------
 
@@ -124,9 +124,9 @@ def Height.gently(+t: F32) -> F32:
 def noise(+hill: U32, +u: U32, +v: U32) -> F32:
   Height.gently(F32.clamp((Height.layers(layers(), 0, u, v, hill, 1.0, 0.0) + 0.5 : F32), 0.0, 1.0))
 
-# ---------- The ground of a Terrain ----------
+# ---------- The ground of a Landscape ----------
 
-# The square a Terrain covers: its first meter on X and on Z, its side, how high its thing stands,
+# The square a Landscape covers: its first meter on X and on Z, its side, how high its actor stands,
 # and its hills. An endless one is everywhere, and its square says nothing.
 type Area is Data:
   Area{u: U32, v: U32, side: U32, y: F32, height: F32, hill: U32, endless: Bool}
@@ -135,11 +135,11 @@ type Area is Data:
 def border(+side: U32) -> F32:
   (U32.to_f32(side) / 4.0 : F32)
 
-def area(+p: Pl.Place, +l: Ld.Land) -> Area:
-  +half = (Ld.size(l) / 2.0 : F32)
-  +q = Pl.move(p, V.V3{(0.5 - half : F32), 0.0, (0.5 - half : F32)})
+def area(+p: Pl.Place, +l: Ls.Landscape) -> Area:
+  +half = (Ls.size(l) / 2.0 : F32)
+  +q = Pl.move(p, V.Vector{(0.5 - half : F32), 0.0, (0.5 - half : F32)})
   +m = Pl.local(q)
-  Area{meter(Pl.cell_x(q), V.x(m)), meter(Pl.cell_z(q), V.z(m)), F32.to_u32(Ld.size(l)), V.y(m), Ld.height(l), F32.to_u32(Ld.hill(l)), Ld.is_endless(l)}
+  Area{meter(Pl.cell_x(q), V.x(m)), meter(Pl.cell_z(q), V.z(m)), F32.to_u32(Ls.size(l)), V.y(m), Ls.height(l), F32.to_u32(Ls.hill(l)), Ls.is_endless(l)}
 
 # How much of the hills is left at a meter: 1 inside, 0 on the border and outside.
 def Height.left_in(inside: Bool, +far: U32, +side: U32) -> F32:
@@ -174,7 +174,7 @@ def is_endless(+a: Area) -> Bool:
   Area{_, _, _, _, _, _, e} = a
   e
 
-# The lowest and the highest the ground can be. Around a Terrain with a border it goes to 0.
+# The lowest and the highest the ground can be. Around a Landscape with a border it goes to 0.
 def low(+a: Area) -> F32:
   Area{_, _, _, +y, _, _, e} = a
   Height.pick(e, y, F32.min(y, 0.0))
@@ -245,7 +245,7 @@ def is_flat(+u: Under) -> Bool:
 
 def under(+u: Under, +x: F32, +z: F32) -> F32:
   Under{g, o} = u
-  at(g, Pl.move(o, V.V3{x, 0.0, z}))
+  at(g, Pl.move(o, V.Vector{x, 0.0, z}))
 
 # How much the triangle under a point rises in a meter, along X and along Z.
 type Climb is Data:
@@ -270,4 +270,4 @@ def climb(+u: Under, +x: F32, +z: F32) -> Climb:
     case Ground.Flat{}:
       Climb{0.0, 0.0}
     case Ground.Hills{a}:
-      Height.climb_at(a, Pl.settle(Pl.move(o, V.V3{x, 0.0, z})))
+      Height.climb_at(a, Pl.settle(Pl.move(o, V.Vector{x, 0.0, z})))

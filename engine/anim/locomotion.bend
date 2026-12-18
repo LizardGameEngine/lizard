@@ -1,6 +1,6 @@
 # Locomotion: the character walks through the World.
 #
-# Input moves the character's place (its thing's Transform), and the figure's speed follows, so
+# Input moves the character's place (its actor's Transform), and the figure's speed follows, so
 # the animator blends idle and walk by itself. Clips stay in place (they do not move the
 # character); code moves it, as a pure step(state, input, dt) a server can run again to check a
 # player (the study's decision: in-place clips, movement by code).
@@ -37,14 +37,14 @@
 #   the machine falls behind, far ones walk less often (engine/play/authority.bend).
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./figure.bend as Fig
 import ./clip.bend as C
 import ../scene/scene.bend as S
-import ../scene/part.bend as Part
-import ../scene/place.bend as Pl
+import ../components/component.bend as Comp
+import ../core/place.bend as Pl
 import ../scene/spatial.bend as Sp
 import ../scene/hierarchy.bend as H
 import ../physics/bodies.bend as B
@@ -54,6 +54,7 @@ import ../terrain/ground.bend as Gr
 import ../input/keys.bend as Keys
 import ../input/keyboard.bend as Kb
 import ../input/actions.bend as Act
+import ../components/character_movement.bend as Mov
 
 # Where the character is asked to go, on the World's ground: a direction, as long as how much of the
 # walk's speed is asked for (at most 1).
@@ -74,7 +75,7 @@ def Loco.asked(+x: F32, +z: F32) -> Input:
 
 # What the actions say this tick, for a person who sees the World along `ahead` (on the ground, one
 # meter long: engine/scene/camera.bend's ahead). Their right is at (-z, x).
-def read(+b: Kb.Keyboard, +cs: List<&2, Act.Context>, +ahead: V.V3) -> Input:
+def read(+b: Kb.Keyboard, +cs: List<&2, Act.Context>, +ahead: V.Vector) -> Input:
   +walk = Act.value(b, cs, "Walk")
   +side = Act.value(b, cs, "Side")
   Loco.asked((V.x(ahead) * walk - V.z(ahead) * side : F32), (V.z(ahead) * walk + V.x(ahead) * side : F32))
@@ -83,47 +84,47 @@ def accel() -> F32: 3.0             # m/s², speeding up and slowing down
 def turn_rate() -> F32: 6.2831855   # rad/s toward where it goes: half a turn in half a second
 
 # The heading (radians around Y) of a place's rotation, and back.
-def y_part(q: Q.Q) -> F32:
-  Q.Q{_, y, _, _} = q
+def y_part(q: Q.Quat) -> F32:
+  Q.Quat{_, y, _, _} = q
   y
 
 def heading(+p: Tr.Transform) -> F32:
   +q = Tr.rotation(p)
   (2.0 * Q.atan2(y_part(q), Q.w_part(q)) : F32)
 
-def facing(+h: F32) -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 1.0, 0.0}, h)
+def facing(+h: F32) -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 1.0, 0.0}, h)
 
-def ahead(+h: F32) -> V.V3:
-  V.V3{F32.sin(h), 0.0, F32.cos(h)}
+def ahead(+h: F32) -> V.Vector:
+  V.Vector{F32.sin(h), 0.0, F32.cos(h)}
 
 def toward(+v: F32, +target: F32, +by: F32) -> F32:
   F32.clamp(target, (v - by : F32), (v + by : F32))
 
-# How the character was moving: the part Play keeps on it.
-def Loco.pace(ps: List<&2, Part.Part>) -> F32:
+# How the character was moving: the component Play keeps on it.
+def Loco.pace(ps: List<&2, Comp.Component>) -> F32:
   match ps:
     case Nil{}:
       0.0
-    case Con{Part.Part.Motion{v, _}, _}:
+    case Con{Comp.Component.CharacterMovement{Mov.CharacterMovement{v, _}}, _}:
       v
     case Con{_, rest}:
       Loco.pace(rest)
 
-def Loco.fall(ps: List<&2, Part.Part>) -> F32:
+def Loco.fall(ps: List<&2, Comp.Component>) -> F32:
   match ps:
     case Nil{}:
       0.0
-    case Con{Part.Part.Motion{_, f}, _}:
+    case Con{Comp.Component.CharacterMovement{Mov.CharacterMovement{_, f}}, _}:
       f
     case Con{_, rest}:
       Loco.fall(rest)
 
-def Loco.top(+t: S.Thing) -> F32:
+def Loco.top(+t: S.Actor) -> F32:
   C.speed(Fig.walk(S.figure(S.look(t))))
 
-def Loco.moving(+t: S.Thing, +pace: F32, +fall: F32) -> S.Thing:
-  S.with_parts(t, Part.put(S.parts(t), Part.Part.Motion{pace, fall}))
+def Loco.moving(+t: S.Actor, +pace: F32, +fall: F32) -> S.Actor:
+  S.with_components(t, Comp.put(S.components(t), Comp.Component.CharacterMovement{Mov.CharacterMovement{pace, fall}}))
 
 # What is left to turn from heading h to face (x, z), the short way around: from -pi to pi.
 def Loco.turn_left(+h: F32, +x: F32, +z: F32) -> F32:
@@ -136,63 +137,63 @@ def Loco.to_turn(+asked: F32, +h: F32, +x: F32, +z: F32) -> F32:
   Fig.pick_f(F32.is_gt(asked, 0.0), Loco.turn_left(h, x, z), 0.0)
 
 # One tick of the actions, with nothing in the way.
-def run(+t: S.Thing, i: Input, +dt: F32) -> S.Thing:
+def run(+t: S.Actor, i: Input, +dt: F32) -> S.Actor:
   Input{+x, +z} = i
   +p = S.place(t)
   +asked = F32.sqrt((x * x + z * z : F32))
   +left = Loco.to_turn(asked, heading(p), x, z)
   +by = toward(0.0, left, (turn_rate() * dt : F32))
   +h = (heading(p) + by : F32)
-  +v = toward(Loco.pace(S.parts(t)), (asked * Loco.top(t) * F32.max(F32.cos((left - by : F32)), 0.0) : F32), (accel() * dt : F32))
+  +v = toward(Loco.pace(S.components(t)), (asked * Loco.top(t) * F32.max(F32.cos((left - by : F32)), 0.0) : F32), (accel() * dt : F32))
   +pos = V.add(Tr.position(p), V.scale(ahead(h), (v * dt : F32)))
-  Loco.moving(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), v, Loco.fall(S.parts(t)))
+  Loco.moving(S.with_place(t, Tr.with_rotation(Tr.with_position(p, pos), facing(h))), v, Loco.fall(S.components(t)))
 
-def Loco.when_rigged(rigged: Bool, +t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
+def Loco.when_rigged(rigged: Bool, +t: S.Actor, +i: Input, +dt: F32) -> S.Actor:
   match rigged:
     case True{}:
       run(t, i, dt)
     case False{}:
       t
 
-# One thing, driven: a character walks, anything else stays as it is.
-def drive_thing(+t: S.Thing, +i: Input, +dt: F32) -> S.Thing:
+# One actor, driven: a character walks, anything else stays as it is.
+def drive_actor(+t: S.Actor, +i: Input, +dt: F32) -> S.Actor:
   Loco.when_rigged(S.is_rigged(t), t, i, dt)
 
 # The figure walks as fast as the character went, changing no faster than it can speed up.
-def Loco.shown(+t: S.Thing, +speed: F32, +dt: F32) -> S.Thing:
+def Loco.shown(+t: S.Actor, +speed: F32, +dt: F32) -> S.Actor:
   +fig = S.figure(S.look(t))
   S.with_look(t, S.Rigged{Fig.set_param(fig, "speed", toward(Fig.param(fig, "speed"), speed, (accel() * dt : F32)))})
 
 # Never faster than it was asked to: being pushed is not walking.
-def Loco.ended(h: B.Held, +dt: F32) -> S.Thing:
+def Loco.ended(h: B.Held, +dt: F32) -> S.Actor:
   B.Held{+t, speed, fall} = h
-  +v = Loco.pace(S.parts(t))
+  +v = Loco.pace(S.components(t))
   Loco.shown(Loco.moving(t, v, fall), F32.min(speed, F32.abs(v)), dt)
 
 # The character after its move, where the scene's solids leave it.
-def Loco.held(rigged: Bool, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +dt: F32) -> S.Thing:
+def Loco.held(rigged: Bool, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +before: S.Actor, +after: S.Actor, +dt: F32) -> S.Actor:
   match rigged:
     case True{}:
-      Loco.ended(B.held(s, bs, g, before, after, Loco.fall(S.parts(before)), Loco.top(before), dt), dt)
+      Loco.ended(B.held(s, bs, g, before, after, Loco.fall(S.components(before)), Loco.top(before), dt), dt)
     case False{}:
       after
 
-def drive_go(xs: List<&2, S.Thing>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+def drive_go(xs: List<&2, S.Actor>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       Nil{}
     case +h <> t:
-      Loco.held(S.is_rigged(h), s, bs, g, h, drive_thing(h, i, dt), dt) <> drive_go(t, s, bs, g, i, dt)
+      Loco.held(S.is_rigged(h), s, bs, g, h, drive_actor(h, i, dt), dt) <> drive_go(t, s, bs, g, i, dt)
 
 # Every character in the scene, driven by the same input, among the solids where the tick began.
 def drive(+s: S.Scene, +i: Input, +dt: F32) -> S.Scene:
-  S.with_things(s, drive_go(S.things(s), s, B.crowd(s), Gr.of(s), i, dt))
+  S.with_actors(s, drive_go(S.actors(s), s, B.crowd(s), Gr.of(s), i, dt))
 
 # ---------- Some of them ----------
 
-# drive, for the characters whose place in `walks` is True: the others stay as they are. A thing past
+# drive, for the characters whose place in `walks` is True: the others stay as they are. An actor past
 # the end of `walks` walks (engine/play/authority.bend).
-def Loco.some_go(ws: List<&2, Bool>, xs: List<&2, S.Thing>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Thing>:
+def Loco.some_go(ws: List<&2, Bool>, xs: List<&2, S.Actor>, +s: S.Scene, +bs: Grid.Grid<B.Body>, +g: Hi.Ground, +i: Input, +dt: F32) -> List<&2, S.Actor>:
   match ws:
     case Nil{}:
       drive_go(xs, s, bs, g, i, dt)
@@ -205,22 +206,22 @@ def Loco.some_go(ws: List<&2, Bool>, xs: List<&2, S.Thing>, +s: S.Scene, +bs: Gr
           Loco.held(go, s, bs, g, h, Loco.when_rigged(go, h, i, dt), dt) <> Loco.some_go(wt, t, s, bs, g, i, dt)
 
 def drive_some(+s: S.Scene, +i: Input, +dt: F32, ws: List<&2, Bool>) -> S.Scene:
-  S.with_things(s, Loco.some_go(ws, S.things(s), s, B.crowd(s), Gr.of(s), i, dt))
+  S.with_actors(s, Loco.some_go(ws, S.actors(s), s, B.crowd(s), Gr.of(s), i, dt))
 
 # ---------- Before the first tick ----------
 
-def Loco.lifted(under: Bool, +s: S.Scene, +t: S.Thing, +p: Pl.Place, +y: F32) -> S.Thing:
+def Loco.lifted(under: Bool, +s: S.Scene, +t: S.Actor, +p: Pl.Place, +y: F32) -> S.Actor:
   match under:
     case True{}:
       +l = Pl.local(p)
-      H.with_position(s, t, Pl.Place{Pl.cell_x(p), Pl.cell_z(p), V.V3{V.x(l), y, V.z(l)}})
+      H.with_position(s, t, Pl.Place{Pl.cell_x(p), Pl.cell_z(p), V.Vector{V.x(l), y, V.z(l)}})
     case False{}:
       t
 
-def Loco.landed_at(+s: S.Scene, +t: S.Thing, +p: Pl.Place, +y: F32) -> S.Thing:
+def Loco.landed_at(+s: S.Scene, +t: S.Actor, +p: Pl.Place, +y: F32) -> S.Actor:
   Loco.lifted(F32.is_lt(V.y(Pl.local(p)), y), s, t, p, y)
 
-def Loco.landed_if(rigged: Bool, +s: S.Scene, +g: Hi.Ground, +t: S.Thing) -> S.Thing:
+def Loco.landed_if(rigged: Bool, +s: S.Scene, +g: Hi.Ground, +t: S.Actor) -> S.Actor:
   match rigged:
     case True{}:
       +p = Sp.position(H.world(s, t))
@@ -228,7 +229,7 @@ def Loco.landed_if(rigged: Bool, +s: S.Scene, +g: Hi.Ground, +t: S.Thing) -> S.T
     case False{}:
       t
 
-def Loco.landed_go(xs: List<&2, S.Thing>, +s: S.Scene, +g: Hi.Ground) -> List<&2, S.Thing>:
+def Loco.landed_go(xs: List<&2, S.Actor>, +s: S.Scene, +g: Hi.Ground) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       Nil{}
@@ -238,4 +239,4 @@ def Loco.landed_go(xs: List<&2, S.Thing>, +s: S.Scene, +g: Hi.Ground) -> List<&2
 # The scene with no character under the ground: one left inside a hill stands on it from the first
 # picture, so the camera starts there too.
 def landed(+s: S.Scene) -> S.Scene:
-  S.with_things(s, Loco.landed_go(S.things(s), s, Gr.of(s)))
+  S.with_actors(s, Loco.landed_go(S.actors(s), s, Gr.of(s)))

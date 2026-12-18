@@ -25,16 +25,16 @@
 # - Only rotation and position: no scale tracks.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./pose.bend as P
 
 type Turn is Data:
-  Turn{time: F32, rotation: Q.Q}
+  Turn{time: F32, rotation: Q.Quat}
 
 type Shift is Data:
-  Shift{time: F32, position: V.V3}
+  Shift{time: F32, position: V.Vector}
 
 type Track is Data:
   Turns{bone: U32, turns: List<&2, Turn>}
@@ -67,7 +67,7 @@ def turn_time(k: Turn) -> F32:
   Turn{t, _} = k
   t
 
-def turn_rotation(k: Turn) -> Q.Q:
+def turn_rotation(k: Turn) -> Q.Quat:
   Turn{_, r} = k
   r
 
@@ -75,7 +75,7 @@ def shift_time(k: Shift) -> F32:
   Shift{t, _} = k
   t
 
-def shift_position(k: Shift) -> V.V3:
+def shift_position(k: Shift) -> V.Vector:
   Shift{_, p} = k
   p
 
@@ -92,7 +92,7 @@ def between(+t: F32, +a: F32, +b: F32) -> F32:
 
 # The rotation at time t, from key h and the keys after it.
 # `before`: t comes before the key n, so it is between h and n; if not, the keys after n are looked at.
-def Clip.turn_between(rest: List<&2, Turn>, before: Bool, +h: Turn, +n: Turn, +t: F32) -> Q.Q:
+def Clip.turn_between(rest: List<&2, Turn>, before: Bool, +h: Turn, +n: Turn, +t: F32) -> Q.Quat:
   match rest:
     case Nil{}:
       match before:
@@ -107,14 +107,14 @@ def Clip.turn_between(rest: List<&2, Turn>, before: Bool, +h: Turn, +n: Turn, +t
         case False{}:
           Clip.turn_between(more, F32.is_lt(t, turn_time(m)), n, m, t)
 
-def turn_from(ks: List<&2, Turn>, +h: Turn, +t: F32) -> Q.Q:
+def turn_from(ks: List<&2, Turn>, +h: Turn, +t: F32) -> Q.Quat:
   match ks:
     case Nil{}:
       turn_rotation(h)
     case +n <> rest:
       Clip.turn_between(rest, F32.is_lt(t, turn_time(n)), h, n, t)
 
-def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Q:
+def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Quat:
   match ks:
     case Nil{}:
       Q.identity()
@@ -124,12 +124,12 @@ def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Q:
 # Positions
 # =========
 
-def lerp3(a: V.V3, b: V.V3, +t: F32) -> V.V3:
-  V.V3{ax, ay, az} = a
-  V.V3{bx, by, bz} = b
-  V.V3{F32.lerp(ax, bx, t), F32.lerp(ay, by, t), F32.lerp(az, bz, t)}
+def lerp3(a: V.Vector, b: V.Vector, +t: F32) -> V.Vector:
+  V.Vector{ax, ay, az} = a
+  V.Vector{bx, by, bz} = b
+  V.Vector{F32.lerp(ax, bx, t), F32.lerp(ay, by, t), F32.lerp(az, bz, t)}
 
-def Clip.shift_between(rest: List<&2, Shift>, before: Bool, +h: Shift, +n: Shift, +t: F32) -> V.V3:
+def Clip.shift_between(rest: List<&2, Shift>, before: Bool, +h: Shift, +n: Shift, +t: F32) -> V.Vector:
   match rest:
     case Nil{}:
       match before:
@@ -144,17 +144,17 @@ def Clip.shift_between(rest: List<&2, Shift>, before: Bool, +h: Shift, +n: Shift
         case False{}:
           Clip.shift_between(more, F32.is_lt(t, shift_time(m)), n, m, t)
 
-def shift_from(ks: List<&2, Shift>, +h: Shift, +t: F32) -> V.V3:
+def shift_from(ks: List<&2, Shift>, +h: Shift, +t: F32) -> V.Vector:
   match ks:
     case Nil{}:
       shift_position(h)
     case +n <> rest:
       Clip.shift_between(rest, F32.is_lt(t, shift_time(n)), h, n, t)
 
-def shift_at(ks: List<&2, Shift>, +t: F32) -> V.V3:
+def shift_at(ks: List<&2, Shift>, +t: F32) -> V.Vector:
   match ks:
     case Nil{}:
-      V.V3{0.0, 0.0, 0.0}
+      V.Vector{0.0, 0.0, 0.0}
     case h <> rest:
       shift_from(rest, h, t)
 

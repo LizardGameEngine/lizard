@@ -36,14 +36,14 @@
 #   file has. Root motion (the clip moving the character) is not read.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 
 type Track is Data:
-  Track{slot: String, turns: List<&2, Q.Q>}
+  Track{slot: String, turns: List<&2, Q.Quat>}
 
 type Motion is Data:
-  Motion{name: String, seconds: F32, step: F32, loop: Bool, hips: List<&2, V.V3>, tracks: List<&2, Track>}
+  Motion{name: String, seconds: F32, step: F32, loop: Bool, hips: List<&2, V.Vector>, tracks: List<&2, Track>}
 
 def name(m: Motion) -> String:
   Motion{n, _, _, _, _, _} = m
@@ -61,7 +61,7 @@ def loops(m: Motion) -> Bool:
   Motion{_, _, _, l, _, _} = m
   l
 
-def hips(m: Motion) -> List<&2, V.V3>:
+def hips(m: Motion) -> List<&2, V.Vector>:
   Motion{_, _, _, _, h, _} = m
   h
 
@@ -73,11 +73,11 @@ def slot(t: Track) -> String:
   Track{s, _} = t
   s
 
-def turns(t: Track) -> List<&2, Q.Q>:
+def turns(t: Track) -> List<&2, Q.Quat>:
   Track{_, qs} = t
   qs
 
-def pick_turns(c: Bool, a: List<&2, Q.Q>, b: List<&2, Q.Q>) -> List<&2, Q.Q>:
+def pick_turns(c: Bool, a: List<&2, Q.Quat>, b: List<&2, Q.Quat>) -> List<&2, Q.Quat>:
   match c:
     case True{}:
       a
@@ -85,7 +85,7 @@ def pick_turns(c: Bool, a: List<&2, Q.Q>, b: List<&2, Q.Q>) -> List<&2, Q.Q>:
       b
 
 # The turns of a slot, or none when the motion does not drive it.
-def turns_of_go(ts: List<&2, Track>, +want: String) -> List<&2, Q.Q>:
+def turns_of_go(ts: List<&2, Track>, +want: String) -> List<&2, Q.Quat>:
   match ts:
     case Nil{}:
       Nil{}
@@ -93,32 +93,32 @@ def turns_of_go(ts: List<&2, Track>, +want: String) -> List<&2, Q.Q>:
       Track{+s, +qs} = h
       pick_turns(String.eq(s, want), qs, turns_of_go(t, want))
 
-def turns_of(m: Motion, +want: String) -> List<&2, Q.Q>:
+def turns_of(m: Motion, +want: String) -> List<&2, Q.Quat>:
   turns_of_go(tracks(m), want)
 
 def drives(+m: Motion, +want: String) -> Bool:
-  Bool.not(List.is_empty(&2, Q.Q, turns_of(m, want)))
+  Bool.not(List.is_empty(&2, Q.Quat, turns_of(m, want)))
 
 # Mirror
 # ======
 
 # A turn reflected across the plane X = 0: (x, y, z, w) becomes (x, −y, −z, w).
-def mirror_q(q: Q.Q) -> Q.Q:
-  Q.Q{x, y, z, w} = q
-  Q.Q{x, (0.0 - y : F32), (0.0 - z : F32), w}
+def mirror_q(q: Q.Quat) -> Q.Quat:
+  Q.Quat{x, y, z, w} = q
+  Q.Quat{x, (0.0 - y : F32), (0.0 - z : F32), w}
 
-def mirror_qs(qs: List<&2, Q.Q>) -> List<&2, Q.Q>:
+def mirror_qs(qs: List<&2, Q.Quat>) -> List<&2, Q.Quat>:
   match qs:
     case Nil{}:
       Nil{}
     case h <> t:
       mirror_q(h) <> mirror_qs(t)
 
-def mirror_v(v: V.V3) -> V.V3:
-  V.V3{x, y, z} = v
-  V.V3{(0.0 - x : F32), y, z}
+def mirror_v(v: V.Vector) -> V.Vector:
+  V.Vector{x, y, z} = v
+  V.Vector{(0.0 - x : F32), y, z}
 
-def mirror_vs(vs: List<&2, V.V3>) -> List<&2, V.V3>:
+def mirror_vs(vs: List<&2, V.Vector>) -> List<&2, V.Vector>:
   match vs:
     case Nil{}:
       Nil{}

@@ -2,10 +2,10 @@
 #
 #   top       the toolbar: the project's name (and "Not saved" when Save has something to write),
 #             Play, Pause and Next tick in the middle, Save on the right
-#   left      the Hierarchy: the scene's things (editor/hierarchy/)
+#   left      the Hierarchy: the scene's actors (editor/hierarchy/)
 #   middle    the viewport: the editor's window, already on the page (editor/index.html); it shows
 #             what the Animation tab plays over it (tags)
-#   right     the Inspector: the thing or the asset selected last (editor/inspector/)
+#   right     the Inspector: the actor or the asset selected last (editor/inspector/)
 #   bottom    the dock, with three tabs: Project (the project's files and the library,
 #             editor/project/), Console (editor/console/) and Animation (the transport,
 #             editor/animation/)
@@ -76,7 +76,7 @@ import ../../engine/script/attach.bend as At
 import ../../engine/script/value.bend as Val
 import ../inspector/scripts.bend as Xs
 import ../inspector/collider.bend as Co
-import ../inspector/terrain.bend as Te
+import ../inspector/landscape.bend as Te
 import ../../engine/physics/bodies.bend as Bo
 import ../inspector/objects.bend as Ob
 import ./server.bend as Server
@@ -95,7 +95,7 @@ def start_with_base(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: 
 def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, String>, +rules: List<&2, R.Rule>, +own: Bool, +name: String, +folder: String, +sc: String, +made: List<&2, Pre.Made>, +removed: List<&2, String>, +broken: List<&2, Pb.Problem>, +offers: List<&2, At.Offer>) -> Web.Update<W.St, W.Ev>:
   start_with_base(scene, still, catalog, paths, rules, own, name, folder, sc, made, removed, broken, offers, scene)
 
-# The scene being edited, and how many times its list of things changed (editor/app.js uploads
+# The scene being edited, and how many times its list of actors changed (editor/app.js uploads
 # them again: platform/web/gpu-driver.js's rebuild).
 def scene_name(+st: W.St) -> String:
   W.scene_name(W.cut(st))
@@ -156,18 +156,18 @@ def script_drop_at(+st: W.St, +cam: Cam.Cam, +x: F32, +y: F32, +w: F32, +h: F32,
 def viewport_picked(+st: W.St, +cam: Cam.Cam, +x0: F32, +y0: F32, +x: F32, +y: F32, +w: F32, +h: F32) -> U32:
   Select.picked(W.scene(st), cam, x0, y0, x, y, w, h, W.selected(st), Work.excluded(W.hierarchy(st)))
 
-def Work.preview_things(xs: List<&2, S.Thing>, +st: W.St) -> List<&2, S.Thing>:
+def Work.preview_actors(xs: List<&2, S.Actor>, +st: W.St) -> List<&2, S.Actor>:
   match xs:
     case Nil{}:
       []
     case Con{+h, t}:
-      +rest = Work.preview_things(t, st)
-      Bool.pick(S.Thing, W.hidden(st, S.id(h)), S.with_look(h, S.Hidden{}), h) <> rest
+      +rest = Work.preview_actors(t, st)
+      Bool.pick(S.Actor, W.hidden(st, S.id(h)), S.with_look(h, S.Hidden{}), h) <> rest
 
 def Work.preview(filtered: Bool, +st: W.St, +s: S.Scene) -> S.Scene:
   match filtered:
     case True{}:
-      S.with_things(s, Work.preview_things(S.things(s), st))
+      S.with_actors(s, Work.preview_actors(S.actors(s), st))
     case False{}:
       s
 
@@ -509,7 +509,7 @@ def on_input(+msg: W.Ev, +got: Web.Input) -> W.Ev:
     case _ _:
       msg
 
-# A thing's place typed in Play changes the running copy only; Stop forgets it (engine/play/).
+# An actor's place typed in Play changes the running copy only; Stop forgets it (engine/play/).
 # A rule's change is the editor's: it is kept, and Save writes it.
 #
 # a_left is the last case on purpose, and must stay last: Bend-UI's driver hands this page the
@@ -550,7 +550,7 @@ def step(+ev: W.Ev, +st: W.St) -> W.St:
       W.on_character(W.has_character(st), st, Fig.step_frame(Fig.set_on(W.figure(st), False{}), ahead))
     case W.a_scrub{text}:
       An.seeked(st, F32.read(text))
-    case W.a_thing{i}:
+    case W.an_actor{i}:
       W.chosen(st, i)
     case W.a_motion{b}:
       W.stilled(st, b)
@@ -764,9 +764,9 @@ def on_event(+ev: W.Ev, +st: W.St) -> Web.Update<W.St, W.Ev>:
 def inspector_drag_event(+ev: W.Ev, +st: W.St, +origin: W.St) -> Web.Update<W.St, W.Ev>:
   match ev:
     case W.d_typed{O.Rot{axis}, text}:
-      +thing = Sc.thing(st)
-      +place = Tr.with_rotation(S.place(thing), Tr.rotation(S.place(Sc.thing(origin))))
-      +seed = W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_place(thing, place)))
+      +actor = Sc.actor(st)
+      +place = Tr.with_rotation(S.place(actor), Tr.rotation(S.place(Sc.actor(origin))))
+      +seed = W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_place(actor, place)))
       on_event(W.d_typed{O.Rot{axis}, text}, seed)
     case _:
       on_event(ev, st)

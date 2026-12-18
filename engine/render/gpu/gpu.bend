@@ -6,7 +6,7 @@
 # WebGPU's (a pipeline, what is bound to it, a pass of draws), which WebGL2 can do too; wgpu's
 # GLES backend and three.js's WebGL fallback take the same route (render-plan.md, A1).
 #
-# A thing on the GPU is made by a command, under a number (its id) the renderer chooses. A command
+# An actor on the GPU is made by a command, under a number (its id) the renderer chooses. A command
 # with an id already in use replaces what was there.
 #
 #   Mesh       vertices (and indices) and how a vertex is laid out

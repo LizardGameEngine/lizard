@@ -1,7 +1,7 @@
 // Checks a script's text with Bend's own checker, and says where the first error is.
 //
 // A project has two kinds of script (tools/project/registry.js):
-//   scripts/<Name>.bend   a script attached to things (engine/script/me.bend): its State, initial(),
+//   scripts/<Name>.bend   a script attached to actors (engine/script/me.bend): its State, initial(),
 //                         runs(), start(me, s) and update(me, s, dt)
 //   systems/<Name>.bend   a system over the whole scene: start(s) and update(s, dt)
 //

@@ -1,4 +1,4 @@
-# A message from a script to other things: to one thing (by its id) or to every thing with a tag.
+# A message from a script to other actors: to one actor (by its id) or to every actor with a tag.
 #
 # Messages are delivered on the next tick, all at once: a script sends during its update, and the
 # receivers find the message in their inbox the next time they update. This is how Bevy's messages
@@ -12,9 +12,9 @@
 # turns them into Values and back, so Bend checks every message a script sends or reads.
 #
 # Limits now:
-# - A message is delivered once, to the things it names that exist then; one sent to a thing that
+# - A message is delivered once, to the actors it names that exist then; one sent to an actor that
 #   is gone is dropped (as Bevy drops an unread message).
-# - No message to "every thing" or to things near a place yet: one thing, or a tag.
+# - No message to "every actor" or to actors near a place yet: one actor, or a tag.
 
 import Base
 import ../scene/id.bend as Id
@@ -53,7 +53,7 @@ def Msg.for_to(+t: To, +id: Id.Id, +tags: List<&2, String>) -> Bool:
     case To.Tagged{g}:
       Msg.has(tags, g)
 
-# Is this message for the thing with this id and these tags?
+# Is this message for the actor with this id and these tags?
 def is_for(+m: Mail, +id: Id.Id, +tags: List<&2, String>) -> Bool:
   Msg.for_to(to(m), id, tags)
 
@@ -64,7 +64,7 @@ def Msg.keep(c: Bool, +m: Mail, rest: List<&2, Mail>) -> List<&2, Mail>:
     case False{}:
       rest
 
-# The messages of a tick that a thing receives, in the order they were sent.
+# The messages of a tick that an actor receives, in the order they were sent.
 def inbox(ms: List<&2, Mail>, +id: Id.Id, +tags: List<&2, String>) -> List<&2, Mail>:
   match ms:
     case Nil{}:

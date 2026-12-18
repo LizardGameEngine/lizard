@@ -36,30 +36,30 @@ def Laws.a_stopped_figure_does_not_play(f, dt, reduce):
     case Fig.Figure{s, k, ps, i, w, h, r, v, cs, n, o, tr, lg, ln, fg, tl}:
       {==}
 
-# A scene's things, advanced with reduce_motion on, are the same things:
-# by induction on the list, looking at each thing's look.
-def frozen_things(xs: List<&2, S.Thing>, dt: F32) -> {xs == S.advance_go(xs, dt, True{}) : List<&2, S.Thing>}:
+# A scene's actors, advanced with reduce_motion on, are the same actors:
+# by induction on the list, looking at each actor's look.
+def frozen_actors(xs: List<&2, S.Actor>, dt: F32) -> {xs == S.advance_go(xs, dt, True{}) : List<&2, S.Actor>}:
   match xs:
     case Nil{}:
       {==}
     case h <> t:
       match h:
-        case S.Thing{i, n, p, l, g, a, b, sp, ps}:
+        case S.Actor{i, n, p, l, g, a, b, sp, ps}:
           match l:
             case S.Hidden{}:
-              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Hidden{}, g, a, b, sp, ps} <> t == S.Thing{i, n, p, S.Hidden{}, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
+              %frozen_actors(t, dt) : {S.Actor{i, n, p, S.Hidden{}, g, a, b, sp, ps} <> t == S.Actor{i, n, p, S.Hidden{}, g, a, b, sp, ps} <> _ : List<&2, S.Actor>}
               {==}
             case S.Shown{sh, m}:
-              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Shown{sh, m}, g, a, b, sp, ps} <> t == S.Thing{i, n, p, S.Shown{sh, m}, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
+              %frozen_actors(t, dt) : {S.Actor{i, n, p, S.Shown{sh, m}, g, a, b, sp, ps} <> t == S.Actor{i, n, p, S.Shown{sh, m}, g, a, b, sp, ps} <> _ : List<&2, S.Actor>}
               {==}
             case S.Rigged{f}:
-              %frozen_things(t, dt) : {S.Thing{i, n, p, S.Rigged{f}, g, a, b, sp, ps} <> t == S.Thing{i, n, p, S.Rigged{f}, g, a, b, sp, ps} <> _ : List<&2, S.Thing>}
+              %frozen_actors(t, dt) : {S.Actor{i, n, p, S.Rigged{f}, g, a, b, sp, ps} <> t == S.Actor{i, n, p, S.Rigged{f}, g, a, b, sp, ps} <> _ : List<&2, S.Actor>}
               {==}
 
 def Laws.reduce_motion_freezes_scenes(s, dt):
   match s:
     case S.Scene{xs, k, os}:
-      %frozen_things(xs, dt) : {S.Scene{_, k, os} == S.Scene{xs, k, os} : S.Scene}
+      %frozen_actors(xs, dt) : {S.Scene{_, k, os} == S.Scene{xs, k, os} : S.Scene}
       {==}
 
 def Laws.weights_that_sum_to_the_whole_hold():
@@ -89,8 +89,8 @@ def Laws.missing_helper_rule_is_caught():
 def Laws.rule_on_deform_bone_is_caught():
   {==}
 
-def Laws.walking_never_moves_a_shown_thing(n, p, sh, m, i, dt):
+def Laws.walking_never_moves_a_shown_actor(n, p, sh, m, i, dt):
   {==}
 
-def Laws.walking_never_moves_a_hidden_thing(n, p, i, dt):
+def Laws.walking_never_moves_a_hidden_actor(n, p, i, dt):
   {==}

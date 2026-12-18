@@ -16,7 +16,7 @@
 #
 #   from(origin, eye, a)      where the eye is, for everything below
 #   far(f, k, px, pz)         meters from the eye to a square, 0 when it is over or under it
-#   used(f, a, k, px, pz)     is it in the range of its level, and does the Terrain cover any of it?
+#   used(f, a, k, px, pz)     is it in the range of its level, and does the Landscape cover any of it?
 #
 # A level is at most 6 squares across, so its squares have 8 x 8 places that repeat over the World, as
 # the textures of geometry clipmaps wrap around: a square always goes to the same place, the place
@@ -37,8 +37,8 @@
 # - The ground is flat: 10 km away the Earth has gone down 8 m, and this one has not.
 
 import Base
-import ../core/vec.bend as V
-import ../scene/place.bend as Pl
+import ../core/vector.bend as V
+import ../core/place.bend as Pl
 import ./height.bend as Hi
 import ./patch.bend as Pa
 
@@ -69,7 +69,7 @@ def fades_from() -> F32:
   (end() * 0.8 : F32)
 
 # The levels that are far ground for the depth buffer (engine/scene/camera.bend's ground_lens): they
-# begin where level 3 ends, at 1,280 m, so the nearer ones hide and are hidden by things.
+# begin where level 3 ends, at 1,280 m, so the nearer ones hide and are hidden by actors.
 def is_far(+k: U32) -> Bool:
   U32.is_gt(k, 3)
 
@@ -77,9 +77,9 @@ def is_far(+k: U32) -> Bool:
 
 # The meters the render origin is at, the eye from it, and how far above or below all the hills it is.
 type From is Data:
-  From{u: U32, v: U32, eye: V.V3, gap: F32}
+  From{u: U32, v: U32, eye: V.Vector, gap: F32}
 
-def from(+o: Pl.Place, +eye: V.V3, +a: Hi.Area) -> From:
+def from(+o: Pl.Place, +eye: V.Vector, +a: Hi.Area) -> From:
   From{Hi.meter(Pl.cell_x(o), 0.0), Hi.meter(Pl.cell_z(o), 0.0), eye,
     F32.max(F32.max((Hi.low(a) - V.y(eye) : F32), (V.y(eye) - Hi.top(a) : F32)), 0.0)}
 

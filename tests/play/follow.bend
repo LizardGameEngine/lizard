@@ -1,23 +1,24 @@
 # Numerical tests of engine/play/follow.bend: the camera behind the standard character walking over
-# steps, beside walls and over the hills of a Terrain, in Play, at 60 frames a second.
+# steps, beside walls and over the hills of a Landscape, in Play, at 60 frames a second.
 #
 # Limits now:
 # - Comfort is not tested here: it is tried by people. Checked: how far, how fast, how soon.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/physics/shape.bend as Sh
 import ../../engine/physics/solid.bend as So
-import ../../engine/scene/place.bend as Pl
+import ../../engine/core/place.bend as Pl
 import ../../engine/terrain/height.bend as Hi
-import ../../engine/terrain/land.bend as Ld
+import ../../engine/components/landscape.bend as Ls
 import ../../engine/play/follow.bend as Fo
 import ../../engine/play/play.bend as Play
 import ../../engine/scene/camera.bend as Cam
-import ../../engine/scene/part.bend as Part
+import ../../engine/components/component.bend as Comp
 import ../../engine/scene/scene.bend as S
 import ../../mannequin/scene.bend as Mannequin
+import ../../engine/components/collider.bend as Col
 
 type Check is Data:
   Check{name: String, ok: Bool}
@@ -29,15 +30,15 @@ def neg(+x: F32) -> F32: (0.0 - x : F32)
 
 def dt() -> F32: 0.016666668
 
-def hero(+y: F32) -> S.Thing:
-  S.thing("Hero", Tr.at(V.V3{0.0, y, 0.0}), S.Rigged{Mannequin.figure()})
+def hero(+y: F32) -> S.Actor:
+  S.actor("Hero", Tr.at(V.Vector{0.0, y, 0.0}), S.Rigged{Mannequin.figure()})
 
-def box(+z: F32, +y: F32, +tall: F32, +deep: F32) -> S.Thing:
-  S.with_parts(S.thing("Box", Tr.at(V.V3{0.0, y, z}), S.Hidden{}), [Part.Part.Collider{V.V3{0.0, 0.0, 0.0}, Sh.Shape.Box{V.V3{10.0, tall, deep}}}])
+def box(+z: F32, +y: F32, +tall: F32, +deep: F32) -> S.Actor:
+  S.with_components(S.actor("Box", Tr.at(V.Vector{0.0, y, z}), S.Hidden{}), [Comp.Component.Collider{Col.Collider{V.Vector{0.0, 0.0, 0.0}, Sh.Shape.Box{V.Vector{10.0, tall, deep}}}}])
 
 # Straight behind the character, a little above, 3.4 m away.
 def behind() -> Cam.Cam:
-  Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, 0.2, 3.4}
+  Cam.Cam{V.Vector{0.0, 0.0, 0.0}, 3.1415927, 0.2, 3.4}
 
 # The step 1.5 m ahead, and the wall whose face is 2 m behind the character.
 def step_at(+tall: F32) -> S.Scene: S.scene([hero(0.0), box(3.5, (tall / 2.0 : F32), tall, 4.0)])
@@ -58,7 +59,7 @@ def go(n: Nat, +x: Play.Session, +reduce: Bool) -> Play.Session:
 
 def seen(+x: Play.Session) -> Cam.Cam: Play.camera(x, behind())
 
-def feet(+x: Play.Session) -> V.V3:
+def feet(+x: Play.Session) -> V.Vector:
   Tr.position(S.place(S.at(Play.shown(x), 0)))
 
 # How far above where the character started the camera looks from.
@@ -101,19 +102,19 @@ def past(n: Nat, +e: Fo.Eased, +most: F32) -> F32:
       past(k, next, F32.max(most, Fo.at(next)))
 
 def square(+x: F32, +z: F32) -> So.Solid:
-  So.Solid{V.V3{x, 1.0, z}, V.V3{1.0, 0.0, 0.0}, V.V3{0.0, 1.0, 0.0}, V.V3{0.0, 0.0, 1.0}, V.V3{0.5, 0.5, 0.5}, 0.0}
+  So.Solid{V.Vector{x, 1.0, z}, V.Vector{1.0, 0.0, 0.0}, V.Vector{0.0, 1.0, 0.0}, V.Vector{0.0, 0.0, 1.0}, V.Vector{0.5, 0.5, 0.5}, 0.0}
 
 def ahead(+s: So.Solid) -> F32:
-  Fo.clear([s], Hi.flat(), V.V3{0.0, 1.0, 0.0}, V.V3{0.0, 0.0, 1.0}, 5.0)
+  Fo.clear([s], Hi.flat(), V.Vector{0.0, 1.0, 0.0}, V.Vector{0.0, 0.0, 1.0}, 5.0)
 
-# The hero at meter (x, z) of a Terrain with hills 20 m high and 96 m wide.
-def land() -> Ld.Land: Ld.Land{256.0, 20.0, 96.0, False{}}
+# The hero at meter (x, z) of a Landscape with hills 20 m high and 96 m wide.
+def land() -> Ls.Landscape: Ls.Landscape{256.0, 20.0, 96.0, False{}}
 
 def hilly(+x: F32, +z: F32) -> S.Scene:
-  S.scene([S.thing("Hero", Tr.at(V.V3{x, 0.0, z}), S.Rigged{Mannequin.figure()}),
-    S.with_parts(S.thing("Ground", Tr.identity(), S.Hidden{}), [Part.Part.Terrain{land()}])])
+  S.scene([S.actor("Hero", Tr.at(V.Vector{x, 0.0, z}), S.Rigged{Mannequin.figure()}),
+    S.with_components(S.actor("Ground", Tr.identity(), S.Hidden{}), [Comp.Component.Landscape{land()}])])
 
-def ground(+p: V.V3) -> F32:
+def ground(+p: V.Vector) -> F32:
   Hi.at(Hi.Ground.Hills{Hi.area(Pl.origin(), land())}, Pl.at(p))
 
 # The least the camera is above the ground, and the most the feet are away from it, in n frames.
@@ -140,7 +141,7 @@ def cornered() -> Play.Session:
 
 # From in front of the character, as Play opens on it.
 def facing() -> Cam.Cam:
-  Cam.Cam{V.V3{0.0, 0.0, 0.0}, 0.0, 0.2, 3.4}
+  Cam.Cam{V.Vector{0.0, 0.0, 0.0}, 0.0, 0.2, 3.4}
 
 def facing_go(n: Nat, +x: Play.Session) -> Play.Session:
   match n:
@@ -167,7 +168,7 @@ def checks() -> List<&2, Check>:
    Check{"nothing in the way: it is where the person put it", near(dist(go(60n, playing(step_at(0.3), "KeyW"), False{})), 3.4)},
    Check{"a wall behind brings it in front of the wall, in the first frame", near(V.z(Cam.eye(seen(walls))), neg((2.0 - Fo.probe() : F32)))},
    Check{"away from the wall it waits, then goes back all the way", (F32.is_lt(dist(go(25n, playing(wall(), "KeyW"), False{})), 2.0) && near(dist(go(360n, playing(wall(), "KeyW"), False{})), 3.4))},
-   Check{"it never goes under the ground", F32.is_ge(V.y(Cam.eye(Play.camera(Play.looked(Play.start(Play.edit(step_at(0.3))), Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}, dt(), False{}), Cam.Cam{V.V3{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}))), (Fo.probe() - 0.001 : F32))},
+   Check{"it never goes under the ground", F32.is_ge(V.y(Cam.eye(Play.camera(Play.looked(Play.start(Play.edit(step_at(0.3))), Cam.Cam{V.Vector{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}, dt(), False{}), Cam.Cam{V.Vector{0.0, 0.0, 0.0}, 3.1415927, neg(0.6), 3.4}))), (Fo.probe() - 0.001 : F32))},
    Check{"paused, its height stands still", near(rise(Play.looked(paused, behind(), 1.0, False{})), rise(paused))},
    Check{"a probe stops one radius from a box", near(ahead(square(0.0, 3.0)), (2.5 - Fo.probe() : F32))},
    Check{"it passes beside a box it does not touch", near(ahead(square(0.61, 3.0)), 5.0)},
@@ -181,5 +182,5 @@ def checks() -> List<&2, Check>:
    Check{"over hills the camera is never in the ground", F32.is_gt(above(600n, playing(hilly(30.0, 30.0), "w"), 100.0), 0.05)},
    Check{"over hills the feet are on the ground in every frame, the first one too", F32.is_lt(off_ground(600n, playing(hilly(30.0, 30.0), "w"), 0.0), 0.005)},
    Check{"a hill behind the character brings the camera closer, and flat ground does not",
-     (F32.is_lt(Fo.clear([], Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), land())}, Pl.origin()}, V.V3{0.0, 1.0, 0.0}, V.V3{0.70710677, 0.0, 0.70710677}, 100.0), 99.0)
-       && near(Fo.clear([], Hi.flat(), V.V3{0.0, 1.0, 0.0}, V.V3{0.70710677, 0.0, 0.70710677}, 100.0), 100.0))}]
+     (F32.is_lt(Fo.clear([], Hi.Under{Hi.Ground.Hills{Hi.area(Pl.origin(), land())}, Pl.origin()}, V.Vector{0.0, 1.0, 0.0}, V.Vector{0.70710677, 0.0, 0.70710677}, 100.0), 99.0)
+       && near(Fo.clear([], Hi.flat(), V.Vector{0.0, 1.0, 0.0}, V.Vector{0.70710677, 0.0, 0.70710677}, 100.0), 100.0))}]

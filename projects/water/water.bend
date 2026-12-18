@@ -16,7 +16,7 @@
 #   water graph (step 11).
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/color.bend as C
 import ../../engine/render/mesh.bend as M
 import ../../engine/render/shader/node.bend as N

@@ -1,30 +1,30 @@
-# The shapes a solid thing may have: what collision works with, in place of the mesh that is drawn.
+# The shapes a solid actor may have: what collision works with, in place of the mesh that is drawn.
 #
-#   Box{size}                 its sides, in meters, along the thing's own axes
+#   Box{size}                 its sides, in meters, along the actor's own axes
 #   Sphere{radius}
-#   Capsule{radius, height}   standing on the thing's own Y; height is the whole of it, both round
+#   Capsule{radius, height}   standing on the actor's own Y; height is the whole of it, both round
 #                             ends counted (Unity's CapsuleCollider)
 #
 # They are the first three every engine has (Unity's Box, Sphere and Capsule Collider; Jolt's
-# BoxShape, SphereShape, CapsuleShape). A shape is in the thing's own meters: the thing's Transform
+# BoxShape, SphereShape, CapsuleShape). A shape is in the actor's own meters: the actor's Transform
 # places it, turns it and scales it, as it does its mesh.
 #
 # fit(kind, box) is the shape of a kind around a box: the numbers of a new collider come from what
-# the thing looks like, as Unity fits a BoxCollider to the mesh beside it.
+# the actor looks like, as Unity fits a BoxCollider to the mesh beside it.
 #
 # Limits now:
-# - No shape from a mesh's triangles and no hull: a hollow or bent thing needs several things, each
+# - No shape from a mesh's triangles and no hull: a hollow or bent actor needs several actors, each
 #   with its own shape.
 # - A capsule stands along Y only.
-# - Only a character walking meets shapes (engine/physics/walk.bend): things do not fall, roll or
+# - Only a character walking meets shapes (engine/physics/walk.bend): actors do not fall, roll or
 #   push each other.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/ray.bend as R
 
 type Shape is Data:
-  Shape.Box{size: V.V3}
+  Shape.Box{size: V.Vector}
   Shape.Sphere{radius: F32}
   Shape.Capsule{radius: F32, height: F32}
 
@@ -43,28 +43,28 @@ def kind(s: Shape) -> U32:
 
 # ---------- Around a box ----------
 
-# The sides of the box around something, and its middle. Nothing to be around (a thing that is not
-# drawn) is the World's one meter, at the thing's own origin.
-def Shape.sides_if(empty: Bool, +b: R.Box) -> V.V3:
+# The sides of the box around something, and its middle. Nothing to be around (an actor that is not
+# drawn) is the World's one meter, at the actor's own origin.
+def Shape.sides_if(empty: Bool, +b: R.Box) -> V.Vector:
   match empty:
     case True{}:
-      V.V3{1.0, 1.0, 1.0}
+      V.Vector{1.0, 1.0, 1.0}
     case False{}:
       R.Box{lo, hi} = b
       V.sub(hi, lo)
 
-def sides(+b: R.Box) -> V.V3:
+def sides(+b: R.Box) -> V.Vector:
   Shape.sides_if(R.is_empty(b), b)
 
-def Shape.middle_if(empty: Bool, +b: R.Box) -> V.V3:
+def Shape.middle_if(empty: Bool, +b: R.Box) -> V.Vector:
   match empty:
     case True{}:
-      V.V3{0.0, 0.0, 0.0}
+      V.Vector{0.0, 0.0, 0.0}
     case False{}:
       R.Box{lo, hi} = b
       V.scale(V.add(lo, hi), 0.5)
 
-def middle(+b: R.Box) -> V.V3:
+def middle(+b: R.Box) -> V.Vector:
   Shape.middle_if(R.is_empty(b), b)
 
 def Shape.half(+x: F32) -> F32:
@@ -75,7 +75,7 @@ def capsule(+radius: F32, +height: F32) -> Shape:
   Shape.Capsule{radius, F32.max(height, (radius * 2.0 : F32))}
 
 # The shape of kind k around a box with these sides.
-def Shape.around(+k: U32, +v: V.V3) -> Shape:
+def Shape.around(+k: U32, +v: V.Vector) -> Shape:
   match k:
     case 0:
       Shape.Box{v}
@@ -102,15 +102,15 @@ def numbers(s: Shape) -> List<&2, Number>:
     case Shape.Capsule{r, h}:
       [Number{"Radius", r}, Number{"Height", h}]
 
-def Shape.with_side(+v: V.V3, +n: U32, +x: F32) -> V.V3:
-  V.V3{+a, +b, +c} = v
+def Shape.with_side(+v: V.Vector, +n: U32, +x: F32) -> V.Vector:
+  V.Vector{+a, +b, +c} = v
   match n:
     case 0:
-      V.V3{x, b, c}
+      V.Vector{x, b, c}
     case 1:
-      V.V3{a, x, c}
+      V.Vector{a, x, c}
     case 2:
-      V.V3{a, b, x}
+      V.Vector{a, b, x}
     case _:
       v
 

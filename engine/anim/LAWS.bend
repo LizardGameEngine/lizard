@@ -127,19 +127,19 @@ law rule_on_deform_bone_is_caught:
 
 # ---------- Locomotion ----------
 
-# LAW: walking moves characters only: a thing that is drawn but not a character stays where it is.
-law walking_never_moves_a_shown_thing:
+# LAW: walking moves characters only: an actor that is drawn but not a character stays where it is.
+law walking_never_moves_a_shown_actor:
   for n: String
   for p: Tr.Transform
   for sh: Mesh.Mesh
   for m: Mat.Material
   for i: Loco.Input
   for dt: F32
-  {Loco.drive_thing(S.thing(n, p, S.Shown{sh, m}), i, dt) == S.thing(n, p, S.Shown{sh, m}) : S.Thing}
+  {Loco.drive_actor(S.actor(n, p, S.Shown{sh, m}), i, dt) == S.actor(n, p, S.Shown{sh, m}) : S.Actor}
 
-law walking_never_moves_a_hidden_thing:
+law walking_never_moves_a_hidden_actor:
   for n: String
   for p: Tr.Transform
   for i: Loco.Input
   for dt: F32
-  {Loco.drive_thing(S.thing(n, p, S.Hidden{}), i, dt) == S.thing(n, p, S.Hidden{}) : S.Thing}
+  {Loco.drive_actor(S.actor(n, p, S.Hidden{}), i, dt) == S.actor(n, p, S.Hidden{}) : S.Actor}

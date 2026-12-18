@@ -11,15 +11,15 @@ import ../../engine/scene/id.bend as Id
 import ../workspace/state.bend as W
 
 type Entry is Data:
-  Entry{thing: S.Thing, index: U32}
+  Entry{actor: S.Actor, index: U32}
 
 type Row is Data:
   Row{entry: Entry, depth: U32, position: U32, size: U32, branch: Bool}
 
 type BranchItem is Data:
-  BranchItem{thing: S.Thing, root: Id.Id}
+  BranchItem{actor: S.Actor, root: Id.Id}
 
-def Tree.index(xs: List<&2, S.Thing>, +i: U32, +by_id: Map<&2, Maybe<&2, Entry>>) -> Map<&2, Maybe<&2, Entry>>:
+def Tree.index(xs: List<&2, S.Actor>, +i: U32, +by_id: Map<&2, Maybe<&2, Entry>>) -> Map<&2, Maybe<&2, Entry>>:
   match xs:
     case Nil{}:
       by_id
@@ -70,7 +70,7 @@ def Tree.walk(fuel: Nat, xs: List<&2, Entry>, +by_parent: Map<&2, List<&2, Entry
         Tree.walk(rest, visible, by_parent, st, (depth + 1 : U32), 1, n, siblings)
 
 def Tree.groups(+s: S.Scene) -> Map<&2, List<&2, Entry>>:
-  +by_id = Tree.index(S.things(s), 0, Map.new(&2, Maybe<&2, Entry>))
+  +by_id = Tree.index(S.actors(s), 0, Map.new(&2, Maybe<&2, Entry>))
   Tree.group(List.reverse(&2, Id.Id, S.order(s)), by_id, Map.new(&2, List<&2, Entry>))
 
 def rows(+st: W.St) -> List<&2, Row>:

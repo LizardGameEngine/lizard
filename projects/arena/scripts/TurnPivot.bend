@@ -5,7 +5,7 @@
 
 import Base
 import ../../../engine/core/quat.bend as Q
-import ../../../engine/core/vec.bend as V
+import ../../../engine/core/vector.bend as V
 import ../../../engine/scene/id.bend as Id
 import ../../../engine/script/me.bend as Me
 import ../../../engine/script/transform.bend as transform
@@ -29,7 +29,7 @@ def TurnPivot.clicked(clicked: Bool, +me: Me.Me, s: State) -> Me.Me & State:
     case True{}:
       State{+target, angle} = s
       +next = (angle + 90.0 : F32)
-      (transform.setRotationOf(me, target, Q.from_degrees(V.V3{0.0, next, 0.0})), State{target, next})
+      (transform.setRotationOf(me, target, Q.from_degrees(V.Vector{0.0, next, 0.0})), State{target, next})
 
 def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:
   TurnPivot.clicked(Me.clicked(me), me, s)

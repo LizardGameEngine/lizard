@@ -1,12 +1,12 @@
-# Shaders: the material of the thing selected, as the Inspector's Material component (Unity's
+# Shaders: the material of the actor selected, as the Inspector's Material component (Unity's
 # material inspector, with its Shader menu at the top), and a shader asset picked in the Project
 # window.
 #
 # The shaders are the ones made for the project (projects/<name>/shaders/, read by
 # tools/shaders/catalog.js into editor/shaders/catalog_generated.bend as values of
 # engine/render/shader/asset.bend), each under the name its own settings give it, and "Original
-# graph", the thing's own material. The Shader menu, or Apply on a shader picked in the Project
-# window, gives one to the thing; the Material component shows one control per parameter (a
+# graph", the actor's own material. The Shader menu, or Apply on a shader picked in the Project
+# window, gives one to the actor; the Material component shows one control per parameter (a
 # number, a color, a toggle, a slider, a menu). Nothing is shown that the shaders' files do not
 # say. What a parameter may be worth is engine/render/shader/asset.bend's rule. A shader file that
 # could not be used is a line in the Console, and cannot be chosen.
@@ -31,9 +31,9 @@ import ../workspace/state.bend as W
 import ../workspace/pieces.bend as P
 
 # ---------- The Shaders screen ----------
-# The same places as the Animation screen, for the material of the thing
+# The same places as the Animation screen, for the material of the actor
 # selected: on the left the Shader Library (this project's shader files,
-# and the thing's own graph), a click applies one; on the right the
+# and the actor's own graph), a click applies one; on the right the
 # shader's facts, its parameters as controls, and what is wrong with the
 # files that could not be used.
 
@@ -58,25 +58,25 @@ def is_graph(m: Mat.Material) -> Bool:
     case Mat.Imported{_, _}:
       False{}
 
-# Is this a drawn thing whose material is a graph?
-def thing_graph(+t: S.Thing) -> Bool:
+# Is this a drawn actor whose material is a graph?
+def actor_graph(+t: S.Actor) -> Bool:
   (S.is_shown(t) && is_graph(S.material(S.look(t))))
 
-# Is a thing with a material selected? The screen works on it.
+# Is an actor with a material selected? The screen works on it.
 def has_material(+st: W.St) -> Bool:
   (W.in_scene(st) && S.is_shown(S.at(W.scene(st), W.selected(st))))
 
 def material(+st: W.St) -> Mat.Material:
   S.material(S.look(S.at(W.scene(st), W.selected(st))))
 
-# The thing as it was when its material was last a graph.
-def original(+st: W.St) -> S.Thing:
+# The actor as it was when its material was last a graph.
+def original(+st: W.St) -> S.Actor:
   S.at(graphs(st), W.selected(st))
 
 def has_original(+st: W.St) -> Bool:
-  (U32.is_lt(W.selected(st), U32.from_nat(S.count(graphs(st)))) && thing_graph(original(st)))
+  (U32.is_lt(W.selected(st), U32.from_nat(S.count(graphs(st)))) && actor_graph(original(st)))
 
-# The shader of the selected thing's material: an asset's id, or "" for a
+# The shader of the selected actor's material: an asset's id, or "" for a
 # graph or for no material at all. (editor/app.js asks, to know when the
 # drawing code must take another shader.)
 def shader_of(+st: W.St) -> String:
@@ -85,16 +85,16 @@ def shader_of(+st: W.St) -> String:
 def params(+st: W.St) -> List<&2, A.Param>:
   A.params_of(A.assets(catalog(st)), shader_of(st))
 
-def pick_thing(c: Bool, a: S.Thing, b: S.Thing) -> S.Thing:
+def pick_actor(c: Bool, a: S.Actor, b: S.Actor) -> S.Actor:
   match c:
     case True{}:
       a
     case False{}:
       b
 
-# Each thing of `nows` when its material is a graph, the thing of `olds`
+# Each actor of `nows` when its material is a graph, the actor of `olds`
 # in its place otherwise.
-def keep_go(nows: List<&2, S.Thing>, olds: List<&2, S.Thing>) -> List<&2, S.Thing>:
+def keep_go(nows: List<&2, S.Actor>, olds: List<&2, S.Actor>) -> List<&2, S.Actor>:
   match nows:
     case Nil{}:
       Nil{}
@@ -103,13 +103,13 @@ def keep_go(nows: List<&2, S.Thing>, olds: List<&2, S.Thing>) -> List<&2, S.Thin
         case Nil{}:
           n <> keep_go(nt, Nil{})
         case o <> ot:
-          pick_thing(thing_graph(n), n, o) <> keep_go(nt, ot)
+          pick_actor(actor_graph(n), n, o) <> keep_go(nt, ot)
 
 # The state with every graph material of the scene remembered.
 def remembered(+st: W.St) -> W.St:
-  W.with_shade(st, W.Shade{catalog(st), S.with_things(W.scene(st), keep_go(S.things(W.scene(st)), S.things(graphs(st))))})
+  W.with_shade(st, W.Shade{catalog(st), S.with_actors(W.scene(st), keep_go(S.actors(W.scene(st)), S.actors(graphs(st))))})
 
-def any_shown(xs: List<&2, S.Thing>) -> Bool:
+def any_shown(xs: List<&2, S.Actor>) -> Bool:
   match xs:
     case Nil{}:
       False{}
@@ -123,9 +123,9 @@ def has_presets(+st: W.St) -> Bool:
 # What the library says when it has nothing to offer: only what is true of
 # this scene and this project.
 def nothing_to_do(+st: W.St) -> String:
-  P.pick_text(Bool.not(any_shown(S.things(W.scene(st)))), "Nothing in this scene has a material.",
+  P.pick_text(Bool.not(any_shown(S.actors(W.scene(st)))), "Nothing in this scene has a material.",
   P.pick_text(Bool.not(has_presets(st)), "This project has no shader presets.",
-  "Select a thing with a material in the scene's list."))
+  "Select an actor with a material in the scene's list."))
 
 # ----- The Material component
 
@@ -259,7 +259,7 @@ def shader_name(+st: W.St) -> String:
   P.pick_text(String.eq(shader_of(st), ""), "Original graph", A.label(A.asset_of(A.assets(catalog(st)), shader_of(st))))
 
 
-# The Shader menu: the thing's original graph and the project's shaders; one that could not be
+# The Shader menu: the actor's original graph and the project's shaders; one that could not be
 # used cannot be chosen.
 def shader_menu(+st: W.St) -> Web.HTML<W.Ev>:
   P.property_menu("Shader", shader_name(st), "Shader",
@@ -272,7 +272,7 @@ def material_controls(graph: Bool, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
     case False{}:
       param_fields(params(st), Mat.values(material(st)))
 
-# The Material component of the thing selected: the Shader menu, then its parameters.
+# The Material component of the actor selected: the Shader menu, then its parameters.
 def material_section(+st: W.St) -> Web.HTML<W.Ev>:
   P.section("Material", W.still(st), shader_menu(st) <> material_controls(String.eq(shader_of(st), ""), st))
 
@@ -304,7 +304,7 @@ def pick_bool(c: Bool, a: Bool, b: Bool) -> Bool:
 def may_apply(+st: W.St, +id: String) -> Bool:
   (has_material(st) && Bool.not(String.eq(shader_of(st), id)) && pick_bool(String.eq(id, ""), has_original(st), Bool.not(A.has_problem(A.problems(catalog(st)), id))))
 
-# A shader applied to the selected thing: its material becomes that asset
+# A shader applied to the selected actor: its material becomes that asset
 # with its defaults, or the graph it had.
 def applied(+st: W.St, +id: String) -> W.St:
   rematerial(may_apply(st, id), st, pick_material(String.eq(id, ""), S.material(S.look(original(st))), Mat.imported(id)))

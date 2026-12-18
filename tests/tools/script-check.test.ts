@@ -73,10 +73,10 @@ test("the registry leaves a script that does not compile out, and lists its prob
   }
 });
 
-// A script attached to things (scripts/): its State, initial(), runs(), start(me, s), update(me, s, dt).
-const ME = "import Base\nimport ../../../engine/script/me.bend as Me\nimport ../../../engine/core/vec.bend as V\n\n";
+// A script attached to actors (scripts/): its State, initial(), runs(), start(me, s), update(me, s, dt).
+const ME = "import Base\nimport ../../../engine/script/me.bend as Me\nimport ../../../engine/core/vector.bend as V\n\n";
 const OBJECT = ME + "type State is Data:\n  State{speed: F32}\n\ndef initial() -> State:\n  State{1.0}\n\ndef runs() -> Me.Runs:\n  Me.both()\n\n" +
-  "def start(+me: Me.Me, +s: State) -> Me.Me & State:\n  (me, s)\n\ndef update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n  State{v} = s\n  (Me.moved(me, V.V3{(v * dt : F32), 0.0, 0.0}), State{v})\n";
+  "def start(+me: Me.Me, +s: State) -> Me.Me & State:\n  (me, s)\n\ndef update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n  State{v} = s\n  (Me.moved(me, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})\n";
 const attached = (text: string) => checkScript("animation", "Mover", text);
 
 test("an attached script that keeps its shape has no problem", async () => {
@@ -86,7 +86,7 @@ test("an attached script that keeps its shape has no problem", async () => {
 test("a field of a kind the engine cannot keep is a shape error on the State's line", async () => {
   const p = await attached(OBJECT.replace("State{speed: F32}", "State{speed: List<F32>}"));
   expect(p).toMatchObject({ kind: "shape", line: 6 });
-  expect(p!.text).toContain("F32, U32, Bool, String, V.V3 or Id.Id");
+  expect(p!.text).toContain("F32, U32, Bool, String, V.Vector or Id.Id");
 });
 
 test("an attached script without runs says what the engine calls", async () => {
@@ -96,7 +96,7 @@ test("an attached script without runs says what the engine calls", async () => {
 });
 
 test("an update with the old shape (a system's) is marked on its def", async () => {
-  const p = await attached(OBJECT.replace("def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n  State{v} = s\n  (Me.moved(me, V.V3{(v * dt : F32), 0.0, 0.0}), State{v})", "def update(+s: State, +dt: F32) -> State:\n  s"));
+  const p = await attached(OBJECT.replace("def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n  State{v} = s\n  (Me.moved(me, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})", "def update(+s: State, +dt: F32) -> State:\n  s"));
   expect(p).toMatchObject({ kind: "shape", line: 17 });
   expect(p!.text).toContain("def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State");
 });

@@ -10,7 +10,7 @@
 #   token for a part drawn behind another.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/scene/camera.bend as Cam
 import ../../engine/scene/world.bend as W
 import ../../node_modules/bend-ui/TOKENS.bend as T
@@ -46,17 +46,17 @@ def faint() -> F32: 0.35
 def slop() -> F32: U32.to_f32(T.space_1())
 
 # Where the camera looks: right, up and toward-the-viewer, from yaw and pitch.
-def toward(+cam: Cam.Cam) -> V.V3:
+def toward(+cam: Cam.Cam) -> V.Vector:
   V.norm(V.sub(Cam.eye(cam), Cam.target(cam)))
 
-def right(+cam: Cam.Cam) -> V.V3:
-  V.norm(V.cross(V.V3{0.0, 1.0, 0.0}, toward(cam)))
+def right(+cam: Cam.Cam) -> V.Vector:
+  V.norm(V.cross(V.Vector{0.0, 1.0, 0.0}, toward(cam)))
 
-def up(+cam: Cam.Cam) -> V.V3:
+def up(+cam: Cam.Cam) -> V.Vector:
   V.cross(toward(cam), right(cam))
 
 # One handle for direction d.
-def handle(+cam: Cam.Cam, id: U32, +d: V.V3, tone: String, label: String, positive: Bool) -> Handle:
+def handle(+cam: Cam.Cam, id: U32, +d: V.Vector, tone: String, label: String, positive: Bool) -> Handle:
   +c = (size() / 2.0 : F32)
   +reach = (c - radius() - 2.0 : F32)
   Handle{id, (c + V.dot(d, right(cam)) * reach : F32), (c - V.dot(d, up(cam)) * reach : F32), V.dot(d, toward(cam)), tone, label, positive}
@@ -71,12 +71,12 @@ def back_first(a: Handle, b: Handle) -> Bool:
 # The six handles, back to front: draw them in this order.
 def handles(+cam: Cam.Cam) -> List<&2, Handle>:
   List.sort(~Handle, ~back_first, [
-    handle(cam, 0, V.V3{1.0, 0.0, 0.0}, W.x_tone(), "X", True{}),
-    handle(cam, 1, V.V3{0.0, 1.0, 0.0}, W.y_tone(), "Y", True{}),
-    handle(cam, 2, V.V3{0.0, 0.0, 1.0}, W.z_tone(), "Z", True{}),
-    handle(cam, 3, V.V3{(0.0 - 1.0 : F32), 0.0, 0.0}, W.x_tone(), "", False{}),
-    handle(cam, 4, V.V3{0.0, (0.0 - 1.0 : F32), 0.0}, W.y_tone(), "", False{}),
-    handle(cam, 5, V.V3{0.0, 0.0, (0.0 - 1.0 : F32)}, W.z_tone(), "", False{})])
+    handle(cam, 0, V.Vector{1.0, 0.0, 0.0}, W.x_tone(), "X", True{}),
+    handle(cam, 1, V.Vector{0.0, 1.0, 0.0}, W.y_tone(), "Y", True{}),
+    handle(cam, 2, V.Vector{0.0, 0.0, 1.0}, W.z_tone(), "Z", True{}),
+    handle(cam, 3, V.Vector{(0.0 - 1.0 : F32), 0.0, 0.0}, W.x_tone(), "", False{}),
+    handle(cam, 4, V.Vector{0.0, (0.0 - 1.0 : F32), 0.0}, W.y_tone(), "", False{}),
+    handle(cam, 5, V.Vector{0.0, 0.0, (0.0 - 1.0 : F32)}, W.z_tone(), "", False{})])
 
 def pick(c: Bool, a: U32, b: U32) -> U32:
   match c:

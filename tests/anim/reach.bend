@@ -5,7 +5,7 @@
 # - Nine moments of each clip, and the ends of the bones: the skin goes a few centimeters past them.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/skeleton.bend as Sk
 import ../../engine/anim/pose.bend as P
@@ -21,7 +21,7 @@ type Check is Data:
 
 def man() -> Fig.Figure: M.figure()
 
-def all_in(ms: List<&2, V.M4>, +c: V.V3, +r: F32) -> Bool:
+def all_in(ms: List<&2, V.Matrix>, +c: V.Vector, +r: F32) -> Bool:
   match ms:
     case Nil{}:
       True{}
@@ -47,16 +47,16 @@ def clips(n: Nat, +f: Fig.Figure, +rest: P.Pose) -> Bool:
       (moments(8n, f, Catalog.clip(Fig.skeleton(f), 0, U32.from_nat(m), False{}), rest) && clips(m, f, rest))
 
 def wide() -> Tr.Transform:
-  Tr.with_scale(Tr.at(V.V3{5.0, 0.0, 0.0}), V.V3{1.0, 3.0, 1.0})
+  Tr.with_scale(Tr.at(V.Vector{5.0, 0.0, 0.0}), V.Vector{1.0, 3.0, 1.0})
 
 def close(+a: F32, +b: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), 0.001)
 
 # The camera that looks at a person at the origin.
-def sides() -> List<&2, V.V3>:
+def sides() -> List<&2, V.Vector>:
   Cam.sides(Cam.close_up(), 1.6)
 
-def ahead(+far: F32) -> V.V3:
+def ahead(+far: F32) -> V.Vector:
   V.scale(V.norm(V.sub(Cam.target(Cam.close_up()), Cam.eye(Cam.close_up()))), far)
 
 def checks() -> List<&2, Check>:
@@ -68,4 +68,4 @@ def checks() -> List<&2, Check>:
    Check{"a ball ahead of the camera is seen", Cam.sees(sides(), ahead(10.0), 1.0)},
    Check{"one behind it is not", Bool.not(Cam.sees(sides(), ahead((0.0 - 10.0 : F32)), 1.0))},
    Check{"one behind it that reaches past the eye is", Cam.sees(sides(), ahead((0.0 - 1.0 : F32)), 2.0)},
-   Check{"one far to the side is not", Bool.not(Cam.sees(sides(), V.add(ahead(5.0), V.V3{40.0, 0.0, (0.0 - 40.0 : F32)}), 1.0))}]
+   Check{"one far to the side is not", Bool.not(Cam.sees(sides(), V.add(ahead(5.0), V.Vector{40.0, 0.0, (0.0 - 40.0 : F32)}), 1.0))}]

@@ -34,10 +34,10 @@
 # - Two legs, by their slots. Four-legged characters need their own slots first.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
-import ../scene/place.bend as Pl
+import ../core/place.bend as Pl
 import ../scene/spatial.bend as Sp
 import ../terrain/height.bend as Hi
 import ./skeleton.bend as Sk
@@ -58,16 +58,16 @@ def Feet.pick(c: Bool, +a: F32, +b: F32) -> F32:
 # where it stands, with its turn and its scale.
 type Floor is Data:
   Floor.Level{}
-  Floor.Hills{ground: Hi.Ground, at: Pl.Place, basis: V.M4}
+  Floor.Hills{ground: Hi.Ground, at: Pl.Place, basis: V.Matrix}
 
 def level() -> Floor:
   Floor.Level{}
 
-def Feet.up_of(b: V.M4) -> V.V3:
-  V.M4{_, y, _, _} = b
+def Feet.up_of(b: V.Matrix) -> V.Vector:
+  V.Matrix{_, y, _, _} = b
   V.xyz(y)
 
-def Feet.upright(+y: V.V3) -> Bool:
+def Feet.upright(+y: V.Vector) -> Bool:
   (F32.is_gt(V.y(y), 0.0) && F32.is_lt(F32.max(F32.abs(V.x(y)), F32.abs(V.z(y))), (V.y(y) * 0.001 : F32)))
 
 def Feet.floor_if(hills: Bool, +g: Hi.Ground, +p: Sp.Pose) -> Floor:
@@ -87,7 +87,7 @@ def Feet.ground(f: Floor, +x: F32, +z: F32) -> F32:
     case Floor.Level{}:
       0.0
     case Floor.Hills{g, +p, +b}:
-      ((Hi.at(g, Pl.move(p, Sp.vector(b, V.V3{x, 0.0, z}))) - V.y(Pl.local(p))) / V.y(Feet.up_of(b)) : F32)
+      ((Hi.at(g, Pl.move(p, Sp.vector(b, V.Vector{x, 0.0, z}))) - V.y(Pl.local(p))) / V.y(Feet.up_of(b)) : F32)
 
 # How much of the ground the feet take: all of it while the body stands on it, none once the body is
 # an ankle's height away from it, on a box or in the air.
@@ -117,21 +117,21 @@ def Feet.spot_if(held: Bool, +f: Floor, +hold: F32, +x: F32, +z: F32, +reach: F3
 def Feet.spot(+f: Floor, +hold: F32, +x: F32, +z: F32, +reach: F32) -> Spot:
   Feet.spot_if(F32.is_gt(hold, 0.0), f, hold, x, z, reach)
 
-def Feet.normal(+s: Spot) -> V.V3:
+def Feet.normal(+s: Spot) -> V.Vector:
   Spot{_, x, z} = s
-  V.norm(V.V3{(0.0 - x : F32), 1.0, (0.0 - z : F32)})
+  V.norm(V.Vector{(0.0 - x : F32), 1.0, (0.0 - z : F32)})
 
 # ---------- The legs of a skeleton ----------
 
 # A bone as it is in a pose, from the character's origin.
 type Joint is Data:
-  Joint{turn: Q.Q, at: V.V3}
+  Joint{turn: Q.Quat, at: V.Vector}
 
-def Feet.turn(+j: Joint) -> Q.Q:
+def Feet.turn(+j: Joint) -> Q.Quat:
   Joint{t, _} = j
   t
 
-def Feet.at(+j: Joint) -> V.V3:
+def Feet.at(+j: Joint) -> V.Vector:
   Joint{_, p} = j
   p
 
@@ -148,7 +148,7 @@ def Feet.along(bones: List<&2, U32>, +p: P.Pose, +j: Joint) -> Joint:
       Feet.along(t, p, Feet.next(p, i, j))
 
 def Feet.origin() -> Joint:
-  Joint{Q.identity(), V.V3{0.0, 0.0, 0.0}}
+  Joint{Q.identity(), V.Vector{0.0, 0.0, 0.0}}
 
 # A leg's bones: the ones from the root to its hip, then its own three; how high its ankle is at
 # rest, and how far the toes are from it.
@@ -158,7 +158,7 @@ type Leg is Data:
 # A place the walk takes an ankle to: where its hip is then, the ankle, how long the leg may be, and
 # the ankle's height at rest and how far the toes are.
 type Tread is Data:
-  Tread{hip: V.V3, ankle: V.V3, reach: F32, rest: F32, toes: F32}
+  Tread{hip: V.Vector, ankle: V.Vector, reach: F32, rest: F32, toes: F32}
 
 # `trunk` goes from the root to the bone that carries the hips, the hips not in it.
 type Legs is Data:
@@ -180,18 +180,18 @@ def Feet.over(+s: Sk.Skeleton, +i: U32) -> List<&2, U32>:
 def found(+s: Sk.Skeleton, +slot: String) -> Bool:
   U32.is_lt(Sk.find_slot(s, slot), Sk.count(s))
 
-def Feet.flat_dist(+a: V.V3, +b: V.V3) -> F32:
+def Feet.flat_dist(+a: V.Vector, +b: V.Vector) -> F32:
   F32.sqrt(((V.x(a) - V.x(b)) * (V.x(a) - V.x(b)) + (V.z(a) - V.z(b)) * (V.z(a) - V.z(b)) : F32))
 
 # A foot without toes is as long as its ankle is high.
-def Feet.toes(has: Bool, +rest: List<&2, V.M4>, +s: Sk.Skeleton, +side: String, +foot: V.V3) -> F32:
+def Feet.toes(has: Bool, +rest: List<&2, V.Matrix>, +s: Sk.Skeleton, +side: String, +foot: V.Vector) -> F32:
   match has:
     case True{}:
       F32.max(Feet.flat_dist(foot, P.head(P.m4_at(rest, Sk.find_slot(s, "toes." ++ side)))), 0.01)
     case False{}:
       F32.max(V.y(foot), 0.01)
 
-def Feet.leg_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.M4>, +side: String) -> List<&2, Leg>:
+def Feet.leg_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.Matrix>, +side: String) -> List<&2, Leg>:
   match has:
     case False{}:
       Nil{}
@@ -201,7 +201,7 @@ def Feet.leg_if(has: Bool, +s: Sk.Skeleton, +rest: List<&2, V.M4>, +side: String
       +at = P.head(P.m4_at(rest, foot))
       [Leg{Feet.over(s, up), up, Sk.find_slot(s, "lower_leg." ++ side), foot, V.y(at), Feet.toes(found(s, "toes." ++ side), rest, s, side, at)}]
 
-def Feet.leg(+s: Sk.Skeleton, +rest: List<&2, V.M4>, +side: String) -> List<&2, Leg>:
+def Feet.leg(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>, +side: String) -> List<&2, Leg>:
   Feet.leg_if((found(s, "hips") && found(s, "upper_leg." ++ side) && found(s, "lower_leg." ++ side) && found(s, "foot." ++ side)), s, rest, side)
 
 def Feet.first_ankle(ls: List<&2, Leg>) -> F32:
@@ -232,7 +232,7 @@ def Feet.posed(+p: P.Pose, +l: Leg) -> Posed:
 
 # How long a leg may get: nearly straight, or as straight as the clip has it. A leg that came to be
 # quite straight would snap its knee (ozz-animation's soften: 0.97).
-def Feet.reach(+hip: V.V3, +knee: V.V3, +ankle: V.V3) -> F32:
+def Feet.reach(+hip: V.Vector, +knee: V.Vector, +ankle: V.Vector) -> F32:
   F32.max((0.97 * (V.dist(hip, knee) + V.dist(knee, ankle)) : F32), V.dist(hip, ankle))
 
 def Feet.tread_of(+x: Posed, +l: Leg) -> Tread:
@@ -266,7 +266,7 @@ def Feet.made(+ls: List<&2, Leg>, +s: Sk.Skeleton, +walk: C.Clip) -> Legs:
 
 # The legs of a skeleton that walks with `walk`, once for a skeleton. `rest` is its rest model pose
 # (P.model(s, P.rest(s))).
-def legs(+s: Sk.Skeleton, +rest: List<&2, V.M4>, +walk: C.Clip) -> Legs:
+def legs(+s: Sk.Skeleton, +rest: List<&2, V.Matrix>, +walk: C.Clip) -> Legs:
   Feet.made(List.append(&2, Leg, Feet.leg(s, rest, "L"), Feet.leg(s, rest, "R")), s, walk)
 
 # ---------- The hips ----------
@@ -317,7 +317,7 @@ def Feet.asked_if(held: Bool, +ls: List<&2, Leg>, +ts: List<&2, Tread>, +f: Floo
 
 def Feet.lowered(+p: P.Pose, +i: U32, +over: Joint, +by: F32) -> P.Pose:
   +own = P.local_at(p, i)
-  P.set(p, i, Tr.with_position(own, V.add(Tr.position(own), Q.rotate(Q.conj(Feet.turn(over)), V.V3{0.0, by, 0.0}))))
+  P.set(p, i, Tr.with_position(own, V.add(Tr.position(own), Q.rotate(Q.conj(Feet.turn(over)), V.Vector{0.0, by, 0.0}))))
 
 def Feet.lower_if(low: Bool, +p: P.Pose, +i: U32, +over: Joint, +by: F32) -> P.Pose:
   match low:
@@ -370,13 +370,13 @@ def Feet.needed(xs: List<&2, Step>, +walking: F32) -> F32:
       F32.min(Feet.down(Feet.tread_of(x, l), Feet.goal(h), walking), Feet.needed(t, walking))
 
 # The three bones of a leg whose trunk is at `over`, with the turns they have from the origin.
-def Feet.turned(+p: P.Pose, +l: Leg, +over: Q.Q, +u: Q.Q, +k: Q.Q, +f: Q.Q) -> P.Pose:
+def Feet.turned(+p: P.Pose, +l: Leg, +over: Q.Quat, +u: Q.Quat, +k: Q.Quat, +f: Q.Quat) -> P.Pose:
   Leg{_, +ui, +ki, +fi, _, _} = l
   +a = P.set(p, ui, Tr.with_rotation(P.local_at(p, ui), Q.normalize(Q.mul(Q.conj(over), u))))
   +b = P.set(a, ki, Tr.with_rotation(P.local_at(a, ki), Q.normalize(Q.mul(Q.conj(u), k))))
   P.set(b, fi, Tr.with_rotation(P.local_at(b, fi), Q.normalize(Q.mul(Q.conj(k), f))))
 
-def Feet.bent(+p: P.Pose, +l: Leg, +x: Posed, +b: IK.Bent, +tilt: Q.Q) -> P.Pose:
+def Feet.bent(+p: P.Pose, +l: Leg, +x: Posed, +b: IK.Bent, +tilt: Q.Quat) -> P.Pose:
   Posed{over, _, _, ankle} = x
   IK.Bent{u, k} = b
   Feet.turned(p, l, Feet.turn(over), u, k, Q.normalize(Q.mul(tilt, Feet.turn(ankle))))
@@ -388,9 +388,9 @@ def Feet.risen(+x: Step, +by: F32, +walking: F32) -> F32:
   F32.clamp((by - Feet.slack(t, Feet.goal(x)) : F32), 0.0, Feet.heel(t, walking))
 
 # A turn of the foot around the body's X that leaves its toes on the ground with the heel up.
-def Feet.on_toes(+rise: F32, +l: Leg) -> Q.Q:
+def Feet.on_toes(+rise: F32, +l: Leg) -> Q.Quat:
   Leg{_, _, _, _, _, toes} = l
-  Q.axis_angle(V.V3{1.0, 0.0, 0.0}, (Q.pi() / 2.0 - F32.acos((rise / toes : F32)) : F32))
+  Q.axis_angle(V.Vector{1.0, 0.0, 0.0}, (Q.pi() / 2.0 - F32.acos((rise / toes : F32)) : F32))
 
 # The leg's joints come down with the hips, by `by`, and its heel rises by `rise`.
 def Feet.placed(moves: Bool, +p: P.Pose, +x: Step, +by: F32, +rise: F32) -> P.Pose:
@@ -400,11 +400,11 @@ def Feet.placed(moves: Bool, +p: P.Pose, +x: Step, +by: F32, +rise: F32) -> P.Po
     case True{}:
       Step{+l, +c, +g} = x
       Posed{_, +hip, +knee, +ankle} = c
-      +d : V.V3 = V.V3{0.0, by, 0.0}
+      +d : V.Vector = V.Vector{0.0, by, 0.0}
       +a = Feet.at(ankle)
       Feet.bent(p, l, c,
-        IK.bend(V.add(Feet.at(hip), d), V.add(Feet.at(knee), d), V.add(a, d), Feet.turn(hip), Feet.turn(knee), V.V3{V.x(a), (Feet.goal(x) + rise : F32), V.z(a)}),
-        Q.mul(IK.from_to(V.V3{0.0, 1.0, 0.0}, Feet.normal(g)), Feet.on_toes(rise, l)))
+        IK.bend(V.add(Feet.at(hip), d), V.add(Feet.at(knee), d), V.add(a, d), Feet.turn(hip), Feet.turn(knee), V.Vector{V.x(a), (Feet.goal(x) + rise : F32), V.z(a)}),
+        Q.mul(IK.from_to(V.Vector{0.0, 1.0, 0.0}, Feet.normal(g)), Feet.on_toes(rise, l)))
 
 # A tenth of a millimeter from its place, on level ground, a foot is there.
 def Feet.off(+x: Step, +by: F32) -> Bool:

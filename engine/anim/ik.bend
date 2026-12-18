@@ -23,23 +23,23 @@
 #   it turns with it.
 
 import Base
-import ../core/vec.bend as V
+import ../core/vector.bend as V
 import ../core/quat.bend as Q
 import ../core/transform.bend as Tr
 import ./skeleton.bend as Sk
 import ./pose.bend as P
 
-def len(+v: V.V3) -> F32:
+def len(+v: V.Vector) -> F32:
   F32.sqrt(V.dot(v, v))
 
-def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
+def pick_q(c: Bool, a: Q.Quat, b: Q.Quat) -> Q.Quat:
   match c:
     case True{}:
       a
     case False{}:
       b
 
-def pick_v(c: Bool, a: V.V3, b: V.V3) -> V.V3:
+def pick_v(c: Bool, a: V.Vector, b: V.Vector) -> V.Vector:
   match c:
     case True{}:
       a
@@ -47,16 +47,16 @@ def pick_v(c: Bool, a: V.V3, b: V.V3) -> V.V3:
       b
 
 # The shortest turn taking direction u to direction v.
-def from_to(+u: V.V3, +v: V.V3) -> Q.Q:
+def from_to(+u: V.Vector, +v: V.Vector) -> Q.Quat:
   +c = V.cross(u, v)
-  Q.normalize(Q.Q{V.x(c), V.y(c), V.z(c), (len(u) * len(v) + V.dot(u, v) : F32)})
+  Q.normalize(Q.Quat{V.x(c), V.y(c), V.z(c), (len(u) * len(v) + V.dot(u, v) : F32)})
 
 # The angle at the knee of a triangle with sides a, b and d (d opposite it).
 def corner(+a: F32, +b: F32, +d: F32) -> F32:
   F32.acos(F32.clamp(((a * a + b * b - d * d) / F32.max((2.0 * a * b : F32), 0.000001) : F32), (0.0 - 1.0 : F32), 1.0))
 
 # Bone i's rotation in a pose, measured from the character's origin.
-def model_rotation_go(fuel: Nat, +s: Sk.Skeleton, +p: P.Pose, +i: U32) -> Q.Q:
+def model_rotation_go(fuel: Nat, +s: Sk.Skeleton, +p: P.Pose, +i: U32) -> Q.Quat:
   match fuel:
     case 0n:
       Q.identity()
@@ -64,25 +64,25 @@ def model_rotation_go(fuel: Nat, +s: Sk.Skeleton, +p: P.Pose, +i: U32) -> Q.Q:
       +own = Tr.rotation(P.local_at(p, i))
       pick_q(U32.is_eq(i, 0), own, Q.mul(model_rotation_go(f, s, p, Sk.parent_of(s, i)), own))
 
-def model_rotation(+s: Sk.Skeleton, +p: P.Pose, +i: U32) -> Q.Q:
+def model_rotation(+s: Sk.Skeleton, +p: P.Pose, +i: U32) -> Q.Quat:
   model_rotation_go(64n, s, p, i)
 
-def head_of(+ms: List<&2, V.M4>, +i: U32) -> V.V3:
+def head_of(+ms: List<&2, V.Matrix>, +i: U32) -> V.Vector:
   P.head(P.m4_at(ms, i))
 
 # The two bones' rotations, from the character's origin, after they bent.
 type Bent is Data:
-  Bent{upper: Q.Q, lower: Q.Q}
+  Bent{upper: Q.Quat, lower: Q.Quat}
 
 # From where the three joints are and how the two bones are turned, the turns that put the ankle on
 # `target`. The knee's bend is a turn of the shin around `across`, from the thigh's line: the more it
 # turns, the smaller the corner between the two, so it turns by what the corner loses.
-def bend(+hip: V.V3, +knee: V.V3, +ankle: V.V3, +gu: Q.Q, +gl: Q.Q, +target: V.V3) -> Bent:
+def bend(+hip: V.Vector, +knee: V.Vector, +ankle: V.Vector, +gu: Q.Quat, +gl: Q.Quat, +target: V.Vector) -> Bent:
   +a = len(V.sub(knee, hip))
   +b = len(V.sub(ankle, knee))
   +d = F32.min(len(V.sub(target, hip)), (a + b - 0.0001 : F32))
   +across = V.cross(V.sub(knee, hip), V.sub(ankle, knee))
-  +axis = pick_v(F32.is_lt(len(across), 0.000001), Q.rotate(gu, V.V3{1.0, 0.0, 0.0}), V.norm(across))
+  +axis = pick_v(F32.is_lt(len(across), 0.000001), Q.rotate(gu, V.Vector{1.0, 0.0, 0.0}), V.norm(across))
   +ds = Q.axis_angle(axis, (corner(a, b, len(V.sub(ankle, hip))) - corner(a, b, d) : F32))
   +ankle2 = V.add(knee, Q.rotate(ds, V.sub(ankle, knee)))
   +dt = from_to(V.sub(ankle2, hip), V.sub(target, hip))
@@ -96,6 +96,6 @@ def Ik.set(+s: Sk.Skeleton, +p: P.Pose, +upper: U32, +lower: U32, x: Bent) -> P.
 
 # Two-bone IK: bones `upper` and `lower` (its child), so that the head of
 # `end` (the lower bone's child) reaches `target` (character's space).
-def two_bone(+s: Sk.Skeleton, +p: P.Pose, +upper: U32, +lower: U32, +end: U32, +target: V.V3) -> P.Pose:
+def two_bone(+s: Sk.Skeleton, +p: P.Pose, +upper: U32, +lower: U32, +end: U32, +target: V.Vector) -> P.Pose:
   +ms = P.model(s, p)
   Ik.set(s, p, upper, lower, bend(head_of(ms, upper), head_of(ms, lower), head_of(ms, end), model_rotation(s, p, upper), model_rotation(s, p, lower), target))

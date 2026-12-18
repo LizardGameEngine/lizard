@@ -1,6 +1,6 @@
 # Block: the frame's numbers, in one array the driver uploads (docs/render-plan.md, A3 and 2.3).
 #
-# Every number a frame needs that is not a mesh or a picture (the camera, the sun, each thing's
+# Every number a frame needs that is not a mesh or a picture (the camera, the sun, each actor's
 # matrix and its material's values, each character's bone matrices and bone lines) has a fixed
 # place in one Array<F32>. A Bind names a place (gpu/gpu.bend's Floats{name, at, count}); the
 # renderer writes the numbers there every frame (engine/render/render.bend's frame) and no command
@@ -20,7 +20,7 @@
 #
 # Limits now:
 # - The array's size is a power of two (Bend's arrays are; an index past the end wraps around),
-#   at least `least`, so a small scene does not make a new array for each thing added.
+#   at least `least`, so a small scene does not make a new array for each actor added.
 
 import Base
 

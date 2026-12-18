@@ -1,6 +1,6 @@
-# The script Follower: its thing walks to its target (a direct reference, set in the Inspector or
+# The script Follower: its actor walks to its target (a direct reference, set in the Inspector or
 # by name in the scene's code) at its speed, and sends the target a Hit each second it is there.
-# A target that is gone (or no target) leaves the thing where it is.
+# A target that is gone (or no target) leaves the actor where it is.
 #
 # Limits now:
 # - It walks in a straight line, through anything in the way, and does not turn to face the way
@@ -11,7 +11,7 @@ import Base
 import ../../../engine/script/me.bend as Me
 import ../../../engine/script/world.bend as World
 import ../../../engine/scene/id.bend as Id
-import ../../../engine/core/vec.bend as V
+import ../../../engine/core/vector.bend as V
 import ../messages.bend as Msg
 import ../messages_generated.bend as Mail
 

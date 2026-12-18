@@ -1,4 +1,4 @@
-# The workspace's state: what every window of the editor shares (the scene, the thing selected,
+# The workspace's state: what every window of the editor shares (the scene, the actor selected,
 # the system asking for less motion) and what each window remembers (the desk: the dock's tab,
 # the Project window's files, the Console's lines, the scene's rules, whether there is something
 # to save, what the Inspector shows; the clip picked; the shader catalog; Play; the script editor),
@@ -36,7 +36,7 @@ type Lib is Data:
   Lib{folder: U32, k: U32, picked: Bool, mirror: Bool}
 
 # What the Shaders screen remembers: the project's catalog of shaders (with
-# the problems found so far), and every thing as it was when its material
+# the problems found so far), and every actor as it was when its material
 # was last a graph (so "Original graph" can bring it back).
 type Shade is Data:
   Shade{catalog: A.Catalog, graphs: S.Scene}
@@ -95,7 +95,7 @@ type Hierarchy is Data:
 
 # A session clipboard holds scene data as it was copied, including the recipe used by Save.
 type ClipItem is Data:
-  ClipItem{thing: S.Thing, root: Id.Id, recipe: Pre.Made, rules: List<&2, R.Rule>, pose: Maybe<&2, Sp.Pose>}
+  ClipItem{actor: S.Actor, root: Id.Id, recipe: Pre.Made, rules: List<&2, R.Rule>, pose: Maybe<&2, Sp.Pose>}
 
 type Clipboard is Data:
   Clipboard{items: List<&2, ClipItem>, active: Id.Id}
@@ -111,9 +111,9 @@ type TagForm is Data:
 type ObjectFields is Data:
   ObjectFields{tags: List<&2, String>, tag_form: TagForm, name_error: String}
 
-# The scene being edited: its name, the things made in the editor (projects/prefabs.bend) and the
-# things of its code deleted (both saved, engine/scene/save.bend), how many times its list of
-# things changed (editor/app.js uploads them again: platform/web/gpu-driver.js's rebuild), the Project
+# The scene being edited: its name, the actors made in the editor (projects/prefabs.bend) and the
+# actors of its code deleted (both saved, engine/scene/save.bend), how many times its list of
+# actors changed (editor/app.js uploads them again: platform/web/gpu-driver.js's rebuild), the Project
 # window's menu opened by a right click (and where), and what New is making ("folder",
 # "scene", "script" or "shader"). The authored scene identifies renamed objects by their ids.
 type Cut is Data:
@@ -122,12 +122,12 @@ type Cut is Data:
 # The desk: the dock's tab (0 Project, 1 Console, 2 Animation), the Project window, the Console's
 # lines, the scene's rules (engine/script/rule.bend), whether they are the editor's own (saved in
 # place of the code's), whether something Save writes was changed since the last Save, whether the
-# Inspector shows the asset picked (or the thing selected), what is asked of the page, and the
+# Inspector shows the asset picked (or the actor selected), what is asked of the page, and the
 # project's name.
 type Desk is Data:
   Desk{dock: U32, files: Files, log: List<&2, Line>, rules: List<&2, R.Rule>, own: Bool, dirty: Bool, asset: Bool, ask: Ask, name: String, cut: Cut}
 
-# The workspace: the scene, the thing selected, the system asking for less motion, the desk, the
+# The workspace: the scene, the actor selected, the system asking for less motion, the desk, the
 # animation library's clip picked, the shader catalog, Play, and the script editor (with the
 # project's scripts that do not compile).
 type St is Data:
@@ -143,7 +143,7 @@ type Ev is Data:
   a_step{ahead: Bool}                # one frame ahead, or back
   a_scrub{text: String}              # the time bar moved
   a_mirror{on: Bool}
-  a_thing{i: U32}                    # a thing was clicked in the scene's list
+  an_actor{i: U32}                    # an actor was clicked in the scene's list
   a_motion{still: Bool}              # the system's reduced motion changed
   s_apply{id: String}                # a shader was clicked ("": the original graph)
   s_number{name: String, k: U32, text: String}   # a number typed, or a slider moved, in a parameter
@@ -216,25 +216,25 @@ type Ev is Data:
   k_checked{text: String, found: Bool, problem: Pb.Problem}   # Bend's checker answered for text (server.bend)
   k_save{}                           # Save the script (its button)
   k_close{force: Bool}               # Close the script editor; force: drop what is not saved
-  o_add{}                            # Add Component > Collider, on the thing selected
+  o_add{}                            # Add Component > Collider, on the actor selected
   o_drop{}                           # its collider removed
   o_shape{n: U32}                    # its collider's shape picked: n among shape.bend's kinds
   o_center{a: U32, text: String}     # a number typed in the collider's center, on axis a
   o_size{n: U32, text: String}       # a number typed in the collider's shape: its number n
-  o_switch{kind: String}             # its Collider or its Terrain switched on or off (part.bend's names)
-  o_land{}                           # Add Component > Terrain, on the thing selected
+  o_switch{kind: String}             # its Collider or its Landscape switched on or off (component.bend's names)
+  o_land{}                           # Add Component > Landscape, on the actor selected
   o_unland{}                         # its terrain removed
   o_land_endless{}                   # its terrain made endless, or given its side again
   o_land_number{n: U32, text: String}   # a number typed in the terrain: its number n (land.bend's names)
-  x_add{name: String}                # Add Component > Script: this script, on the thing selected
-  x_add_to{index: U32, name: String}  # script dropped on a thing
+  x_add{name: String}                # Add Component > Script: this script, on the actor selected
+  x_add_to{index: U32, name: String}  # script dropped on an actor
   x_drop{k: U32}                     # its script k removed
   x_num{k: U32, field: String, text: String}   # a number typed in a field of script k
   x_int{k: U32, field: String, text: String}   # a whole number typed in a field of script k
   x_flag{k: U32, field: String, on: Bool}      # a switch of script k pressed
   x_text{k: U32, field: String, text: String}  # a text typed in a field of script k
-  x_vec{k: U32, field: String, axis: U32, text: String}   # an axis of a V3 field of script k
-  x_ref{k: U32, field: String, n: U32}         # a reference of script k set to the scene's thing n
+  x_vec{k: U32, field: String, axis: U32, text: String}   # an axis of a Vector field of script k
+  x_ref{k: U32, field: String, n: U32}         # a reference of script k set to the scene's actor n
   n_save{text: String}               # Save's text is ready (editor/app.js hands it): send it to the dev server
   n_saved{path: String}              # the dev server wrote the scene's saved file there
   n_made{path: String, list: String} # the dev server made the folder; the project's files again
@@ -279,7 +279,7 @@ def start(+scene: S.Scene, +still: Bool, +catalog: A.Catalog, +paths: List<&2, S
   +c : Cut = Cut{sc, made, removed, 0, ProjectMenu.Closed{}, "", Hierarchy{[], [], [], HierarchyMenu.Closed{}, 0, Rename.Closed{}, Selection{[], Id.none()}}, authored, Clipboard{[], Id.none()}, ObjectFields{tags, TagForm.Closed{}, ""}}
   Web.update{Screen{scene, 0, still, Desk{first_tab(Pb.any(broken)), Files{folder, paths, ["Assets"], "Assets", "", "", False{}, "", ""}, List.append(&2, Line, script_lines(broken), problem_lines(A.problems(catalog))), rules, own, dirty, False{}, no_ask(), name, c}, Lib{0, 0, False{}, False{}}, Shade{catalog, scene}, Run{0, 0, 0, G.TransformTool.Move{}}, Cd.start(broken, offers)}, Web.none{}}
 
-# ---------- The state's parts ----------
+# ---------- The state's components ----------
 
 def scene(+st: St) -> S.Scene:
   match st:
@@ -306,7 +306,7 @@ def with_desk(+st: St, +d: Desk) -> St:
     case Screen{s, i, b, _, l, h, r, c}:
       Screen{s, i, b, d, l, h, r, c}
 
-# ----- The desk's parts
+# ----- The desk's components
 
 def dock.of(+d: Desk) -> U32:
   Desk{n, _, _, _, _, _, _, _, _, _} = d
@@ -350,7 +350,7 @@ def dirty.of(+d: Desk) -> Bool:
 def dirty(+st: St) -> Bool:
   dirty.of(desk(st))
 
-# Does the Inspector show the asset picked in the Project window (or the thing selected)?
+# Does the Inspector show the asset picked in the Project window (or the actor selected)?
 def shows_asset.of(+d: Desk) -> Bool:
   Desk{_, _, _, _, _, _, a, _, _, _} = d
   a
@@ -497,7 +497,7 @@ def with_removed(+c: Cut, +r: List<&2, String>) -> Cut:
   Cut{n, m, _, b, menu, w, h, base, clip, fields} = c
   Cut{n, m, r, b, menu, w, h, base, clip, fields}
 
-# The list of things changed: what was made and deleted now, and one more change to upload.
+# The list of actors changed: what was made and deleted now, and one more change to upload.
 def rebuilt(+c: Cut, +m: List<&2, Pre.Made>, +r: List<&2, String>) -> Cut:
   Cut{n, _, _, b, menu, w, h, base, clip, fields} = c
   Cut{n, m, r, (b + 1 : U32), menu, w, h, base, clip, fields}
@@ -772,7 +772,7 @@ def line_text(+l: Line) -> String:
 def is_open(+st: St) -> Bool:
   U32.is_eq(dock(st), 2)
 
-# ----- The Project window's parts
+# ----- The Project window's components
 
 def project_folder(+f: Files) -> String:
   Files{d, _, _, _, _, _, _, _, _} = f
@@ -958,7 +958,7 @@ def stilled(+st: St, +b: Bool) -> St:
     case Screen{s, i, _, o, l, h, r, c}:
       Screen{s, i, b, o, l, h, r, c}
 
-# A thing selected (in the Hierarchy or the viewport): the Inspector shows it again.
+# An actor selected (in the Hierarchy or the viewport): the Inspector shows it again.
 def chosen(+st: St, +i: U32) -> St:
   match st:
     case Screen{s, _, b, o, l, h, r, c}:
@@ -1069,18 +1069,18 @@ def gizmo_enabled(+st: St) -> Bool:
     && Bool.not(hidden(st, S.id(t))) && Bool.not(locked(st, S.id(t))))
 
 # The Collider outlined over the scene (editor/viewport/collider-outline.bend): the selected
-# thing's, in Play too, unless the thing is hidden in the editor.
+# actor's, in Play too, unless the actor is hidden in the editor.
 def outlined(+st: St) -> Maybe<&2, Bo.Body>:
   +s = scene(st)
   +t = S.at(s, selected(st))
-  Bool.pick(Maybe<&2, Bo.Body>, (in_scene(st) && Bool.not(shows_asset(st)) && Bool.not(hidden(st, S.id(t)))), Bo.of_thing(s, t), None{})
+  Bool.pick(Maybe<&2, Bo.Body>, (in_scene(st) && Bool.not(shows_asset(st)) && Bool.not(hidden(st, S.id(t)))), Bo.of_actor(s, t), None{})
 
 def W.target_if(enabled: Bool, +st: St) -> Maybe<&2, GizmoTarget>:
   match enabled:
     case True{}:
       +i = selected(st)
-      +thing = S.at(scene(st), i)
-      Some{GizmoTarget{i, S.name(thing), S.place(thing)}}
+      +actor = S.at(scene(st), i)
+      Some{GizmoTarget{i, S.name(actor), S.place(actor)}}
     case False{}:
       None{}
 

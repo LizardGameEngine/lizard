@@ -1,11 +1,11 @@
 # Numerical tests of engine/anim/feet.bend: the standard character's feet and hips on flat ground and
-# on the hills of a Terrain, standing and walking.
+# on the hills of a Landscape, standing and walking.
 #
 # Limits now:
 # - How the walk looks on a slope is judged by eye. Checked: where the ankles, toes and hips are.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
@@ -13,10 +13,10 @@ import ../../engine/anim/feet.bend as Feet
 import ../../engine/anim/locomotion.bend as Loco
 import ../../engine/anim/pose.bend as P
 import ../../engine/anim/skeleton.bend as Sk
-import ../../engine/scene/place.bend as Pl
+import ../../engine/core/place.bend as Pl
 import ../../engine/scene/spatial.bend as Sp
 import ../../engine/terrain/height.bend as Hi
-import ../../engine/terrain/land.bend as Ld
+import ../../engine/components/landscape.bend as Ls
 import ../../mannequin/scene.bend as Mannequin
 
 type Check is Data:
@@ -25,27 +25,27 @@ type Check is Data:
 def within(+a: F32, +b: F32, +gap: F32) -> Bool:
   F32.is_le(F32.abs((a - b : F32)), gap)
 
-# Hills 20 m high and 96 m wide, steeper than a new Terrain's.
+# Hills 20 m high and 96 m wide, steeper than a new Landscape's.
 def hills() -> Hi.Ground:
-  Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0, False{}})}
+  Hi.Ground.Hills{Hi.area(Pl.origin(), Ls.Landscape{256.0, 20.0, 96.0, False{}})}
 
 def height(+x: F32, +z: F32) -> F32:
-  Hi.at(hills(), Pl.at(V.V3{x, 0.0, z}))
+  Hi.at(hills(), Pl.at(V.Vector{x, 0.0, z}))
 
 # Where the character stands: on the hills at (x, z), `over` meters above them, facing `turn`.
 def stood(+x: F32, +z: F32, +over: F32, +turn: F32) -> Sp.Pose:
-  +p : V.V3 = V.V3{x, (height(x, z) + over : F32), z}
+  +p : V.Vector = V.Vector{x, (height(x, z) + over : F32), z}
   Sp.root(Pl.at(p), Tr.with_rotation(Tr.at(p), Loco.facing(turn)))
 
 # Lying on its side.
-def tipped() -> Q.Q:
-  Q.axis_angle(V.V3{0.0, 0.0, 1.0}, 1.5707964)
+def tipped() -> Q.Quat:
+  Q.axis_angle(V.Vector{0.0, 0.0, 1.0}, 1.5707964)
 
 def figure(+base: Fig.Figure, +speed: F32, +time: F32) -> Fig.Figure:
   Fig.set_param(Fig.set_param(base, "speed", speed), "time", time)
 
 # A bone in a pose, from the character's origin.
-def bone(+f: Fig.Figure, +p: P.Pose, +slot: String) -> V.V3:
+def bone(+f: Fig.Figure, +p: P.Pose, +slot: String) -> V.Vector:
   P.head(P.m4_at(P.model(Fig.skeleton(f), p), Sk.find_slot(Fig.skeleton(f), slot)))
 
 # How high a bone is over the ground under it.
@@ -86,7 +86,7 @@ def steady(n: Nat, +base: Fig.Figure, +want: F32, +time: F32) -> Bool:
     case 1n+m:
       (within(drop(base, 36.0, time), want, 0.0005) && steady(m, base, want, (time + 0.083 : F32)))
 
-def same(+a: V.V3, +b: V.V3) -> Bool:
+def same(+a: V.Vector, +b: V.Vector) -> Bool:
   F32.is_lt(V.dist(a, b), 0.0001)
 
 def checks() -> List<&2, Check>:
@@ -95,7 +95,7 @@ def checks() -> List<&2, Check>:
   +step = figure(base, 1.3, 0.25)
   +slope = stood(40.0, 40.0, 0.0, 0.6)
   +air = Feet.floor(hills(), stood(40.0, 40.0, 1.0, 0.0))
-  +turned = Feet.floor(hills(), Sp.root(Pl.at(V.V3{40.0, height(40.0, 40.0), 40.0}), Tr.with_rotation(Tr.identity(), tipped())))
+  +turned = Feet.floor(hills(), Sp.root(Pl.at(V.Vector{40.0, height(40.0, 40.0), 40.0}), Tr.with_rotation(Tr.identity(), tipped())))
   [Check{"on flat ground a foot the walk puts under the floor is lifted onto it", (within(flat(step, "foot.L"), 0.154, 0.001) && within(flat(step, "toes.L"), 0.084, 0.02))},
    Check{"standing on flat ground nothing moves", same(bone(still, Fig.pose(still), "hips"), P.head(P.m4_at(Fig.rest_model(still), Sk.find_slot(Fig.skeleton(still), "hips"))))},
    Check{"standing on a slope both feet are on the ground", (within(over(still, slope, "toes.L"), flat(still, "toes.L"), 0.02) && within(over(still, slope, "toes.R"), flat(still, "toes.R"), 0.02)

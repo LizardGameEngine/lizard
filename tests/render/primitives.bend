@@ -4,7 +4,7 @@
 
 import Base
 import ../../engine/core/ray.bend as Ray
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/transform.bend as Tr
 import ../../engine/render/material.bend as Mat
 import ../../engine/render/mesh.bend as Mesh
@@ -18,7 +18,7 @@ type Check is Data:
 def near(+a: F32, +b: F32) -> Bool:
   F32.is_lt(F32.abs((a - b : F32)), 0.0001)
 
-def corner(+v: V.V3, +x: F32, +y: F32) -> Bool:
+def corner(+v: V.Vector, +x: F32, +y: F32) -> Bool:
   (near(V.x(v), x) && near(V.y(v), y) && near(V.z(v), x))
 
 def box_matches(box: Ray.Box, +y: F32) -> Bool:
@@ -27,11 +27,11 @@ def box_matches(box: Ray.Box, +y: F32) -> Bool:
 
 def check_mesh(+kind: Prim.Primitive, +vertices: Nat, +triangles: Nat, +half_height: F32) -> Check:
   +mesh = Prim.mesh(kind)
-  +thing = S.thing(Prim.name(kind), Tr.identity(), {S.Shown{mesh, Mat.missing()} : S.Look})
+  +actor = S.actor(Prim.name(kind), Tr.identity(), {S.Shown{mesh, Mat.missing()} : S.Look})
   Check{Prim.name(kind) ++ " has the expected topology and bounds",
     (Nat.is_eq(Mesh.vertex_count(mesh), vertices) && Nat.is_eq(Mesh.triangle_count(mesh), triangles) &&
       U32.is_eq(Mesh.max_index(Mesh.indices(mesh)), (U32.from_nat(vertices) - 1 : U32)) &&
-      box_matches(Pick.box(thing), half_height))}
+      box_matches(Pick.box(actor), half_height))}
 
 def checks() -> List<&2, Check>:
   [check_mesh(Prim.Primitive.Cube{}, 8n, 12n, 0.5),

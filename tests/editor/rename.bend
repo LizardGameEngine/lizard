@@ -29,7 +29,7 @@ def child() -> Id.Id:
   Id.Id{1, 0}
 
 def base() -> S.Scene:
-  +s = S.scene([S.thing("Door", Tr.identity(), S.Hidden{}), S.thing("Sensor", Tr.identity(), S.Hidden{})])
+  +s = S.scene([S.actor("Door", Tr.identity(), S.Hidden{}), S.actor("Sensor", Tr.identity(), S.Hidden{})])
   +attached = S.with_scripts(S.at(s, 1), [At.Attached{"Watcher", Val.Value.Rec{["target"], [Val.Value.Ref{parent()}]}}])
   H.reparent(S.put(s, 1, attached), child(), parent())
 
@@ -56,7 +56,7 @@ def rule_target(rs: List<&2, R.Rule>) -> String:
     case Nil{}:
       ""
     case Con{r, _}:
-      R.thing(r)
+      R.actor(r)
 
 def made_name(xs: List<&2, Pre.Made>) -> String:
   match xs:

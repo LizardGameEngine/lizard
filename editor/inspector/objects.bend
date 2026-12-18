@@ -32,19 +32,19 @@ def Ob.push_new(+added: List<&2, String>, +options: List<&2, String>) -> List<&2
       +present = (String.is_empty(h) || Mk.has(options, h))
       Ob.push_new(t, P.pick_list(present, options, List.append(&2, String, options, [h])))
 
-def Ob.scene_tags(things: List<&2, S.Thing>, +options: List<&2, String>) -> List<&2, String>:
-  match things:
+def Ob.scene_tags(actors: List<&2, S.Actor>, +options: List<&2, String>) -> List<&2, String>:
+  match actors:
     case Nil{}:
       options
     case Con{h, t}:
       Ob.scene_tags(t, Ob.push_new(S.tags(h), options))
 
 def custom_options(+s: S.Scene, +saved: List<&2, String>) -> List<&2, String>:
-  +all = Ob.scene_tags(S.things(s), Ob.push_new(saved, presets()))
+  +all = Ob.scene_tags(S.actors(s), Ob.push_new(saved, presets()))
   List.drop(&2, String, all, List.length(&2, String, presets()))
 
 def Ob.options(+st: W.St) -> List<&2, String>:
-  Ob.push_new(S.tags(Sc.thing(st)), List.append(&2, String, presets(), W.custom_tags(st)))
+  Ob.push_new(S.tags(Sc.actor(st)), List.append(&2, String, presets(), W.custom_tags(st)))
 
 def Ob.tag_value(+name: String) -> List<&2, String>:
   P.pick_list(String.is_empty(name), [], [name])
@@ -66,32 +66,32 @@ def Ob.legacy(tags: List<&2, String>) -> Bool:
       True{}
 
 type Normalized is Data:
-  Normalized{things: List<&2, S.Thing>, changed: Bool}
+  Normalized{actors: List<&2, S.Actor>, changed: Bool}
 
 type PreparedScene is Data:
   PreparedScene{scene: S.Scene, changed: Bool}
 
-def Ob.kept_first(legacy: Bool, +t: S.Thing, rest: Normalized) -> Normalized:
+def Ob.kept_first(legacy: Bool, +t: S.Actor, rest: Normalized) -> Normalized:
   match legacy rest:
-    case False{} Normalized{things, changed}:
-      Normalized{t <> things, changed}
-    case True{} Normalized{things, _}:
-      Normalized{S.with_tags(t, Ob.tag_value(Ob.first_tag(S.tags(t)))) <> things, True{}}
+    case False{} Normalized{actors, changed}:
+      Normalized{t <> actors, changed}
+    case True{} Normalized{actors, _}:
+      Normalized{S.with_tags(t, Ob.tag_value(Ob.first_tag(S.tags(t)))) <> actors, True{}}
 
-def Ob.normalize_things(things: List<&2, S.Thing>) -> Normalized:
-  match things:
+def Ob.normalize_actors(actors: List<&2, S.Actor>) -> Normalized:
+  match actors:
     case Nil{}:
       Normalized{[], False{}}
     case Con{+h, t}:
-      Ob.kept_first(Ob.legacy(S.tags(h)), h, Ob.normalize_things(t))
+      Ob.kept_first(Ob.legacy(S.tags(h)), h, Ob.normalize_actors(t))
 
 def Ob.normalized(+scene: S.Scene, result: Normalized) -> PreparedScene:
-  Normalized{things, +changed} = result
-  PreparedScene{Bool.pick(S.Scene, changed, S.with_things(scene, things), scene), changed}
+  Normalized{actors, +changed} = result
+  PreparedScene{Bool.pick(S.Scene, changed, S.with_actors(scene, actors), scene), changed}
 
 # Keep the first nonempty assignment from a scene saved with the old multi-tag Inspector.
 def normalize(+scene: S.Scene) -> PreparedScene:
-  Ob.normalized(scene, Ob.normalize_things(S.things(scene)))
+  Ob.normalized(scene, Ob.normalize_actors(S.actors(scene)))
 
 def prepared_scene(+prepared: PreparedScene) -> S.Scene:
   PreparedScene{scene, _} = prepared
@@ -105,7 +105,7 @@ def Ob.visible(+st: W.St) -> Bool:
   (W.in_scene(st) && Bool.not(W.shows_asset(st)))
 
 def Ob.target(+st: W.St, +id: Id.Id) -> Bool:
-  (Ob.visible(st) && Id.same(S.id(Sc.thing(st)), id))
+  (Ob.visible(st) && Id.same(S.id(Sc.actor(st)), id))
 
 def Ob.name_error(+st: W.St, +error: String) -> W.St:
   W.with_object_fields(st, W.ObjectFields{W.custom_tags(st), W.tag_form(st), error})
@@ -137,7 +137,7 @@ def Ob.without_tag(tags: List<&2, String>, +name: String) -> List<&2, String>:
       P.pick_list(String.eq(h, name), rest, h <> rest)
 
 def Ob.assigned(+st: W.St, +tags: List<&2, String>) -> W.St:
-  +next = W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_tags(Sc.thing(st), tags)))
+  +next = W.with_scene(st, S.put(W.scene(st), W.selected(st), S.with_tags(Sc.actor(st), tags)))
   P.pick_st(Mk.is_editing(st), W.with_dirty(next, True{}), next)
 
 def Ob.select_if(allowed: Bool, +st: W.St, +name: String) -> W.St:
@@ -148,7 +148,7 @@ def Ob.select_if(allowed: Bool, +st: W.St, +name: String) -> W.St:
       Ob.assigned(st, Ob.tag_value(name))
 
 def selected(+st: W.St, +id: Id.Id, +name: String) -> W.St:
-  +tags = S.tags(Sc.thing(st))
+  +tags = S.tags(Sc.actor(st))
   +changed = (Ob.legacy(tags) || Bool.not(String.eq(Ob.first_tag(tags), name)))
   Ob.select_if((Ob.target(st, id) && changed && (String.is_empty(name) || Mk.has(Ob.options(st), name))), st, name)
 
@@ -207,15 +207,15 @@ def Ob.picked_delete(form: W.TagForm, +st: W.St, +name: String) -> W.St:
 def delete_pick(+st: W.St, +name: String) -> W.St:
   Ob.picked_delete(W.tag_form(st), st, name)
 
-def Ob.untag(+t: S.Thing, +name: String) -> S.Thing:
-  Bool.pick(S.Thing, S.has_tag(t, name), S.with_tags(t, Ob.without_tag(S.tags(t), name)), t)
+def Ob.untag(+t: S.Actor, +name: String) -> S.Actor:
+  Bool.pick(S.Actor, S.has_tag(t, name), S.with_tags(t, Ob.without_tag(S.tags(t), name)), t)
 
-def Ob.untag_things(things: List<&2, S.Thing>, +name: String) -> List<&2, S.Thing>:
-  match things:
+def Ob.untag_actors(actors: List<&2, S.Actor>, +name: String) -> List<&2, S.Actor>:
+  match actors:
     case Nil{}:
       []
     case Con{h, t}:
-      Ob.untag(h, name) <> Ob.untag_things(t, name)
+      Ob.untag(h, name) <> Ob.untag_actors(t, name)
 
 def Ob.untag_items(items: List<&2, W.ClipItem>, +name: String) -> List<&2, W.ClipItem>:
   match items:
@@ -235,7 +235,7 @@ def Ob.removed(allowed: Bool, +st: W.St, +name: String) -> W.St:
     case True{}:
       +scene = W.scene(st)
       +cut = W.cut(st)
-      +untagged = W.with_scene(st, S.with_things(scene, Ob.untag_things(S.things(scene), name)))
+      +untagged = W.with_scene(st, S.with_actors(scene, Ob.untag_actors(S.actors(scene), name)))
       +with_clip = W.with_cut(untagged, W.with_clipboard(cut, Ob.untag_clip(W.clipboard(cut), name)))
       +fields : W.ObjectFields = W.ObjectFields{Ob.without_tag(W.custom_tags(st), name), W.TagForm.Closed{}, W.name_error(st)}
       W.with_dirty(W.with_object_fields(with_clip, fields), True{})
@@ -262,7 +262,7 @@ def Ob.key(escape: Bool, enter: Bool, +st: W.St) -> W.St:
 def tag_key(+st: W.St, +key: String) -> W.St:
   Ob.key(String.eq(key, "escape"), String.eq(key, "enter"), st)
 
-def Ob.name(+t: S.Thing, +error: String, +editing: Bool) -> Web.HTML<W.Ev>:
+def Ob.name(+t: S.Actor, +error: String, +editing: Bool) -> Web.HTML<W.Ev>:
   +bad = Bool.not(String.is_empty(error))
   +attrs : List<&2, Web.Attr<W.Ev>> = [Web.attr{"id", "inspector-name"}, Web.attr{"aria-invalid", Ui.bool_text(bad)}]
   +description = P.pick_attrs(bad, [Web.attr{"aria-describedby", "inspector-name-error"}], [])
@@ -270,7 +270,7 @@ def Ob.name(+t: S.Thing, +error: String, +editing: Bool) -> Web.HTML<W.Ev>:
     P.inspector_input(S.name(t), W.d_name{S.id(t), ""}, List.concat(&2, Web.Attr<W.Ev>, [attrs, description, P.disabled(Bool.not(editing))])) <>
     P.pick_html(bad, [Ui.box(W.Ev, "p", "editor-inspector__error", [Web.attr{"id", "inspector-name-error"}, Web.attr{"role", "alert"}], [Web.text{error}])], [])))
 
-def Ob.visibility(+t: S.Thing) -> Web.HTML<W.Ev>:
+def Ob.visibility(+t: S.Actor) -> Web.HTML<W.Ev>:
   +on = S.enabled(t)
   P.property_row(P.property_label("Visibility", "inspector-visible"), Ui.box(W.Ev, "div", "editor-inspector__visibility", [], [
     P.checkbox_control("inspector-visible", on, W.d_visible{}, [Web.attr{"aria-label", "Visibility"}]),
@@ -298,7 +298,7 @@ def Ob.menu_action(+icon: String, +label: String, +msg: W.Ev, +disabled: Bool) -
     Web.on{Web.click{msg}} <> P.disabled(disabled), [Ui.icon_with(W.Ev, [Ui.icon_sm{}], "", [], icon),
     Ui.says(W.Ev, "span", "editor-inspector__choice", label)]}
 
-def Ob.tag_menu(+st: W.St, +t: S.Thing) -> Web.HTML<W.Ev>:
+def Ob.tag_menu(+st: W.St, +t: S.Actor) -> Web.HTML<W.Ev>:
   +selected = Ob.first_tag(S.tags(t))
   +read_only = Bool.not(Mk.is_editing(st))
   +menu = Ui.dropdown(W.Ev,
@@ -353,9 +353,9 @@ def Ob.tag_form(form: W.TagForm, +st: W.St) -> List<&2, Web.HTML<W.Ev>>:
           Ui.button(W.Ev, [Ui.btn_filled{}, Ui.btn_danger{}, Ui.btn_sm{}], "Delete tag", W.d_tag_delete{})])]))]
 
 def header(+st: W.St) -> List<&2, Web.HTML<W.Ev>>:
-  +t = Sc.thing(st)
+  +t = Sc.actor(st)
   P.pick_html(Ob.visible(st), [Ui.box(W.Ev, "section", "editor-inspector__object", [Web.attr{"aria-labelledby", "inspector-object-title"}],
-    Ui.box(W.Ev, "div", "editor-inspector__object-title", [], [Ic.glyph(Icon.thing_glyph(t), Icon.thing_color(t)),
+    Ui.box(W.Ev, "div", "editor-inspector__object-title", [], [Ic.glyph(Icon.actor_glyph(t), Icon.actor_color(t)),
       Web.node{"h3", [Web.attr{"id", "inspector-object-title"}], [Web.text{"Object Properties"}]}]) <>
     Ob.name(t, W.name_error(st), Mk.is_editing(st)) <> Ob.tag_menu(st, t) <>
     List.append(&2, Web.HTML<W.Ev>, Ob.tag_form(W.tag_form(st), st), [Ob.visibility(t)]))], [])

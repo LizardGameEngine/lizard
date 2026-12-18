@@ -1,11 +1,11 @@
 # Numerical tests of engine/anim/lean.bend: the standard character's trunk on flat ground and on the
-# hills of a Terrain.
+# hills of a Landscape.
 #
 # Limits now:
 # - How it looks is judged by eye. Checked: the angles of the trunk, the head and the arms.
 
 import Base
-import ../../engine/core/vec.bend as V
+import ../../engine/core/vector.bend as V
 import ../../engine/core/quat.bend as Q
 import ../../engine/core/transform.bend as Tr
 import ../../engine/anim/figure.bend as Fig
@@ -13,10 +13,10 @@ import ../../engine/anim/feet.bend as Feet
 import ../../engine/anim/lean.bend as Lean
 import ../../engine/anim/pose.bend as P
 import ../../engine/anim/skeleton.bend as Sk
-import ../../engine/scene/place.bend as Pl
+import ../../engine/core/place.bend as Pl
 import ../../engine/scene/spatial.bend as Sp
 import ../../engine/terrain/height.bend as Hi
-import ../../engine/terrain/land.bend as Ld
+import ../../engine/components/landscape.bend as Ls
 import ../../mannequin/scene.bend as Mannequin
 import ../../projects/character/arm.bend as Arm
 
@@ -32,21 +32,21 @@ def neg(+x: F32) -> F32:
 # Hills 20 m high and 96 m wide. From (48, -18) toward -X they rise 9 degrees, from (-84, -66)
 # toward X about 20.
 def hills() -> Hi.Ground:
-  Hi.Ground.Hills{Hi.area(Pl.origin(), Ld.Land{256.0, 20.0, 96.0, False{}})}
+  Hi.Ground.Hills{Hi.area(Pl.origin(), Ls.Landscape{256.0, 20.0, 96.0, False{}})}
 
 # The floor at (x, z), `over` meters above the hills, for a character that faces `turn`.
 def floor(+x: F32, +z: F32, +over: F32, +turn: F32) -> Feet.Floor:
-  +p : V.V3 = V.V3{x, (Hi.at(hills(), Pl.at(V.V3{x, 0.0, z})) + over : F32), z}
-  Feet.floor(hills(), Sp.root(Pl.at(p), Tr.with_rotation(Tr.at(p), Q.axis_angle(V.V3{0.0, 1.0, 0.0}, turn))))
+  +p : V.Vector = V.Vector{x, (Hi.at(hills(), Pl.at(V.Vector{x, 0.0, z})) + over : F32), z}
+  Feet.floor(hills(), Sp.root(Pl.at(p), Tr.with_rotation(Tr.at(p), Q.axis_angle(V.Vector{0.0, 1.0, 0.0}, turn))))
 
 def figure(+base: Fig.Figure, +speed: F32, +time: F32) -> Fig.Figure:
   Fig.set_param(Fig.set_param(base, "speed", speed), "time", time)
 
-def bone(+f: Fig.Figure, +at: Feet.Floor, +slot: String) -> V.M4:
+def bone(+f: Fig.Figure, +at: Feet.Floor, +slot: String) -> V.Matrix:
   P.m4_at(P.model(Fig.skeleton(f), Fig.pose_on(f, at)), Sk.find_slot(Fig.skeleton(f), slot))
 
 # How far ahead of the vertical the line from `low` up to `top` is, in degrees.
-def line(+low: V.V3, +top: V.V3) -> F32:
+def line(+low: V.Vector, +top: V.Vector) -> F32:
   Q.to_deg(F32.atan(((V.z(top) - V.z(low)) / (V.y(top) - V.y(low)) : F32)))
 
 # The line that was measured: from the hip joints to the neck.
