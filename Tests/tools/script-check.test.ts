@@ -73,10 +73,10 @@ test("the registry leaves a script that does not compile out, and lists its prob
   }
 });
 
-// A script attached to actors (scripts/): its State, initial(), runs(), start(me, s), update(me, s, dt).
-const ME = "import Base\nimport ../../../Engine/Source/Runtime/Scripting/me.bend as Me\nimport ../../../Engine/Source/Runtime/Core/vector.bend as V\n\n";
-const OBJECT = ME + "type State is Data:\n  State{speed: F32}\n\ndef initial() -> State:\n  State{1.0}\n\ndef runs() -> Me.Runs:\n  Me.both()\n\n" +
-  "def start(+me: Me.Me, +s: State) -> Me.Me & State:\n  (me, s)\n\ndef update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n  State{v} = s\n  (Me.moved(me, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})\n";
+// A script attached to actors (scripts/): its State, initial(), runs(), start(game_object, s), update(game_object, s, dt).
+const ME = "import Base\nimport ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject\nimport ../../../Engine/Source/Runtime/Scripting/script.bend as Script\nimport ../../../Engine/Source/Runtime/Core/vector.bend as V\n\n";
+const OBJECT = ME + "type State is Data:\n  State{speed: F32}\n\ndef initial() -> State:\n  State{1.0}\n\ndef runs() -> Script.Runs:\n  Script.both()\n\n" +
+  "def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:\n  (game_object, s)\n\ndef update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:\n  State{v} = s\n  (GameObject.moved(game_object, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})\n";
 const attached = (text: string) => checkScript("animation", "Mover", text);
 
 test("an attached script that keeps its shape has no problem", async () => {
@@ -85,18 +85,18 @@ test("an attached script that keeps its shape has no problem", async () => {
 
 test("a field of a kind the engine cannot keep is a shape error on the State's line", async () => {
   const p = await attached(OBJECT.replace("State{speed: F32}", "State{speed: List<F32>}"));
-  expect(p).toMatchObject({ kind: "shape", line: 6 });
+  expect(p).toMatchObject({ kind: "shape", line: 7 });
   expect(p!.text).toContain("F32, U32, Bool, String, V.Vector or Id.Id");
 });
 
 test("an attached script without runs says what the engine calls", async () => {
-  const p = await attached(OBJECT.replace("def runs() -> Me.Runs:\n  Me.both()\n\n", ""));
+  const p = await attached(OBJECT.replace("def runs() -> Script.Runs:\n  Script.both()\n\n", ""));
   expect(p).toMatchObject({ kind: "shape" });
-  expect(p!.text).toContain("def runs() -> Me.Runs");
+  expect(p!.text).toContain("def runs() -> Script.Runs");
 });
 
 test("an update with the old shape (a system's) is marked on its def", async () => {
-  const p = await attached(OBJECT.replace("def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n  State{v} = s\n  (Me.moved(me, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})", "def update(+s: State, +dt: F32) -> State:\n  s"));
-  expect(p).toMatchObject({ kind: "shape", line: 17 });
-  expect(p!.text).toContain("def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State");
+  const p = await attached(OBJECT.replace("def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:\n  State{v} = s\n  (GameObject.moved(game_object, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})", "def update(+s: State, +dt: F32) -> State:\n  s"));
+  expect(p).toMatchObject({ kind: "shape", line: 18 });
+  expect(p!.text).toContain("def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State");
 });

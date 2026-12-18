@@ -1,8 +1,8 @@
 // Checks a script's text with Bend's own checker, and says where the first error is.
 //
 // A project has two kinds of script (Engine/Source/Programs/project/registry.js):
-//   scripts/<Name>.bend   a script attached to actors (Engine/Source/Runtime/Scripting/me.bend): its State, initial(),
-//                         runs(), start(me, s) and update(me, s, dt)
+//   scripts/<Name>.bend   a script attached to actors (Engine/Source/Runtime/Scripting/game_object.bend): its State, initial(),
+//                         runs(), start(game_object, s) and update(game_object, s, dt)
 //   systems/<Name>.bend   a system over the whole scene: start(s) and update(s, dt)
 //
 // A script is checked as the engine will use it. Its text goes to a draft beside a probe, and the
@@ -68,10 +68,10 @@ export function scriptContract(dir: Folder, text: string): Folder {
 const SHAPE: Record<string, string> = {
   "systems.start": "def start(+s: S.Scene) -> S.Scene",
   "systems.update": "def update(+s: S.Scene, +dt: F32) -> S.Scene",
-  "scripts.start": "def start(+me: Me.Me, +s: State) -> Me.Me & State",
-  "scripts.update": "def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State",
+  "scripts.start": "def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State",
+  "scripts.update": "def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State",
   "scripts.initial": "def initial() -> State",
-  "scripts.runs": "def runs() -> Me.Runs",
+  "scripts.runs": "def runs() -> Script.Runs",
   "scripts.State": "type State is Data: with State{...} on the next line",
 };
 
@@ -95,12 +95,13 @@ function systemProbe(name: string): string {
 function scriptProbe(name: string, fields: Array<{ name: string; kind: string }>): string {
   return [
     "import Base",
-    "import ../../../Engine/Source/Runtime/Scripting/me.bend as Me",
+    "import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject",
+    "import ../../../Engine/Source/Runtime/Scripting/script.bend as Script",
     "import ../../../Engine/Source/Runtime/Scripting/value.bend as Val",
     `import ./${name}.bend as Script0`,
     "",
     stateCode("Script0", 0, fields),
-    "def Probe.runs() -> Me.Runs:",
+    "def Probe.runs() -> Script.Runs:",
     "  Script0.runs()",
     "",
   ].join("\n");

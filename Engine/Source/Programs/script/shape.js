@@ -99,9 +99,9 @@ export function stateCode(alias, k, fields) {
   return [
     `def ${p}.from(+v: Val.Value) -> ${T}:\n  ${T}{${fields.map((f) => readOf(f, "v")).join(", ")}}`,
     `def ${p}.to(+s: ${T}) -> Val.Value:\n  ${T}{${xs.join(", ")}} = s\n  Val.Value.Rec{${list(fields.map((f) => str(f.name)))}, ${list(fields.map((f, i) => valueOf(f, xs[i])))}}`,
-    `def ${p}.packed(r: Me.Me & ${T}) -> Me.Me & Val.Value:\n  (m, s) = r\n  (m, ${p}.to(s))`,
-    `def ${p}.started(r: Me.Me & ${T}, +dt: F32) -> Me.Me & ${T}:\n  (m, s) = r\n  ${alias}.update(m, s, dt)`,
-    `def ${p}.go(first: Bool, +me: Me.Me, +v: Val.Value, +dt: F32) -> Me.Me & Val.Value:\n  match first:\n    case True{}:\n      ${p}.packed(${p}.started(${alias}.start(me, ${p}.from(v)), dt))\n    case False{}:\n      ${p}.packed(${alias}.update(me, ${p}.from(v), dt))`,
+    `def ${p}.packed(r: GameObject.GameObject & ${T}) -> GameObject.GameObject & Val.Value:\n  (m, s) = r\n  (m, ${p}.to(s))`,
+    `def ${p}.started(r: GameObject.GameObject & ${T}, +dt: F32) -> GameObject.GameObject & ${T}:\n  (m, s) = r\n  ${alias}.update(m, s, dt)`,
+    `def ${p}.go(first: Bool, +game_object: GameObject.GameObject, +v: Val.Value, +dt: F32) -> GameObject.GameObject & Val.Value:\n  match first:\n    case True{}:\n      ${p}.packed(${p}.started(${alias}.start(game_object, ${p}.from(v)), dt))\n    case False{}:\n      ${p}.packed(${alias}.update(game_object, ${p}.from(v), dt))`,
     `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
   ].join("\n\n") + "\n";
 }
@@ -119,16 +119,16 @@ export function mailText(messages) {
 #
 # A script sends and reads the project's messages typed (Msg.Message), and the engine carries them as
 # Values (Engine/Source/Runtime/Scripting/message.bend, Engine/Source/Runtime/Scripting/value.bend):
-#   send(me, to, m)          to one actor, by its id (delivered on the next tick)
-#   broadcast(me, tag, m)    to every actor with a tag
-#   received(me)             what the actor received since the last tick, as Got: from, message
+#   send(game_object, to, m)          to one actor, by its id (delivered on the next tick)
+#   broadcast(game_object, tag, m)    to every actor with a tag
+#   received(game_object)             what the actor received since the last tick, as Got: from, message
 
 import Base
 import ../../Engine/Source/Runtime/Engine/Scene/id.bend as Id
 import ../../Engine/Source/Runtime/Core/vector.bend as V
 import ../../Engine/Source/Runtime/Scripting/value.bend as Val
 import ../../Engine/Source/Runtime/Scripting/message.bend as M
-import ../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
 import ./messages.bend as Msg
 
 type Got is Data:
@@ -157,11 +157,11 @@ def decode(+v: Val.Value) -> Maybe<&2, Msg.Message>:
   +k = Val.text(Val.at(v, "$"))
   ${dec}
 
-def send(+me: Me.Me, +to: Id.Id, +m: Msg.Message) -> Me.Me:
-  Me.post(me, M.To.One{to}, encode(m))
+def send(+game_object: GameObject.GameObject, +to: Id.Id, +m: Msg.Message) -> GameObject.GameObject:
+  GameObject.post(game_object, M.To.One{to}, encode(m))
 
-def broadcast(+me: Me.Me, +tag: String, +m: Msg.Message) -> Me.Me:
-  Me.post(me, M.To.Tagged{tag}, encode(m))
+def broadcast(+game_object: GameObject.GameObject, +tag: String, +m: Msg.Message) -> GameObject.GameObject:
+  GameObject.post(game_object, M.To.Tagged{tag}, encode(m))
 
 def Mail.got(+from: Id.Id, d: Maybe<&2, Msg.Message>, rest: List<&2, Got>) -> List<&2, Got>:
   match d:
@@ -178,7 +178,7 @@ def Mail.all(ms: List<&2, M.Mail>) -> List<&2, Got>:
       Mail.got(M.from(h), decode(M.body(h)), Mail.all(t))
 
 # What the actor received since the last tick, in the order it was sent.
-def received(+me: Me.Me) -> List<&2, Got>:
-  Mail.all(Me.received(me))
+def received(+game_object: GameObject.GameObject) -> List<&2, Got>:
+  Mail.all(GameObject.received(game_object))
 `;
 }

@@ -14,7 +14,7 @@
 # that answers Play starting (Unity's Start, Godot's _ready, Bevy's Startup), and their update on
 # every tick (Unity's Update, Godot's _process, Bevy's Update), with the tick's length; each sees
 # the whole scene. Then the scripts attached to actors (Projects/<name>/scripts/), each seeing its
-# own actor (Engine/Source/Runtime/Scripting/me.bend): start and update on the first tick, update after. Both are
+# own actor (Engine/Source/Runtime/Scripting/game_object.bend): start and update on the first tick, update after. Both are
 # passed in as templates (~start, ~update for the systems, ~run for the attached scripts): compiled
 # code, chosen when the project is built, as Bevy's systems are added to its App before it runs.
 # tick() is a tick with neither.
@@ -32,7 +32,7 @@ import ./authority.bend as Auth
 import ../Scripting/rule.bend as R
 import ../Scripting/respond.bend as Resp
 import ../Scripting/run.bend as Run
-import ../Scripting/me.bend as Me
+import ../Scripting/game_object.bend as GameObject
 import ../Scripting/value.bend as Val
 
 def Game.is_start(+h: R.Happening) -> Bool:
@@ -58,16 +58,16 @@ def Game.started(~start: @+s: S.Scene -> S.Scene, go: Bool, s: S.Scene) -> S.Sce
       s
 
 # What a tick does after the characters walked.
-def Game.after(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +walked: S.Scene, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> S.Scene:
+def Game.after(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +walked: S.Scene, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> S.Scene:
   S.advance(Run.step(~run, update(Game.started(~start, Game.starts(hs), Resp.respond(walked, rs, hs)), Tick.step()), hs, Game.starts(hs), Tick.step()), Tick.step(), False{})
 
 # A tick where every character walks, as one machine that runs everything at the game's rate does.
-def tick_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +s: S.Scene, +i: Loco.Input, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> S.Scene:
+def tick_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +s: S.Scene, +i: Loco.Input, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> S.Scene:
   Game.after(~start, ~update, ~run, Loco.drive(s, i, Tick.step()), rs, hs)
 
 # A tick of Play: every character walks, unless the machine fell behind; then far ones walk less
 # often (Engine/Source/Runtime/Play/authority.bend).
-def tick_at(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +s: S.Scene, +i: Loco.Input, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>, +v: Auth.Server) -> S.Scene:
+def tick_at(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +s: S.Scene, +i: Loco.Input, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>, +v: Auth.Server) -> S.Scene:
   Game.after(~start, ~update, ~run, Auth.drive(s, i, v), rs, hs)
 
 def Game.no_start(+s: S.Scene) -> S.Scene:

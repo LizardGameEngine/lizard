@@ -41,7 +41,7 @@ import ../Animation/locomotion.bend as Loco
 import ./tick.bend as Tick
 import ./game.bend as Game
 import ../Scripting/run.bend as Sr
-import ../Scripting/me.bend as Me
+import ../Scripting/game_object.bend as GameObject
 import ../Scripting/value.bend as Val
 import ../Scripting/rule.bend as R
 import ../Scripting/problem.bend as Pb
@@ -236,7 +236,7 @@ type Run is Data:
 # The project's scripts run in each tick (Engine/Source/Runtime/Play/game.bend's tick_at): start and update
 # are passed down as templates. When the machine fell behind, far characters walk less often
 # (Engine/Source/Runtime/Play/authority.bend).
-def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, n: Nat, +r: Run, +ahead: V.Vector, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> Run:
+def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, n: Nat, +r: Run, +ahead: V.Vector, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> Run:
   match n:
     case 0n:
       r
@@ -259,7 +259,7 @@ def Play.run_of(+r: Run, +x: Session, +c: Tick.Clock, +ran: Bool) -> Session:
   Session{m, e, s, k, c, cs, Play.answered(ran, sc), si, v}
 
 # Step: exactly one tick, while paused.
-def Play.stepped(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, paused: Bool, +x: Session) -> Session:
+def Play.stepped(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, paused: Bool, +x: Session) -> Session:
   match paused:
     case True{}:
       Session{m, e, r, k, c, cs, sc, si, v} = x
@@ -268,7 +268,7 @@ def Play.stepped(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt:
       x
 
 # Step, with a project's scripts (PROJECT.bend's step passes them).
-def step_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +x: Session) -> Session:
+def step_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +x: Session) -> Session:
   Play.stepped(~start, ~update, ~run, is_paused(x), x)
 
 def Play.no_start(+s: S.Scene) -> S.Scene:
@@ -288,7 +288,7 @@ def Play.edit_frame(+s: S.Scene, +dt: F32, +reduce: Bool) -> S.Scene:
 
 # A frame may be drawn before the first tick runs (a fast screen has more frames than ticks), so a
 # character the scene left inside a hill is put on it before the ticks.
-def Play.playing_frame(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +x: Session, +dt: F32) -> Session:
+def Play.playing_frame(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +x: Session, +dt: F32) -> Session:
   Session{m, e, r, k, c, cs, sc, si, v} = x
   +now = Tick.advance(c, dt)
   +n = Tick.steps(now)
@@ -300,7 +300,7 @@ def Play.edit_of(+x: Session, +dt: F32, +reduce: Bool) -> Session:
   Session{m, s, s, k, c, cs, sc, si, v}
 
 # One browser frame of `dt` seconds.
-def Play.frame_in(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, m: Mode, +x: Session, +dt: F32, +reduce: Bool) -> Session:
+def Play.frame_in(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, m: Mode, +x: Session, +dt: F32, +reduce: Bool) -> Session:
   match m:
     case Mode.Edit{}:
       Play.edit_of(x, dt, reduce)
@@ -310,7 +310,7 @@ def Play.frame_in(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt
       x
 
 # One browser frame, with a project's scripts (PROJECT.bend's frame passes them).
-def frame_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +x: Session, +dt: F32, +reduce: Bool) -> Session:
+def frame_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +x: Session, +dt: F32, +reduce: Bool) -> Session:
   Play.frame_in(~start, ~update, ~run, mode(x), x, dt, reduce)
 
 # One browser frame, with no scripts.

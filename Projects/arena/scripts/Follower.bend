@@ -8,7 +8,8 @@
 # - The second between two Hits is written here, not a field of the script.
 
 import Base
-import ../../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../../../Engine/Source/Runtime/Scripting/world.bend as World
 import ../../../Engine/Source/Runtime/Engine/Scene/id.bend as Id
 import ../../../Engine/Source/Runtime/Core/vector.bend as V
@@ -19,36 +20,36 @@ type State is Data:
   State{target: Id.Id, speed: F32, wait: F32}
 
 def initial() -> State:
-  State{Me.nobody(), 1.5, 0.0}
+  State{GameObject.nobody(), 1.5, 0.0}
 
-def runs() -> Me.Runs:
-  Me.both()
+def runs() -> Script.Runs:
+  Script.both()
 
-def start(+me: Me.Me, +s: State) -> Me.Me & State:
-  (me, s)
+def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
+  (game_object, s)
 
 # How much of the way to go in this tick: all of it when it is shorter than a step.
 def Follower.part(+far: F32, +step: F32) -> F32:
   F32.min(1.0, (step / F32.max(far, step) : F32))
 
-def Follower.hit(due: Bool, +me: Me.Me, +target: Id.Id, +speed: F32, +wait: F32) -> Me.Me & State:
+def Follower.hit(due: Bool, +game_object: GameObject.GameObject, +target: Id.Id, +speed: F32, +wait: F32) -> GameObject.GameObject & State:
   match due:
     case True{}:
-      (Mail.send(me, target, Msg.Hit{speed}), State{target, speed, 1.0})
+      (Mail.send(game_object, target, Msg.Hit{speed}), State{target, speed, 1.0})
     case False{}:
-      (me, State{target, speed, wait})
+      (game_object, State{target, speed, wait})
 
-def Follower.there(near: Bool, +me: Me.Me, +target: Id.Id, +speed: F32, +wait: F32, +dt: F32) -> Me.Me & State:
+def Follower.there(near: Bool, +game_object: GameObject.GameObject, +target: Id.Id, +speed: F32, +wait: F32, +dt: F32) -> GameObject.GameObject & State:
   match near:
     case True{}:
-      Follower.hit(F32.is_le(wait, 0.0), me, target, speed, (wait - dt : F32))
+      Follower.hit(F32.is_le(wait, 0.0), game_object, target, speed, (wait - dt : F32))
     case False{}:
-      (me, State{target, speed, wait})
+      (game_object, State{target, speed, wait})
 
-def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:
+def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
   State{target, speed, wait} = s
-  +here = Me.position(me)
-  +to = World.position_of(Me.world(me), target, here)
+  +here = GameObject.position(game_object)
+  +to = World.position_of(GameObject.world(game_object), target, here)
   +far = V.dist(here, to)
-  +moved = Me.moved(me, V.scale(V.sub(to, here), Follower.part(far, (speed * dt : F32))))
-  Follower.there((World.exists(Me.world(me), target) && F32.is_le(far, (speed * dt : F32))), moved, target, speed, wait, dt)
+  +moved = GameObject.moved(game_object, V.scale(V.sub(to, here), Follower.part(far, (speed * dt : F32))))
+  Follower.there((World.exists(GameObject.world(game_object), target) && F32.is_le(far, (speed * dt : F32))), moved, target, speed, wait, dt)

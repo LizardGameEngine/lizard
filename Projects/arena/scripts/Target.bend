@@ -4,7 +4,8 @@
 # - It only counts: nothing happens to its actor, whatever the count.
 
 import Base
-import ../../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../messages.bend as Msg
 import ../messages_generated.bend as Mail
 
@@ -14,11 +15,11 @@ type State is Data:
 def initial() -> State:
   State{0, 0.0}
 
-def runs() -> Me.Runs:
-  Me.server()
+def runs() -> Script.Runs:
+  Script.server()
 
-def start(+me: Me.Me, +s: State) -> Me.Me & State:
-  (me, s)
+def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
+  (game_object, s)
 
 def Target.hit(+s: State, +p: F32) -> State:
   State{hits, power} = s
@@ -38,5 +39,5 @@ def Target.all(gs: List<&2, Mail.Got>, +s: State) -> State:
     case Con{+h, t}:
       Target.all(t, Target.add(Mail.message(h), s))
 
-def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:
-  (me, Target.all(Mail.received(me), s))
+def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
+  (game_object, Target.all(Mail.received(game_object), s))

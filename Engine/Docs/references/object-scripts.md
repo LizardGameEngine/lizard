@@ -20,6 +20,11 @@ changed from the proposal above while building it:
   the Rule editor into scripts the engine brings was not done (it works, and nothing needed it).
 - A thing's id is the scene's (index and generation): there is no server yet, so no machine in it.
 
+On 2026-12-18 `Me` was renamed, because the name did not say what it is: what a script receives
+is its game object, `GameObject.GameObject` (`Engine/Source/Runtime/Scripting/game_object.bend`, Unity's
+`gameObject`, Unreal's `GetOwner()`), and what is the script's own (where it runs) moved to
+`Engine/Source/Runtime/Scripting/script.bend`. Where this page says `Me` and `me.bend`, read those.
+
 Where each part is:
 
 | Step | Where |

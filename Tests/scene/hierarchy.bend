@@ -13,7 +13,7 @@ import ../../Engine/Source/Runtime/Core/place.bend as Pl
 import ../../Engine/Source/Runtime/Engine/Scene/spatial.bend as Sp
 import ../../Engine/Source/Runtime/Engine/Scene/hierarchy.bend as H
 import ../../Engine/Source/Runtime/Engine/Scene/save.bend as Save
-import ../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
 import ../../Engine/Source/Runtime/Scripting/world.bend as W
 import ../../Engine/Source/Runtime/Scripting/transform.bend as transform
 import ../../Engine/Source/Runtime/Scripting/transform_command.bend as Cmd
@@ -51,10 +51,10 @@ def uneven() -> S.Scene:
   +child = S.actor("Child", Tr.with_rotation(Tr.identity(), Q.from_degrees(V.Vector{0.0, 45.0, 0.0})), S.Hidden{})
   bound(S.scene([parent, child]))
 
-def script(+n: String, +first: Bool, +me: Me.Me, +state: Val.Value, +dt: F32) -> Me.Me & Val.Value:
+def script(+n: String, +first: Bool, +game_object: GameObject.GameObject, +state: Val.Value, +dt: F32) -> GameObject.GameObject & Val.Value:
   +target : Id.Id = Id.Id{0, 0}
-  +seen = W.position_of(Me.world(me), target, V.Vector{0.0, 0.0, 0.0})
-  (transform.setPositionOf(me, target, Pl.at(V.Vector{2.0, 0.0, 0.0})), Val.Value.Num{V.x(seen)})
+  +seen = W.position_of(GameObject.world(game_object), target, V.Vector{0.0, 0.0, 0.0})
+  (transform.setPositionOf(game_object, target, Pl.at(V.Vector{2.0, 0.0, 0.0})), Val.Value.Num{V.x(seen)})
 
 def writes() -> S.Scene:
   +s = base()
@@ -79,7 +79,7 @@ def checks() -> List<&2, Check>:
   +detached = H.reparent(s, S.id(child), Id.none())
   +transformed = Cmd.apply(s, Cmd.Command{S.id(parent), Cmd.Write.Rotation{Q.from_degrees(V.Vector{0.0, 90.0, 0.0})}})
   +distant = moved(orig)
-  +context = Me.of(S.at(distant, 0), W.of(distant), False{})
+  +context = GameObject.of(S.at(distant, 0), W.of(distant), False{})
   +hidden = S.put(s, 0, S.with_enabled(parent, False{}))
   +written = writes()
   +saved = Save.restore_spatial([Save.SpatialRow{1, "Child", 0, "Parent", S.root_position(child), False{}}], S.put(orig, 1, S.with_place(S.at(orig, 1), S.place(child))))

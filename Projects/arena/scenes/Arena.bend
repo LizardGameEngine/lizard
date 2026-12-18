@@ -1,5 +1,5 @@
 # The Arena project's scene: the engine's test of scripts attached to actors
-# (Engine/Source/Runtime/Scripting/me.bend). Each actor is a tile one meter wide on the ground.
+# (Engine/Source/Runtime/Scripting/game_object.bend). Each actor is a tile one meter wide on the ground.
 #
 #   Walker A, Walker B   the same script (scripts/Walker.bend) with their own speed: each walks
 #                        along X at its speed and counts the Pings it receives (tag "crowd")

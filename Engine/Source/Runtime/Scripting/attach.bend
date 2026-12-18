@@ -4,7 +4,7 @@
 # ([AllowMultipleComponents], one object each).
 #
 # Where a script runs (server, client or both) is the script's, not the attachment's: its runs()
-# (Engine/Source/Runtime/Scripting/me.bend).
+# (Engine/Source/Runtime/Scripting/script.bend).
 #
 # An attachment also carries its life (Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend): what Play already
 # called on it, and its tick functions. of(script, fields) makes one nothing was called on, which
@@ -49,7 +49,7 @@ def with_life(+a: Attached, +l: Life.Status) -> Attached:
   Attached{s, f, l}
 
 # A script a project offers (the Inspector's Add Component > Script): its name, the fields a new
-# attachment gets (its initial()), and where it runs, in words (Engine/Source/Runtime/Scripting/me.bend's runs_name).
+# attachment gets (its initial()), and where it runs, in words (Engine/Source/Runtime/Scripting/script.bend's runs_name).
 type Offer is Data:
   Offer{name: String, defaults: Val.Value, runs: String}
 

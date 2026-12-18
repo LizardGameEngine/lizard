@@ -2,23 +2,28 @@
 # calls next. The names a script writes are Unity's; when each is called is Unreal's
 # (Engine/Docs/references/lifecycle.md):
 #
-#   on_create(s)             its fields exist, and nothing else (PostInitProperties)
-#   awake(me, s)             its actor and its components exist; other actors may not have woken
-#                            (PostInitializeComponents)
-#   on_enable(me, s)         it was turned on (Activate)
-#   start(me, s)             every actor of the scene has woken (BeginPlay)
-#   fixed_update(me, s, dt)  each fixed step (AsyncPhysicsTickActor)
-#   update(me, s, dt)        each frame (Tick), and every other tick function
-#                            (Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend)
-#   on_disable(me, s)        it was turned off (Deactivate)
-#   on_destroy(me, s, why)   its end, and why (EndPlay and its EEndPlayReason)
+#   on_create(s)                               its fields exist, and nothing else
+#                                              (PostInitProperties)
+#   awake(game_object, script, s)              its actor and its components exist; other actors
+#                                              may not have woken (PostInitializeComponents)
+#   on_enable(game_object, script, s)          it was turned on (Activate)
+#   start(game_object, script, s)              every actor of the scene has woken (BeginPlay)
+#   fixed_update(game_object, script, s, dt)   each fixed step (AsyncPhysicsTickActor)
+#   update(game_object, script, s, dt)         each frame (Tick), and every other tick function
+#                                              (Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend)
+#   on_disable(game_object, script, s)         it was turned off (Deactivate)
+#   on_destroy(game_object, script, s, why)    its end, and why (EndPlay and its EEndPlayReason)
+#
+# A script is given two things, as in both engines: its game object
+# (Engine/Source/Runtime/Scripting/game_object.bend: Unity's gameObject, Unreal's GetOwner()) and itself
+# (Engine/Source/Runtime/Scripting/script.bend: `this`), besides its fields.
 #
 # Every one is optional: a script writes the ones it needs.
 #
 # An attachment (Engine/Source/Runtime/Scripting/attach.bend) carries a Status. It goes through three stages, each
 # for the whole scene before the next: Made (a scene as it is edited, or an actor just spawned),
 # Woken, Started. Only a started script that is on ticks. A script is on when it is enabled itself
-# (Me.set_enabled) and its actor is (the hierarchy's checkbox).
+# (Script.set_enabled) and its actor is (the hierarchy's checkbox).
 #
 # The engine tells a script what to do with a Call; the project's registry turns the Call into the
 # script's own function (Engine/Source/Programs/script/shape.js writes that code), and says what a script declares
@@ -40,7 +45,7 @@ import Base
 import ./tick_function.bend as Tick
 
 type Reason is Data:
-  Destroyed{}       # Me.destroy
+  Destroyed{}       # GameObject.destroy
   SceneChanged{}    # another scene was opened
   PlayStopped{}     # Stop, in the editor
   Unloaded{}        # its part of the world was streamed out
@@ -65,7 +70,7 @@ type Call is Data:
 type Declared is Data:
   Declared{ticks: List<&2, Tick.Running>, fixed: Bool}
 
-#   enabled   the script's own switch (Me.set_enabled)
+#   enabled   the script's own switch (Script.set_enabled)
 #   active    on_enable was called, and on_disable was not since
 #   fixed     it has a fixed_update
 type Status is Data:

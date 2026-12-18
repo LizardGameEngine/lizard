@@ -34,7 +34,8 @@ import ./Engine/Source/Runtime/Engine/Scene/camera.bend as Cam
 import ./Engine/Source/Runtime/Scripting/rule.bend as R
 import ./Engine/Source/Runtime/Play/play.bend as Play
 import ./Engine/Source/Runtime/Scripting/problem.bend as Pb
-import ./Engine/Source/Runtime/Scripting/me.bend as Me
+import ./Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ./Engine/Source/Runtime/Scripting/script.bend as Script
 import ./Engine/Source/Runtime/Scripting/value.bend as Val
 import ./Engine/Source/Runtime/Scripting/attach.bend as At
 import ./Projects/prefabs.bend as Pre
@@ -299,7 +300,7 @@ def problems(+p: Project) -> List<&2, Pb.Problem>:
       ArenaP.problems()
 
 # The scripts an actor of this project may carry (Add Component > Script), each one's fields when it
-# is attached (its initial()), and where it runs (Engine/Source/Runtime/Scripting/me.bend's Runs).
+# is attached (its initial()), and where it runs (Engine/Source/Runtime/Scripting/game_object.bend's Runs).
 def scripts(+p: Project) -> List<&2, String>:
   match p:
     case Water{}:
@@ -326,7 +327,7 @@ def defaults(+p: Project, +name: String) -> Val.Value:
     case Arena{}:
       ArenaP.defaults(name)
 
-def runs(+p: Project, +name: String) -> Me.Runs:
+def runs(+p: Project, +name: String) -> Script.Runs:
   match p:
     case Water{}:
       WaterP.runs(name)
@@ -344,7 +345,7 @@ def offers_go(+p: Project, ns: List<&2, String>) -> List<&2, At.Offer>:
     case Nil{}:
       []
     case Con{+h, t}:
-      At.Offer{h, defaults(p, h), Me.runs_name(runs(p, h))} <> offers_go(p, t)
+      At.Offer{h, defaults(p, h), Script.runs_name(runs(p, h))} <> offers_go(p, t)
 
 # What the Inspector's Add Component > Script offers: each script, its fields, where it runs.
 def offers(+p: Project) -> List<&2, At.Offer>:

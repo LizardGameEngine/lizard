@@ -5,7 +5,7 @@
 #
 #   scene(name)    scenes/<name>.bend: an empty scene and no rules; the editor fills it (Create in
 #                  the Hierarchy) and Save writes what was made beside it
-#   script(name)   scripts/<name>.bend: a script attached to actors (Engine/Source/Runtime/Scripting/me.bend), as
+#   script(name)   scripts/<name>.bend: a script attached to actors (Engine/Source/Runtime/Scripting/game_object.bend), as
 #                  Unity's MonoBehaviour: its State (no fields yet), initial(), runs(), and start
 #                  and update giving their actor and fields back unchanged
 #   system(name)   systems/<name>.bend: start(scene) once when Play starts, update(scene, dt)
@@ -49,28 +49,31 @@ def script(+name: String) -> List<&2, Written>:
     "# The script ", name, ": what one actor does in Play. Attach it to an actor (the Inspector's\n",
     "# Add Component > Script); each actor it is on runs its own copy, with its own State.\n",
     "#\n",
-    "# Me (Engine/Source/Runtime/Scripting/me.bend) is the actor: Me.position(me), Me.moved(me, by), Me.turned(me, a),\n",
-    "# Me.tags(me), Me.clicked(me). Me.world(me) is the World at the start of the tick, to read the\n",
-    "# others, never to change them (Engine/Source/Runtime/Scripting/world.bend: position_of, first_named, tagged).\n",
+    "# GameObject (Engine/Source/Runtime/Scripting/game_object.bend) is the actor this script is on:\n",
+    "# GameObject.position(game_object), GameObject.moved(game_object, by),\n",
+    "# GameObject.turned(game_object, a), GameObject.tags(game_object), GameObject.clicked(game_object).\n",
+    "# GameObject.world(game_object) is the World at the start of the tick, to read the others, never\n",
+    "# to change them (Engine/Source/Runtime/Scripting/world.bend: position_of, first_named, tagged).\n",
     "# To talk to them, declare the project's messages in ../messages.bend and import it with\n",
     "# ../messages_generated.bend as Mail: Mail.send, Mail.broadcast, Mail.received.\n\n",
     "import Base\n",
-    "import ../../../Engine/Source/Runtime/Scripting/me.bend as Me\n\n",
+    "import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject\n",
+    "import ../../../Engine/Source/Runtime/Scripting/script.bend as Script\n\n",
     "# This script's fields: each actor it is on has its own, shown in the Inspector. A field is\n",
     "# F32, U32, Bool, String, V.Vector or Id.Id (a reference to an actor), written name: Type.\n",
     "type State is Data:\n",
     "  State{}\n\n",
     "def initial() -> State:\n",
     "  State{}\n\n",
-    "# Where it runs in a game served over a network: Me.server(), Me.client() or Me.both().\n",
-    "def runs() -> Me.Runs:\n",
-    "  Me.both()\n\n",
+    "# Where it runs in a game served over a network: Script.server(), Script.client() or Script.both().\n",
+    "def runs() -> Script.Runs:\n",
+    "  Script.both()\n\n",
     "# Once, on the first tick of Play, before the first update (Unity's Start).\n",
-    "def start(+me: Me.Me, +s: State) -> Me.Me & State:\n",
-    "  (me, s)\n\n",
+    "def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:\n",
+    "  (game_object, s)\n\n",
     "# Every tick, dt seconds long (1/60 s) (Unity's Update).\n",
-    "def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:\n",
-    "  (me, s)\n"])}]
+    "def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:\n",
+    "  (game_object, s)\n"])}]
 
 def system(+name: String) -> List<&2, Written>:
   [Written{"systems/" ++ name ++ ".bend", String.concat([

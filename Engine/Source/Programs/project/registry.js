@@ -18,7 +18,7 @@
 //   rules(name)          its rules: the saved ones when the editor saved its own, the code's otherwise
 //   own_rules, made, removed   what its saved file holds (empty when it has none yet)
 //   start(s), update(s, dt)    every system's, in file-name order (Engine/Source/Runtime/Play/game.bend runs them)
-//   run(name, first, me, v, dt)   one tick of the attached script with that name (Engine/Source/Runtime/Scripting/
+//   run(name, first, game_object, v, dt)   one tick of the attached script with that name (Engine/Source/Runtime/Scripting/
 //                              run.bend runs it for every attachment), from the code shape.js writes
 //   scripts(), defaults(name), runs(name)   the attached scripts, a new attachment's fields, and
 //                              where each runs (the Inspector's Add Component > Script)
@@ -128,7 +128,8 @@ import ../../Engine/Source/Runtime/Engine/Scene/scene.bend as S
 import ../../Engine/Source/Runtime/Engine/Scene/save.bend as Save
 import ../../Engine/Source/Runtime/Scripting/rule.bend as R
 import ../../Engine/Source/Runtime/Scripting/problem.bend as Pb
-import ../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../../Engine/Source/Runtime/Scripting/value.bend as Val
 import ../prefabs.bend as Pre
 `;
@@ -171,15 +172,15 @@ def scripts() -> List<&2, String>:
 def Reg.script_index(+name: String) -> U32:
   ${scripts.map((s, k) => `Reg.pick(String.eq(name, ${quote(s.name)}), ${k}, `).join("")}${scripts.length}${")".repeat(scripts.length)}
 
-def Reg.run_at(i: U32, +first: Bool, +me: Me.Me, +v: Val.Value, +dt: F32) -> Me.Me & Val.Value:
+def Reg.run_at(i: U32, +first: Bool, +game_object: GameObject.GameObject, +v: Val.Value, +dt: F32) -> GameObject.GameObject & Val.Value:
   match i:
-${scripts.map((_, k) => `    case ${k}:\n      S${k}.go(first, me, v, dt)\n`).join("")}    case _:
-      (me, v)
+${scripts.map((_, k) => `    case ${k}:\n      S${k}.go(first, game_object, v, dt)\n`).join("")}    case _:
+      (game_object, v)
 
 # One tick of the script with this name (Engine/Source/Runtime/Scripting/run.bend calls it); a name that is not a
 # script runs nothing.
-def run(+name: String, +first: Bool, +me: Me.Me, +v: Val.Value, +dt: F32) -> Me.Me & Val.Value:
-  Reg.run_at(Reg.script_index(name), first, me, v, dt)
+def run(+name: String, +first: Bool, +game_object: GameObject.GameObject, +v: Val.Value, +dt: F32) -> GameObject.GameObject & Val.Value:
+  Reg.run_at(Reg.script_index(name), first, game_object, v, dt)
 
 `;
   t += byIndex("Reg.defaults_at", "Maybe<&2, Val.Value>", scripts.map((_, k) => `Some{S${k}.defaults()}`), "None{}") + "\n";
@@ -198,9 +199,9 @@ def defaults(+name: String) -> Val.Value:
   Reg.or_empty(Reg.known_defaults(name))
 
 `;
-  t += byIndex("Reg.runs_at", "Me.Runs", scripts.map((_, k) => `Script${k}.runs()`), "Me.both()") + "\n";
+  t += byIndex("Reg.runs_at", "Script.Runs", scripts.map((_, k) => `Script${k}.runs()`), "Script.both()") + "\n";
   t += `# Where this script runs in a networked game (its runs()).
-def runs(+name: String) -> Me.Runs:
+def runs(+name: String) -> Script.Runs:
   Reg.runs_at(Reg.script_index(name))
 
 # ---------- The scene ----------

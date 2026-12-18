@@ -7,7 +7,8 @@ import Base
 import ../../../Engine/Source/Runtime/Core/quat.bend as Q
 import ../../../Engine/Source/Runtime/Core/vector.bend as V
 import ../../../Engine/Source/Runtime/Engine/Scene/id.bend as Id
-import ../../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../../../Engine/Source/Runtime/Scripting/transform.bend as transform
 
 type State is Data:
@@ -16,20 +17,20 @@ type State is Data:
 def initial() -> State:
   State{Id.none(), 0.0}
 
-def runs() -> Me.Runs:
-  Me.both()
+def runs() -> Script.Runs:
+  Script.both()
 
-def start(+me: Me.Me, +s: State) -> Me.Me & State:
-  (me, s)
+def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
+  (game_object, s)
 
-def TurnPivot.clicked(clicked: Bool, +me: Me.Me, s: State) -> Me.Me & State:
+def TurnPivot.clicked(clicked: Bool, +game_object: GameObject.GameObject, s: State) -> GameObject.GameObject & State:
   match clicked:
     case False{}:
-      (me, s)
+      (game_object, s)
     case True{}:
       State{+target, angle} = s
       +next = (angle + 90.0 : F32)
-      (transform.setRotationOf(me, target, Q.from_degrees(V.Vector{0.0, next, 0.0})), State{target, next})
+      (transform.setRotationOf(game_object, target, Q.from_degrees(V.Vector{0.0, next, 0.0})), State{target, next})
 
-def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:
-  TurnPivot.clicked(Me.clicked(me), me, s)
+def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
+  TurnPivot.clicked(GameObject.clicked(game_object), game_object, s)

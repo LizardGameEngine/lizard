@@ -5,7 +5,8 @@
 # - It walks along the World's X for ever: it never turns and never stops.
 
 import Base
-import ../../../Engine/Source/Runtime/Scripting/me.bend as Me
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../../../Engine/Source/Runtime/Core/vector.bend as V
 import ../messages.bend as Msg
 import ../messages_generated.bend as Mail
@@ -17,11 +18,11 @@ type State is Data:
 def initial() -> State:
   State{1.0, 0}
 
-def runs() -> Me.Runs:
-  Me.both()
+def runs() -> Script.Runs:
+  Script.both()
 
-def start(+me: Me.Me, +s: State) -> Me.Me & State:
-  (me, s)
+def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
+  (game_object, s)
 
 def Walker.is_ping(+m: Msg.Message) -> U32:
   match m:
@@ -37,6 +38,6 @@ def Walker.pings(gs: List<&2, Mail.Got>) -> U32:
     case Con{+h, t}:
       (Walker.is_ping(Mail.message(h)) + Walker.pings(t) : U32)
 
-def update(+me: Me.Me, +s: State, +dt: F32) -> Me.Me & State:
+def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
   State{speed, pings} = s
-  (Me.moved(me, V.Vector{(speed * dt : F32), 0.0, 0.0}), State{speed, (pings + Walker.pings(Mail.received(me)) : U32)})
+  (GameObject.moved(game_object, V.Vector{(speed * dt : F32), 0.0, 0.0}), State{speed, (pings + Walker.pings(Mail.received(game_object)) : U32)})
