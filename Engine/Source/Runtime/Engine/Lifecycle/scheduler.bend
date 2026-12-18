@@ -17,6 +17,8 @@
 #                                   messages sent in the frame are delivered, to be read in the next
 #   none(), is_open(f)              no frame; and whether one began and has not ended
 #   count(f), next(f)               which frame it is, and what the frame after it starts from
+#   halved(n)                       no frame, where Bend runs on several cores: every pass is halved
+#                                   n times, and its halves are worked on at once
 #   no_call, no_declared            what stands for a registry where there is no project
 #
 # `f` is the Frame: what the passes of a frame leave for its end. `hs` is what happened since the
@@ -24,10 +26,12 @@
 # declared, passed in as templates (~call, ~declared), as a project's systems are passed to
 # Engine/Source/Runtime/Play/game.bend.
 #
-# One pass visits the actors in the scene's order, and an actor's scripts in the order they were
-# attached; each script is given the game object the one before it left. Every actor of a pass reads
-# the same World (the scene as the pass began), and what a script wrote to other actors is applied
-# when the pass ends.
+# An actor's scripts run in the order they were attached; each is given the game object the one
+# before it left. Every actor of a pass reads the same World (the scene as the pass began), and what
+# a script wrote to other actors is applied when the pass ends: so the actors of a pass do not wait
+# for each other, and a pass can be a divide and conquer over them, its two halves called at once
+# (Bend's parallel call, `a b = f(x) f(y)`), as many times as the frame's halvings say. What the
+# halves give is joined in the scene's order, so a halved pass gives what an unhalved one does.
 #
 # After every call the switch is settled: a script turned on (its own switch and its actor's are
 # both on) that was not told so gets on_enable, one turned off gets on_disable. A script that is off
@@ -45,7 +49,11 @@
 # References: Engine/Docs/references/lifecycle.md.
 #
 # Limits now:
-# - The actors of a pass are visited one after the other.
+# - A pass is halved only when the frames start from halved(n). Play starts from none(): Bend's
+#   JavaScript target, the one a browser has, "runs on one core" (bendlang/bend's README), and there
+#   a halved pass only costs: 1000 actors with one script, 60 frames, took 400 ms with the actors
+#   one after the other and 556 ms halved down to one actor (Engine/Source/Programs/bench/scripts.bend, 2026-12-18).
+#   No platform of the engine gives halvings yet.
 # - A function waits only for functions of its own group: one that waits for an actor whose
 #   functions run in a later group does not move to that group, as Unreal's does.
 # - Only on_destroy's reason Destroyed is given: Stop, another scene and closing the page drop the
@@ -91,11 +99,35 @@ type Work is Data:
 # What the passes of a frame leave for its end: the messages sent, the actors spawned, the ids of
 # the ones destroyed. `open`: a frame began and its end was not run yet.
 type Frame is Data:
-  Frame{open: Bool, mail: List<&2, Msg.Mail>, spawned: List<&2, S.Actor>, destroyed: List<&2, Id.Id>, count: U32}
+  Frame{open: Bool, mail: List<&2, Msg.Mail>, spawned: List<&2, S.Actor>, destroyed: List<&2, Id.Id>, count: U32, halvings: Nat}
 
 # No frame is open.
 def none() -> Frame:
-  Frame{False{}, [], [], [], 0}
+  Frame{False{}, [], [], [], 0, 0n}
+
+# No frame, on a machine where Bend runs on several cores: every pass of the frames that follow is
+# halved `halvings` times, its halves worked on at once.
+def halved(+halvings: Nat) -> Frame:
+  Frame{False{}, [], [], [], 0, halvings}
+
+# Which frame it is, counted from 0 since Play began.
+def count(+f: Frame) -> U32:
+  Frame{_, _, _, _, n, _} = f
+  n
+
+def halvings(+f: Frame) -> Nat:
+  Frame{_, _, _, _, _, h} = f
+  h
+
+# What is kept for the frame after this one: its number, and the halvings.
+def next(+f: Frame) -> Frame:
+  Frame{False{}, [], [], [], (count(f) + 1 : U32), halvings(f)}
+
+def Sched.begins(+f: Frame) -> Frame:
+  Frame{True{}, [], [], [], count(f), halvings(f)}
+
+def Sched.rests(+f: Frame) -> Frame:
+  Frame{False{}, [], [], [], count(f), halvings(f)}
 
 # No scripts: a script's name runs nothing and declares nothing (a page with no project, and the
 # tests of what is not a script).
@@ -129,8 +161,8 @@ def Sched.both(a: Effects, b: Effects) -> Effects:
   Effects{List.append(&2, Msg.Mail, m1, m2), List.append(&2, Tx.Command, w1, w2), List.append(&2, S.Actor, s1, s2), List.append(&2, Id.Id, d1, d2), (r1 || r2)}
 
 def Sched.more(f: Frame, m: List<&2, Msg.Mail>, s: List<&2, S.Actor>, d: List<&2, Id.Id>) -> Frame:
-  Frame{o, m0, s0, d0, n} = f
-  Frame{o, List.append(&2, Msg.Mail, m0, m), List.append(&2, S.Actor, s0, s), List.append(&2, Id.Id, d0, d), n}
+  Frame{o, m0, s0, d0, n, h} = f
+  Frame{o, List.append(&2, Msg.Mail, m0, m), List.append(&2, S.Actor, s0, s), List.append(&2, Id.Id, d0, d), n, h}
 
 def Sched.same(+a: Bool, +b: Bool) -> Bool:
   Bool.not(Bool.xor(a, b))
@@ -453,17 +485,65 @@ def Sched.scripted(~call: @+name: String -> @+c: Life.Call -> @+game_object: Gam
     case False{}:
       (t, Sched.nothing())
 
-def Sched.join(a: S.Actor & Effects, b: List<&2, S.Actor> & Effects) -> List<&2, S.Actor> & Effects:
-  (x, e1) = a
-  (xs, e2) = b
-  (x <> xs, Sched.both(e1, e2))
+def Sched.join(a: List<&2, S.Actor> & Effects, b: List<&2, S.Actor> & Effects) -> List<&2, S.Actor> & Effects:
+  (xs, e1) = a
+  (ys, e2) = b
+  (List.append(&2, S.Actor, xs, ys), Sched.both(e1, e2))
 
-def Sched.actors(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, xs: List<&2, S.Actor>, +k: Work, +s: S.Scene, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32) -> List<&2, S.Actor> & Effects:
+def Sched.alone(r: S.Actor & Effects) -> List<&2, S.Actor> & Effects:
+  (x, e) = r
+  ([x], e)
+
+# The first `k` of a list, and the ones after them.
+def Sched.first_of(xs: List<&2, S.Actor>, k: U32) -> List<&2, S.Actor>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{h, t}:
+      match k:
+        case 0:
+          []
+        case _:
+          h <> Sched.first_of(t, (k - 1 : U32))
+
+def Sched.after(xs: List<&2, S.Actor>, k: U32) -> List<&2, S.Actor>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{h, t}:
+      match k:
+        case 0:
+          h <> t
+        case _:
+          Sched.after(t, (k - 1 : U32))
+
+# Some actors one after the other, the first of them at place `n` of the scene.
+def Sched.line(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, xs: List<&2, S.Actor>, +k: Work, +s: S.Scene, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32) -> List<&2, S.Actor> & Effects:
   match xs:
     case Nil{}:
       ([], Sched.nothing())
     case Con{+h, t}:
-      Sched.join(Sched.scripted(~call, ~declared, Bool.not(List.is_empty(&2, At.Attached, S.scripts(h))), k, s, w, Sched.clicked_in(hs, n), h), Sched.actors(~call, ~declared, t, k, s, w, hs, (n + 1 : U32)))
+      Sched.join(Sched.alone(Sched.scripted(~call, ~declared, Bool.not(List.is_empty(&2, At.Attached, S.scripts(h))), k, s, w, Sched.clicked_in(hs, n), h)), Sched.line(~call, ~declared, t, k, s, w, hs, (n + 1 : U32)))
+
+# The `count` actors of `xs`, the first of them at place `n` of the scene: the two halves are worked
+# on at once (Bend's parallel call), each from the same scene and the same World, and what they
+# give is joined in the scene's order. No actor of a pass sees what another did in it, so nothing
+# here waits for anything. `levels` is how many times the list is still to be halved (the frame's
+# halvings); `small` says there is one actor or none, which is not halved. With no level left, the
+# actors are visited one after the other.
+def Sched.actors(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, levels: Nat, small: Bool, +xs: List<&2, S.Actor>, +count: U32, +k: Work, +s: S.Scene, +w: Wd.World, +hs: List<&2, R.Happening>, +n: U32) -> List<&2, S.Actor> & Effects:
+  match levels:
+    case 0n:
+      Sched.line(~call, ~declared, xs, k, s, w, hs, n)
+    case 1n+(+p):
+      match small:
+        case True{}:
+          Sched.line(~call, ~declared, xs, k, s, w, hs, n)
+        case False{}:
+          +half = (count / 2 : U32)
+          +rest = (count - half : U32)
+          a b = Sched.actors(~call, ~declared, p, U32.is_le(half, 1), Sched.first_of(xs, half), half, k, s, w, hs, n) Sched.actors(~call, ~declared, p, U32.is_le(rest, 1), Sched.after(xs, half), rest, k, s, w, hs, (n + half : U32))
+          Sched.join(a, b)
 
 # ---------- One pass ----------
 
@@ -476,8 +556,8 @@ def Sched.passed(+s: S.Scene, r: List<&2, S.Actor> & Effects, f: Frame) -> S.Sce
   (xs, e) = r
   Sched.applied(s, xs, e, f)
 
-def Sched.pass(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, see: See, +hs: List<&2, R.Happening>, +k: Work, f: Frame) -> S.Scene & Frame & Bool:
-  Sched.passed(s, Sched.actors(~call, ~declared, S.actors(s), k, s, Sched.world(see, s), hs, 0), f)
+def Sched.pass(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, see: See, +hs: List<&2, R.Happening>, +k: Work, +f: Frame) -> S.Scene & Frame & Bool:
+  Sched.passed(s, Sched.actors(~call, ~declared, halvings(f), U32.is_le(U32.from_nat(S.count(s)), 1), S.actors(s), U32.from_nat(S.count(s)), k, s, Sched.world(see, s), hs, 0), f)
 
 def Sched.drop(r: S.Scene & Frame & Bool) -> S.Scene & Frame:
   (s, f, ran) = r
@@ -696,20 +776,11 @@ def Sched.grouped(~call: @+name: String -> @+c: Life.Call -> @+game_object: Game
 
 # Did a frame begin, with its end still to run?
 def is_open(+f: Frame) -> Bool:
-  Frame{o, _, _, _, _} = f
+  Frame{o, _, _, _, _, _} = f
   o
 
-# Which frame it is, counted from 0 since Play began.
-def count(+f: Frame) -> U32:
-  Frame{_, _, _, _, n} = f
-  n
-
-# What is kept for the frame after this one: nothing but its number.
-def next(+f: Frame) -> Frame:
-  Frame{False{}, [], [], [], (count(f) + 1 : U32)}
-
 def Sched.destroyed(+f: Frame) -> List<&2, Id.Id>:
-  Frame{_, _, _, d, _} = f
+  Frame{_, _, _, d, _, _} = f
   d
 
 def Sched.under(ids: List<&2, Id.Id>, +s: S.Scene, +i: Id.Id) -> Bool:
@@ -771,7 +842,7 @@ def Sched.delivered(go: Bool, +s: S.Scene, +ms: List<&2, Msg.Mail>) -> S.Scene:
       s
 
 def Sched.settled_scene(s: S.Scene, f: Frame, +destroyed: List<&2, Id.Id>) -> S.Scene:
-  Frame{_, +mail, spawned, _, _} = f
+  Frame{_, +mail, spawned, _, _, _} = f
   +now = Sched.added(spawned, Sched.removed(destroyed, s))
   Sched.delivered((Bool.not(List.is_empty(&2, Msg.Mail, mail)) || Sched.inboxes(S.actors(now))), now, mail)
 
@@ -808,19 +879,19 @@ def Sched.first(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameOb
   (s, +f) = r
   Sched.grouped(~call, ~declared, Sched.planned(s, dt, per, count(f)), Now{}, hs, Tick.PrePhysics{}, f)
 
-def Sched.open(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, some: Bool, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32, +n: U32) -> S.Scene & Frame:
+def Sched.open(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, some: Bool, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32, +f: Frame) -> S.Scene & Frame:
   match some:
     case True{}:
-      Sched.first(~call, ~declared, Sched.begun(~call, ~declared, Sched.pass_if(~call, ~declared, Sched.needs(S.actors(s), Wake{}, s), s, Now{}, hs, Wake{}, Frame{True{}, [], [], [], n}), hs), hs, dt, per)
+      Sched.first(~call, ~declared, Sched.begun(~call, ~declared, Sched.pass_if(~call, ~declared, Sched.needs(S.actors(s), Wake{}, s), s, Now{}, hs, Wake{}, Sched.begins(f)), hs), hs, dt, per)
     case False{}:
-      (s, none())
+      (s, Sched.rests(f))
 
 # The start of a frame of `dt` seconds. `f` is what the last frame left: its end is run first, if
 # it was not. `per`: in how many frames a held-back function runs once (1: the machine keeps up).
 # A scene with no script opens no frame.
 def opened(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32, +f: Frame) -> S.Scene & Frame:
   +s0 = closed(~call, ~declared, s, hs, f)
-  Sched.open(~call, ~declared, Sched.any(S.actors(s0)), s0, hs, dt, per, count(f))
+  Sched.open(~call, ~declared, Sched.any(S.actors(s0)), s0, hs, dt, per, f)
 
 # The scene, and the frame, of what a frame's start (or a later part) gives.
 def scene_of(r: S.Scene & Frame) -> S.Scene:

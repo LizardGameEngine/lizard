@@ -327,6 +327,27 @@ def talk() -> S.Scene:
 def far_scene() -> S.Scene:
   S.scene([S.actor("Hero", Tr.identity(), S.Rigged{Mannequin.figure()}), logging("Log")])
 
+# Bombs, loggers, a speaker and a listener: scripts that destroy, spawn, write and send.
+def crowd() -> S.Scene:
+  S.scene([logging("Bomb"), with("B", "Log", Val.Value.Text{""}), with("Speaker", "Say", Val.Value.Int{0}), S.with_tags(with("Listener", "Ear", Val.Value.Int{0}), ["ear"]), with("Hen", "Hen", Val.Value.Text{""}), with("C", "Log", Val.Value.Text{""}), with("Watcher", "Watch", Val.Value.Num{5.0}), with("Mark", "Move", Val.Value.Num{0.0}), logging("Bomb")])
+
+# The same frames, every pass halved `levels` times.
+def halved_frames(k: Nat, +s: S.Scene, +per: U32, +levels: Nat) -> S.Scene:
+  Test.frames(k, s, per, Sched.halved(levels))
+
+# Have two lists of actors the same names, in the same order, each with the same first fields?
+def Test.alike(as: List<&2, S.Actor>, bs: List<&2, S.Actor>) -> Bool:
+  match as bs:
+    case Nil{} Nil{}:
+      True{}
+    case Con{+a, at} Con{+b, bt}:
+      (String.eq(S.name(a), S.name(b)) && Val.same(Test.first(S.scripts(a)), Test.first(S.scripts(b))) && Test.alike(at, bt))
+    case _ _:
+      False{}
+
+def alike(+a: S.Scene, +b: S.Scene) -> Bool:
+  Test.alike(S.actors(a), S.actors(b))
+
 # Two actors that log their calls, and how many updates the one at place i logged.
 def loggers() -> S.Scene:
   S.scene([logging("Log"), with("B", "Log", Val.Value.Text{""})])
@@ -360,6 +381,10 @@ def checks() -> List<&2, Check>:
    Check{"...the other in the second", (U32.is_eq(updates(frames(2n, loggers(), 2), 0), 1) && U32.is_eq(updates(frames(2n, loggers(), 2), 1), 1))},
    Check{"...and each thirty times in sixty frames", (U32.is_eq(updates(frames(60n, loggers(), 2), 0), 30) && U32.is_eq(updates(frames(60n, loggers(), 2), 1), 30))},
    Check{"with the machine keeping up, both update in every frame", (U32.is_eq(updates(frames(60n, loggers(), 1), 0), 60) && U32.is_eq(updates(frames(60n, loggers(), 1), 1), 60))},
+   Check{"a halved pass gives what an unhalved one does: nine actors that destroy, spawn, write and send, 12 frames", alike(halved_frames(12n, crowd(), 1, 8n), frames(12n, crowd(), 1))},
+   Check{"...halved once, too", alike(halved_frames(12n, crowd(), 1, 1n), frames(12n, crowd(), 1))},
+   Check{"...and with the budget held back", alike(halved_frames(12n, crowd(), 3, 8n), frames(12n, crowd(), 3))},
+   Check{"...and those frames did something: the bombs are gone and what they left is there", (Bool.not(has(frames(12n, crowd(), 1), "A")) && has(frames(12n, crowd(), 1), "Smoke") && has(frames(12n, crowd(), 1), "Egg"))},
    Check{"...and the fixed steps are not held back", U32.is_eq(Test.count_in(String.to_list(log(frames(60n, one("Log"), 2), 0)), 'f'), 60)},
    Check{"scripts of one pass read the same World: the watcher does not see the move of this frame", close(Val.num(fields(frames(1n, pair("Watch", "Move"), 1), 0)), 0.0)},
    Check{"...a watcher that ticks after the mover sees it", close(Val.num(fields(frames(1n, pair("WatchAfter", "Move"), 1), 0)), 1.0)},
