@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>An introduction to the engine's syntax</title>
+</head>
+<body>
+
+<h1>An introduction to the engine's syntax</h1>
+
+<p>The engine is written in Bend, and a game's scripts are Bend too. This page shows what a file
+looks like and how names are written: where a capital letter goes, and why.</p>
+
+<h2>A file</h2>
+
+<p>A file imports what it uses, declares its types, and then its functions. This is a script: its
+fields (<code>State</code>), the fields of a new one (<code>initial</code>), a helper of its own
+(<code>Door.step</code>), and a function the engine calls on every tick (<code>update</code>).</p>
+
+<pre>
+import Base
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Core/vector.bend as V
+
+type State is Data:
+  State{speed: F32, is_open: Bool}
+
+def initial() -&gt; State:
+  State{1.0, False{}}
+
+def Door.step(+s: State, +dt: F32) -&gt; F32:
+  State{speed, _} = s
+  (speed * dt : F32)
+
+def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; State:
+  (GameObject.moved(game_object, V.Vector{Door.step(s, dt), 0.0, 0.0}), s)
+</pre>
+
+<h2>The rule</h2>
+
+<p>A name that begins with a capital letter is a type, a constructor or a module. A name that
+begins with a small letter is a function, a field, a parameter or a variable.</p>
+
+<ul>
+<li>A type is PascalCase: <code>State</code>, <code>Actor</code>, <code>Vector</code>.</li>
+<li>A constructor is PascalCase, with its <code>{</code> glued to it: <code>State{1.0, False{}}</code>,
+<code>Hidden{}</code>.</li>
+<li>A module's alias is capitalized: <code>GameObject</code>, <code>V</code>, <code>S</code>,
+<code>Tr</code>. The engine's own files use short ones; a script names its game object in
+full.</li>
+<li>A function is snake_case: <code>initial</code>, <code>update</code>, <code>with_place</code>,
+<code>is_on</code>.</li>
+<li>A field, a parameter and a variable are snake_case: <code>speed</code>, <code>is_open</code>,
+<code>dt</code>.</li>
+</ul>
+
+<h2>Why</h2>
+
+<p>The compiler does not check any of this. Bend 2.0.41 accepts <code>type color</code>, a
+constructor <code>red{}</code>, <code>def Double</code> and <code>def isFast</code>. The rule is
+a convention, and it has three reasons:</p>
+
+<ul>
+<li>It is how Bend's own library is written: <code>Bool</code>, <code>True{}</code>,
+<code>List</code>, <code>U32.show</code>.</li>
+<li>A reader knows what a name is where there are no colors: in a terminal, in a diff, in a
+review.</li>
+<li>The tools that color Bend read the capital letter: Bend's own grammar
+(<code>bend2/docs/bend.sublime-syntax</code>) and Bend-UI's <code>SYNTAX.bend</code> both color
+a capitalized word as a type.</li>
+</ul>
+
+<h2>A function of one file</h2>
+
+<p>A function that only its own file uses is written with the file's name, a dot, and its name
+in snake_case: <code>Door.step</code>, <code>Run.push</code>. In Bend a dot inside a name is just
+a character, as in <code>U32.show</code>. The prefix says where the function lives and keeps the
+short names free for what other files call.</p>
+
+<p>A function that other files call, or that the engine calls, has the bare name:
+<code>update</code>, <code>initial</code>. Another file reaches it through the module's alias:
+<code>GameObject.moved</code>.</p>
+
+<h2>Constructors</h2>
+
+<p>A constructor stands alone when its name says enough. It takes its type's name in front when
+two types of one file want the same name. Both forms are in the engine today.</p>
+
+<pre>
+# Engine/Source/Runtime/Engine/Scene/scene.bend
+type Look is Data:
+  Hidden{}
+  Shown{shape: M.Mesh, material: Mat.Material}
+  Rigged{figure: Fig.Figure}
+
+# Engine/Source/Runtime/Scripting/rule.bend
+type Trigger is Data:
+  Trigger.Clicked{}
+  Trigger.Started{}
+
+type Happening is Data:
+  Happening.Clicked{index: U32}
+  Happening.Started{}
+</pre>
+
+<h2>Files and folders</h2>
+
+<pre>
+Engine/Source/Runtime/Engine/Scene/    a folder: PascalCase, as in Unreal's tree
+  scene.bend                           an engine file: snake_case, as Bend's modules (math.bend)
+  LAWS.bend  PROOF.bend                laws and their proofs: UPPERCASE, Bend's convention
+Projects/arena/scripts/Walker.bend     a script or a scene: PascalCase, the name the editor shows
+</pre>
+
+<h2>The exceptions</h2>
+
+<p>Four places in the engine do not follow the rule today:</p>
+
+<ul>
+<li><code>Engine/Source/Runtime/Scripting/transform.bend</code> copies the letters of Unity's
+Transform: it is imported as <code>transform</code>, and 24 of its functions are camelCase
+(<code>transform.localPosition</code>, <code>transform.setRotationOf</code>).</li>
+<li><code>Engine/Source/Editor/workspace/state.bend</code> has 37 functions named with a small
+letter, a dot and <code>of</code>: <code>dock.of</code>, <code>with_cut.of</code>.</li>
+<li>Three files of the editor write their events as constructors with a small letter, 119 in
+all: <code>a_tab{}</code>, <code>press{}</code>.</li>
+<li>Seven files of the editor's viewport and of its tests have a hyphen in their name:
+<code>transform-gizmo.bend</code>.</li>
+</ul>
+
+<h2>What the engine does today</h2>
+
+<p>Counted on 2026-12-18 in 241 files (the runtime, the editor, the content, the projects and
+the tests; generated files left out):</p>
+
+<ul>
+<li>Types: 319, all PascalCase.</li>
+<li>Functions: 7406 in snake_case, 1491 with a file's prefix, 61 written another way (the first
+two exceptions above).</li>
+<li>Constructors: 656. 535 stand alone and 121 have their type in front; 119 begin with a small
+letter (the third exception).</li>
+</ul>
+
+</body>
+</html>
