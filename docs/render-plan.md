@@ -2,8 +2,11 @@
 
 Status (2026-12-07): R0 done (`docs/references/render-r0.md`), R1 done (`docs/references/render-r1.md`),
 R2 done at the size one pass needs (`docs/references/render-r2.md`: the vocabulary, the frame block and the
-fixed driver are in; the render graph, the plan per tier and the patch wait for a second target). Next: R9
-(R0's E5 measured one mannequin at 16 ms per frame for its palette), then R3.
+fixed driver are in; the render graph, the plan per tier and the patch wait for a second target). R9 in part
+(2026-12-16, `docs/references/characters.md`): the bones' matrices are written in place and characters out of
+the picture are left out, so a mannequin went from 12 ms per frame to about 0.1; far characters take fewer
+poses and the GPU mixes them (`frame/crowd.bend`); instances, culling of the
+other things, dynamic resolution and the measurement on a phone are not done. Next: the rest of R9, then R3.
 
 Path convention: `E/` = `/Users/isabellaherman/Documents/opengameworld/engine/`, `B/` = `/Users/isabellaherman/Documents/opengameworld/bend/`. Every path below is under one of those two roots. Nothing was edited in this session.
 

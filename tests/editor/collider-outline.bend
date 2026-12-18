@@ -25,7 +25,7 @@ def seen(+shape: Sh.Shape) -> String:
 
 def count_lines(b: Maybe<&2, B.Body>) -> Nat:
   match b:
-    case Some{B.Body{_, _, s}}:
+    case Some{B.Body{_, _, _, s}}:
       List.length(&2, O.Line, O.lines(s))
     case None{}:
       0n

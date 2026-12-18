@@ -82,7 +82,7 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
         return;
       }
       case "Texture":
-        if (cmd.pixels.$ === "Texels") backend.texels(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at);
+        if (cmd.pixels.$ === "Texels") backend.texels(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at, cmd.pixels.rows);
         else if (cmd.pixels.$ === "Single") backend.single(cmd.id, cmd.pixels.w, cmd.pixels.h, cmd.pixels.at, cmd.pixels.fresh, cmd.pixels.mark);
         else later(cmd, image(cmd.pixels.url), (img) => backend.picture(cmd.id, img));
         return;
@@ -115,7 +115,7 @@ export function createRenderer(canvas, opening, { skins = {}, shaders = {}, redr
     draw(scene, cam) {
       if (block.length !== Render.block_size(state)) block = new Float32Array(Render.block_size(state));
       if (vis.length !== Render.vis_size(state)) vis = new Uint32Array(Render.vis_size(state));
-      state = Render.ground(state, scene, cam);
+      state = Render.ready(state, scene, cam, canvas.width, canvas.height);
       Render.frame(state, scene, cam, canvas.width, canvas.height, block, vis);
       backend.frame(block, vis);
       if (Render.loading(state)) redraw();

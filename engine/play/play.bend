@@ -23,7 +23,9 @@
 # moves it on once a frame, camera() says what is drawn.
 #
 # Limits now:
-# - The camera follows the first character of the scene.
+# - The camera follows the first character of the scene, and that one is the player's: when the
+#   machine falls behind, the far others walk less often and are drawn between two of their walks
+#   (engine/play/authority.bend).
 # - Play runs in the same page as the editor, not in a process of its own (Godot runs the game
 #   apart so a crash does not take the editor with it).
 # - The contexts are the character's (engine/anim/locomotion.bend's context()): a project cannot
@@ -49,6 +51,7 @@ import ../core/vec.bend as V
 import ../core/transform.bend as Tr
 import ../scene/camera.bend as Cam
 import ./follow.bend as Fo
+import ./authority.bend as Auth
 
 type Mode is Data:
   Mode.Edit{}
@@ -88,31 +91,31 @@ def Play.happened(+sc: Script, +h: R.Happening) -> Script:
   Script{rs, Play.later(hs, h)}
 
 type Session is Data:
-  Session{mode: Mode, edited: S.Scene, running: S.Scene, keys: Kb.Keyboard, clock: Tick.Clock, contexts: List<&2, Act.Context>, script: Script, sight: Fo.Sight}
+  Session{mode: Mode, edited: S.Scene, running: S.Scene, keys: Kb.Keyboard, clock: Tick.Clock, contexts: List<&2, Act.Context>, script: Script, sight: Fo.Sight, server: Auth.Server}
 
 # A scene, being edited.
 def edit(+s: S.Scene) -> Session:
-  Session{Mode.Edit{}, s, s, Kb.empty(), Tick.zero(), [Loco.context()], Script{[], []}, Fo.start()}
+  Session{Mode.Edit{}, s, s, Kb.empty(), Tick.zero(), [Loco.context()], Script{[], []}, Fo.start(), Auth.none()}
 
 def mode(+x: Session) -> Mode:
-  Session{m, _, _, _, _, _, _, _} = x
+  Session{m, _, _, _, _, _, _, _, _} = x
   m
 
 def edited(+x: Session) -> S.Scene:
-  Session{_, e, _, _, _, _, _, _} = x
+  Session{_, e, _, _, _, _, _, _, _} = x
   e
 
 # What is drawn: the copy in Play, the edited scene in Edit (they are the same then).
 def shown(+x: Session) -> S.Scene:
-  Session{_, _, r, _, _, _, _, _} = x
-  r
+  Session{_, _, r, _, _, _, _, _, v} = x
+  Auth.shown(r, v)
 
 def keys(+x: Session) -> Kb.Keyboard:
-  Session{_, _, _, k, _, _, _, _} = x
+  Session{_, _, _, k, _, _, _, _, _} = x
   k
 
 def contexts(+x: Session) -> List<&2, Act.Context>:
-  Session{_, _, _, _, _, cs, _, _} = x
+  Session{_, _, _, _, _, cs, _, _, _} = x
   cs
 
 def Play.is_edit(m: Mode) -> Bool:
@@ -149,13 +152,13 @@ def is_paused(+x: Session) -> Bool:
 
 # Play: a copy of the edited scene starts, with no key held and the clock at zero.
 def start(+x: Session) -> Session:
-  Session{_, e, _, _, _, cs, sc, _} = x
-  Session{Mode.Playing{}, e, e, Kb.empty(), Tick.zero(), cs, Play.started(sc), Fo.start()}
+  Session{_, e, _, _, _, cs, sc, _, _} = x
+  Session{Mode.Playing{}, e, e, Kb.empty(), Tick.zero(), cs, Play.started(sc), Fo.start(), Auth.none()}
 
 # Stop: the copy is dropped; the edited scene is back.
 def stop(+x: Session) -> Session:
-  Session{_, e, _, _, _, cs, sc, _} = x
-  Session{Mode.Edit{}, e, e, Kb.empty(), Tick.zero(), cs, Play.cleared(sc), Fo.start()}
+  Session{_, e, _, _, _, cs, sc, _, _} = x
+  Session{Mode.Edit{}, e, e, Kb.empty(), Tick.zero(), cs, Play.cleared(sc), Fo.start(), Auth.none()}
 
 def Play.paused(m: Mode) -> Mode:
   match m:
@@ -168,8 +171,8 @@ def Play.paused(m: Mode) -> Mode:
 
 # Pause, or go on: only while playing.
 def pause(+x: Session) -> Session:
-  Session{m, e, r, k, c, cs, sc, si} = x
-  Session{Play.paused(m), e, r, k, Tick.zero(), cs, sc, si}
+  Session{m, e, r, k, c, cs, sc, si, v} = x
+  Session{Play.paused(m), e, r, k, Tick.zero(), cs, sc, si, v}
 
 def Play.from_edit(+want: U32, +x: Session) -> Session:
   match want:
@@ -225,20 +228,21 @@ def to_mode_checked(+x: Session, +want: U32, ps: List<&2, Pb.Problem>) -> Sessio
 # ---------- Ticks ----------
 
 type Run is Data:
-  Run{scene: S.Scene, keys: Kb.Keyboard}
+  Run{scene: S.Scene, keys: Kb.Keyboard, server: Auth.Server}
 
 # `n` ticks: each reads the actions, as seen along `ahead` (where the camera looked in the last
 # frame), and what was pressed is seen by the first tick only.
 # What happened is answered by the first tick only, as what was pressed is.
-# The project's scripts run in each tick (engine/play/game.bend's tick_with): start and update
-# are passed down as templates.
+# The project's scripts run in each tick (engine/play/game.bend's tick_at): start and update
+# are passed down as templates. When the machine fell behind, far characters walk less often
+# (engine/play/authority.bend).
 def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, n: Nat, +r: Run, +ahead: V.V3, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> Run:
   match n:
     case 0n:
       r
     case 1n+p:
-      Run{s, k} = r
-      Play.ticks(~start, ~update, ~run, p, Run{Game.tick_with(~start, ~update, ~run, s, Loco.read(k, cs, ahead), rs, hs), Kb.ticked(k)}, ahead, cs, rs, [])
+      Run{+s, k, +v} = r
+      Play.ticks(~start, ~update, ~run, p, Run{Game.tick_at(~start, ~update, ~run, s, Loco.read(k, cs, ahead), rs, hs, v), Kb.ticked(k), Auth.ticked(v, s)}, ahead, cs, rs, [])
 
 # After the ticks of a frame: what happened was answered by the first tick, if one ran; a frame
 # that ran no tick keeps it for the next.
@@ -250,16 +254,16 @@ def Play.answered(ran: Bool, +sc: Script) -> Script:
       sc
 
 def Play.run_of(+r: Run, +x: Session, +c: Tick.Clock, +ran: Bool) -> Session:
-  Run{s, k} = r
-  Session{m, e, _, _, _, cs, sc, si} = x
-  Session{m, e, s, k, c, cs, Play.answered(ran, sc), si}
+  Run{s, k, v} = r
+  Session{m, e, _, _, _, cs, sc, si, _} = x
+  Session{m, e, s, k, c, cs, Play.answered(ran, sc), si, v}
 
 # Step: exactly one tick, while paused.
 def Play.stepped(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, paused: Bool, +x: Session) -> Session:
   match paused:
     case True{}:
-      Session{m, e, r, k, c, cs, sc, si} = x
-      Play.run_of(Play.ticks(~start, ~update, ~run, 1n, Run{r, k}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, c, True{})
+      Session{m, e, r, k, c, cs, sc, si, v} = x
+      Play.run_of(Play.ticks(~start, ~update, ~run, 1n, Run{r, k, v}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, c, True{})
     case False{}:
       x
 
@@ -285,15 +289,15 @@ def Play.edit_frame(+s: S.Scene, +dt: F32, +reduce: Bool) -> S.Scene:
 # A frame may be drawn before the first tick runs (a fast screen has more frames than ticks), so a
 # character the scene left inside a hill is put on it before the ticks.
 def Play.playing_frame(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +x: Session, +dt: F32) -> Session:
-  Session{m, e, r, k, c, cs, sc, si} = x
+  Session{m, e, r, k, c, cs, sc, si, v} = x
   +now = Tick.advance(c, dt)
   +n = Tick.steps(now)
-  Play.run_of(Play.ticks(~start, ~update, ~run, U32.to_nat(n), Run{Loco.landed(r), k}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, Tick.spent(now, n), U32.is_gt(n, 0))
+  Play.run_of(Play.ticks(~start, ~update, ~run, U32.to_nat(n), Run{Loco.landed(r), k, v}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, Tick.spent(now, n), U32.is_gt(n, 0))
 
 def Play.edit_of(+x: Session, +dt: F32, +reduce: Bool) -> Session:
-  Session{m, e, _, k, c, cs, sc, si} = x
+  Session{m, e, _, k, c, cs, sc, si, v} = x
   +s = Play.edit_frame(e, dt, reduce)
-  Session{m, s, s, k, c, cs, sc, si}
+  Session{m, s, s, k, c, cs, sc, si, v}
 
 # One browser frame of `dt` seconds.
 def Play.frame_in(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, m: Mode, +x: Session, +dt: F32, +reduce: Bool) -> Session:
@@ -329,8 +333,8 @@ def runs(+x: Session, +reduce: Bool) -> Bool:
 # ---------- What comes in ----------
 
 def Play.with_keys(+x: Session, +k: Kb.Keyboard) -> Session:
-  Session{m, e, r, _, c, cs, sc, si} = x
-  Session{m, e, r, k, c, cs, sc, si}
+  Session{m, e, r, _, c, cs, sc, si, v} = x
+  Session{m, e, r, k, c, cs, sc, si, v}
 
 # A key, by the browser's KeyboardEvent.code: heard only while playing or paused, never while
 # editing (the editor's own shortcuts are Bend-UI's, editor/keys.bend).
@@ -348,33 +352,39 @@ def key(+x: Session, +code: String, +down: Bool) -> Session:
 def focus(+x: Session, +on: Bool) -> Session:
   Play.with_keys(x, Kb.feed(keys(x), Kb.focus(on)))
 
-def Play.with_scene_in(editing: Bool, +m: Mode, +e: S.Scene, +s: S.Scene, +k: Kb.Keyboard, +c: Tick.Clock, +cs: List<&2, Act.Context>, +sc: Script, +si: Fo.Sight) -> Session:
+# The last frame, `dt` seconds long, took `spent` seconds of work (platform/web/run.js measures it):
+# whether far characters walk less often (engine/play/authority.bend).
+def took(+x: Session, +spent: F32, +dt: F32) -> Session:
+  Session{m, e, r, k, c, cs, sc, si, v} = x
+  Session{m, e, r, k, c, cs, sc, si, Auth.took(v, spent, dt)}
+
+def Play.with_scene_in(editing: Bool, +m: Mode, +e: S.Scene, +s: S.Scene, +k: Kb.Keyboard, +c: Tick.Clock, +cs: List<&2, Act.Context>, +sc: Script, +si: Fo.Sight, +v: Auth.Server) -> Session:
   match editing:
     case True{}:
-      Session{m, s, s, k, c, cs, sc, si}
+      Session{m, s, s, k, c, cs, sc, si, v}
     case False{}:
-      Session{m, e, s, k, c, cs, sc, si}
+      Session{m, e, s, k, c, cs, sc, si, v}
 
 # The scene was changed by hand (the Details, the Shaders screen). While editing, that is the
 # edited scene; while playing, only the copy changes, and Stop forgets it.
 def with_scene(+x: Session, +s: S.Scene) -> Session:
-  Session{m, e, _, k, c, cs, sc, si} = x
-  Play.with_scene_in(is_editing(x), m, e, s, k, c, cs, sc, si)
+  Session{m, e, _, k, c, cs, sc, si, v} = x
+  Play.with_scene_in(is_editing(x), m, e, s, k, c, cs, sc, si, Auth.cleared(v))
 
 # ---------- Rules and clicks ----------
 
 def rules(+x: Session) -> List<&2, R.Rule>:
-  Session{_, _, _, _, _, _, sc, _} = x
+  Session{_, _, _, _, _, _, sc, _, _} = x
   Play.rules_of(sc)
 
 # The scene's rules (a project's, engine/script/rule.bend).
 def with_rules(+x: Session, +rs: List<&2, R.Rule>) -> Session:
-  Session{m, e, r, k, c, cs, sc, si} = x
-  Session{m, e, r, k, c, cs, Script{rs, Play.pending_of(sc)}, si}
+  Session{m, e, r, k, c, cs, sc, si, v} = x
+  Session{m, e, r, k, c, cs, Script{rs, Play.pending_of(sc)}, si, v}
 
 def Play.add(+x: Session, +h: R.Happening) -> Session:
-  Session{m, e, r, k, c, cs, sc, si} = x
-  Session{m, e, r, k, c, cs, Play.happened(sc, h), si}
+  Session{m, e, r, k, c, cs, sc, si, v} = x
+  Session{m, e, r, k, c, cs, Play.happened(sc, h), si, v}
 
 def Play.clicked_on(+hit: Pick.Hit, +x: Session) -> Session:
   match hit:
@@ -414,12 +424,12 @@ def Play.first(xs: List<&2, S.Thing>) -> Maybe<&2, S.Thing>:
       Play.first_if(S.is_rigged(h), h, Play.first(t))
 
 def Play.sight(+x: Session) -> Fo.Sight:
-  Session{_, _, _, _, _, _, _, si} = x
+  Session{_, _, _, _, _, _, _, si, _} = x
   si
 
 def Play.with_sight(+x: Session, +si: Fo.Sight) -> Session:
-  Session{m, e, r, k, c, cs, sc, _} = x
-  Session{m, e, r, k, c, cs, sc, si}
+  Session{m, e, r, k, c, cs, sc, _, v} = x
+  Session{m, e, r, k, c, cs, sc, si, v}
 
 def Play.camera_at(m: Maybe<&2, S.Thing>, +si: Fo.Sight, +cam: Cam.Cam) -> Cam.Cam:
   match m:

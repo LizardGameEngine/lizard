@@ -83,7 +83,11 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
       if (Play.runs(session, reduce)) {
         // The project's scripts run in Play's ticks (PROJECT.bend's frame); a page with no project
         // (refs/) plays with none.
+        const began = performance.now();
         session = project ? Project.frame(project, session, dt, reduce) : Play.frame(session, dt, reduce);
+        // How long that took is read like dt: whether it is too long is Bend's rule
+        // (engine/play/authority.bend).
+        session = Play.took(session, (performance.now() - began) / 1000, dt);
         moved(Play.shown(session));
         redraw();
       }

@@ -4,6 +4,8 @@
 #   of_thing(s, t)                     one thing's, or none
 #   scenery(s)                         the same without the characters' own: what stops the camera
 #   around(bs, s, me, ...)             those near a point, without the ones `me` is or carries
+#   crowd(s)                           every Collider again, in a grid (grid.bend) for many to ask
+#   among(g, s, me, ...)               those that touch a box, asked of the grid
 #   held(s, bs, g, before, after, ...) the thing `after` its move, where the solids and the ground leave it
 #
 # Every thing with a Collider (engine/scene/part.bend) is solid, characters too. A character walks as
@@ -15,8 +17,7 @@
 # from the World's origin nothing is coarser. Solids out of its reach this tick are left out first.
 #
 # Limits now:
-# - Every collider is looked at on every tick, with no tree of boxes: 1,000 of them take about 3 ms
-#   of a tick's 16 on a Mac M5, 10 of them nothing that can be measured.
+# - The grid is made again on every tick, also for what never moves.
 # - A collider that is a box or a sphere on a character walks as the capsule that holds its width
 #   and its height.
 # - A child character walks on the World's ground, whatever its parent is.
@@ -35,10 +36,12 @@ import ../terrain/height.bend as Hi
 import ./shape.bend as Sh
 import ./solid.bend as So
 import ./walk.bend as W
+import ./grid.bend as G
 
-# A solid measured from a Place: its thing's own.
+# A solid measured from a Place: its thing's own. `free`: its thing hangs from no other, so nobody
+# carries it.
 type Body is Data:
-  Body{id: Id.Id, at: Pl.Place, solid: So.Solid}
+  Body{id: Id.Id, free: Bool, at: Pl.Place, solid: So.Solid}
 
 def Body.length(+v: V.V3) -> F32:
   F32.sqrt(V.dot(v, v))
@@ -61,15 +64,15 @@ def Body.axes(+b: V.M4, +center: V.V3, +sh: Sh.Shape) -> So.Solid:
   +z = Sp.vector(b, V.V3{0.0, 0.0, 1.0})
   Body.shaped(sh, Sp.vector(b, center), V.norm(x), V.norm(y), V.norm(z), Body.length(x), Body.length(y), Body.length(z))
 
-def Body.posed(+i: Id.Id, +p: Sp.Pose, +center: V.V3, +sh: Sh.Shape) -> Body:
-  Body{i, Sp.position(p), Body.axes(Sp.basis(p), center, sh)}
+def Body.posed(+t: S.Thing, +p: Sp.Pose, +center: V.V3, +sh: Sh.Shape) -> Body:
+  Body{S.id(t), Id.is_none(S.parent(t)), Sp.position(p), Body.axes(Sp.basis(p), center, sh)}
 
 def Body.of_parts(ps: List<&2, Part.Part>, +s: S.Scene, +t: S.Thing) -> Maybe<&2, Body>:
   match ps:
     case Nil{}:
       None{}
     case Con{Part.Part.Collider{c, sh}, _}:
-      Some{Body.posed(S.id(t), H.world(s, t), c, sh)}
+      Some{Body.posed(t, H.world(s, t), c, sh)}
     case Con{_, rest}:
       Body.of_parts(rest, s, t)
 
@@ -127,11 +130,19 @@ def Body.solid_if(other: Bool, +b: So.Solid, rest: List<&2, So.Solid>) -> List<&
     case False{}:
       rest
 
-# Whose it is costs a look through the scene, so it is asked only of what is near.
-def Body.near_if(near: Bool, +s: S.Scene, +me: Id.Id, +i: Id.Id, +b: So.Solid, +by: V.V3, rest: List<&2, So.Solid>) -> List<&2, So.Solid>:
+# Is the body `me` or something it carries? That costs a look through the scene, so it is asked only
+# of what hangs from something, and only when it is near.
+def Body.mine(free: Bool, +s: S.Scene, +me: Id.Id, +i: Id.Id) -> Bool:
+  match free:
+    case True{}:
+      Id.same(me, i)
+    case False{}:
+      S.includes_ancestor(s, me, i)
+
+def Body.near_if(near: Bool, +s: S.Scene, +me: Id.Id, +i: Id.Id, +free: Bool, +b: So.Solid, +by: V.V3, rest: List<&2, So.Solid>) -> List<&2, So.Solid>:
   match near:
     case True{}:
-      Body.solid_if(Bool.not(S.includes_ancestor(s, me, i)), So.carried(b, by), rest)
+      Body.solid_if(Bool.not(Body.mine(free, s, me, i)), So.carried(b, by), rest)
     case False{}:
       rest
 
@@ -143,13 +154,90 @@ def Body.near(bs: List<&2, Body>, +s: S.Scene, +me: Id.Id, +origin: Pl.Place, +m
   match bs:
     case Nil{}:
       []
-    case Con{Body{+i, +at, +b}, t}:
+    case Con{Body{+i, +free, +at, +b}, t}:
       +by = Pl.delta(origin, at)
-      Body.near_if(Body.close(b, by, middle, far), s, me, i, b, by, Body.near(t, s, me, origin, middle, far))
+      Body.near_if(Body.close(b, by, middle, far), s, me, i, free, b, by, Body.near(t, s, me, origin, middle, far))
 
-# The solids measured from `origin` that could touch something within `far` of `middle`.
+# The solids measured from `origin` that could touch something within `far` of `middle`, of a list
+# asked once in a frame (the camera's).
 def around(+bs: List<&2, Body>, +s: S.Scene, +me: Id.Id, +origin: Pl.Place, +middle: V.V3, +far: F32) -> List<&2, So.Solid>:
   Body.near(bs, s, me, origin, middle, far)
+
+# ---------- Among many ----------
+
+# Half of the upright box around a solid, along the World's X, Y and Z.
+def Body.box(+so: So.Solid) -> V.V3:
+  So.Solid{_, +x, +y, +z, +h, +r} = so
+  V.V3{
+    (F32.abs(V.x(x)) * V.x(h) + F32.abs(V.x(y)) * V.y(h) + F32.abs(V.x(z)) * V.z(h) + r : F32),
+    (F32.abs(V.y(x)) * V.x(h) + F32.abs(V.y(y)) * V.y(h) + F32.abs(V.y(z)) * V.z(h) + r : F32),
+    (F32.abs(V.z(x)) * V.x(h) + F32.abs(V.z(y)) * V.y(h) + F32.abs(V.z(z)) * V.z(h) + r : F32)}
+
+def Body.item(+b: Body, +n: U32) -> G.Item<Body>:
+  Body{_, _, at, +so} = b
+  +box = Body.box(so)
+  G.Item{n, Pl.move(at, So.center(so)), F32.max(V.x(box), V.z(box)), b}
+
+# Does a solid, carried `by`, touch the box around `middle` that goes `half` to each side of it?
+def Body.touches(+so: So.Solid, +by: V.V3, +middle: V.V3, +half: V.V3) -> Bool:
+  +d = V.sub(V.add(So.center(so), by), middle)
+  +box = Body.box(so)
+  (F32.is_le(F32.abs(V.x(d)), (V.x(box) + V.x(half) : F32)) && F32.is_le(F32.abs(V.z(d)), (V.z(box) + V.z(half) : F32)) && F32.is_le(F32.abs(V.y(d)), (V.y(box) + V.y(half) : F32)))
+
+def Body.items(bs: List<&2, Body>, +n: U32) -> List<&2, G.Item<Body>>:
+  match bs:
+    case Nil{}:
+      []
+    case h <> t:
+      Body.item(h, n) <> Body.items(t, (n + 1 : U32))
+
+# Every Collider of the scene, for everyone who walks in it this tick.
+def crowd(+s: S.Scene) -> G.Grid<Body>:
+  G.of(Body, Body.items(bodies(s), 0))
+
+# A solid that is near, and its number in the scene.
+type Met is Data:
+  Met{n: U32, solid: So.Solid}
+
+def Body.earlier(a: Met, b: Met) -> Bool:
+  Met{m, _} = a
+  Met{n, _} = b
+  U32.is_le(m, n)
+
+def Body.solids(ms: List<&2, Met>) -> List<&2, So.Solid>:
+  match ms:
+    case Nil{}:
+      []
+    case Con{Met{_, b}, t}:
+      b <> Body.solids(t)
+
+def Body.met_if(other: Bool, +n: U32, +b: So.Solid, rest: List<&2, Met>) -> List<&2, Met>:
+  match other:
+    case True{}:
+      Met{n, b} <> rest
+    case False{}:
+      rest
+
+def Body.met(near: Bool, +s: S.Scene, +me: Id.Id, +i: Id.Id, +free: Bool, +n: U32, +b: So.Solid, +by: V.V3, rest: List<&2, Met>) -> List<&2, Met>:
+  match near:
+    case True{}:
+      Body.met_if(Bool.not(Body.mine(free, s, me, i)), n, So.carried(b, by), rest)
+    case False{}:
+      rest
+
+def Body.meet(xs: List<&2, G.Item<Body>>, +s: S.Scene, +me: Id.Id, +origin: Pl.Place, +middle: V.V3, +half: V.V3) -> List<&2, Met>:
+  match xs:
+    case Nil{}:
+      []
+    case Con{G.Item{+n, _, _, Body{+i, +free, +at, +b}}, t}:
+      +by = Pl.delta(origin, at)
+      Body.met(Body.touches(b, by, middle, half), s, me, i, free, n, b, by, Body.meet(t, s, me, origin, middle, half))
+
+# The solids measured from `origin` that touch the box around `middle` that goes `half` to each side,
+# without `me` and what it carries. They push one after the other, so they keep the scene's order
+# and a move ends where it would with the whole list.
+def among(+g: G.Grid<Body>, +s: S.Scene, +me: Id.Id, +origin: Pl.Place, +middle: V.V3, +half: V.V3) -> List<&2, So.Solid>:
+  Body.solids(List.sort(~Met, ~Body.earlier, Body.meet(G.near(Body, g, Pl.move(origin, middle), F32.max(V.x(half), V.z(half))), s, me, origin, middle, half)))
 
 # ---------- The capsule a character walks as ----------
 
@@ -166,9 +254,9 @@ def Body.walker_parts(ps: List<&2, Part.Part>, +t: S.Thing, +p: Sp.Pose) -> Body
   match ps:
     case Nil{}:
       +room = Pick.room(t)
-      Body.posed(S.id(t), p, Sh.middle(room), Sh.fit(2, room))
+      Body.posed(t, p, Sh.middle(room), Sh.fit(2, room))
     case Con{Part.Part.Collider{c, sh}, _}:
-      Body.posed(S.id(t), p, c, Body.capsule(sh))
+      Body.posed(t, p, c, Body.capsule(sh))
     case Con{_, rest}:
       Body.walker_parts(rest, t, p)
 
@@ -179,7 +267,7 @@ def Body.upright(so: So.Solid, +feet: V.V3) -> So.Capsule:
   So.Capsule{V.add(feet, V.sub(c, V.V3{0.0, half, 0.0})), r, (half * 2.0 : F32)}
 
 def Body.walker(b: Body, +feet: V.V3) -> So.Capsule:
-  Body{_, _, so} = b
+  Body{_, _, _, so} = b
   Body.upright(so, feet)
 
 # ---------- Held ----------
@@ -199,10 +287,11 @@ def Body.ended(+s: S.Scene, +after: S.Thing, +from: Pl.Place, +by: V.V3, +went: 
   Held{Body.placed(F32.is_le(V.dist(by, went), 0.00001), s, after, Pl.move(from, went)),
     (F32.sqrt((V.x(went) * V.x(went) + V.z(went) * V.z(went) : F32)) / dt : F32), W.fall(m)}
 
-def Body.walked(+s: S.Scene, +bs: List<&2, Body>, +g: Hi.Ground, +after: S.Thing, +from: Pl.Place, +origin: Pl.Place, +by: V.V3, +c: So.Capsule, +fall: F32, +rate: F32, +dt: F32) -> Held:
+def Body.walked(+s: S.Scene, +bs: G.Grid<Body>, +g: Hi.Ground, +after: S.Thing, +from: Pl.Place, +origin: Pl.Place, +by: V.V3, +c: So.Capsule, +fall: F32, +rate: F32, +dt: F32) -> Held:
   +middle = V.add(So.foot(c), V.V3{0.0, (So.height(c) / 2.0 : F32), 0.0})
-  +far = (So.height(c) / 2.0 + So.radius(c) + W.step() + W.stick() + V.dist(by, V.V3{0.0, 0.0, 0.0}) + fall * dt : F32)
-  +m = W.walk(Body.near(bs, s, S.id(after), origin, middle, far), Hi.Under{g, origin}, W.Stand{c, fall}, by, rate, dt)
+  +spare = (W.step() + W.stick() + V.dist(by, V.V3{0.0, 0.0, 0.0}) : F32)
+  +aside = (So.radius(c) + spare : F32)
+  +m = W.walk(among(bs, s, S.id(after), origin, middle, V.V3{aside, (So.height(c) / 2.0 + spare + fall * dt : F32), aside}), Hi.Under{g, origin}, W.Stand{c, fall}, by, rate, dt)
   Body.ended(s, after, from, by, V.sub(So.foot(W.capsule(m)), So.foot(c)), m, dt)
 
 # The point of the ground under a place: the solids are measured from it, so y is the height.
@@ -213,7 +302,7 @@ def Body.under(+p: Pl.Place) -> Pl.Place:
 # The character that stood as `before` and moved to `after` along the ground in `dt` seconds, where
 # the solids and the ground leave it. `fall` is how fast it was falling and `rate` how fast it
 # walks, both in m/s.
-def held(+s: S.Scene, +bs: List<&2, Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +fall: F32, +rate: F32, +dt: F32) -> Held:
+def held(+s: S.Scene, +bs: G.Grid<Body>, +g: Hi.Ground, +before: S.Thing, +after: S.Thing, +fall: F32, +rate: F32, +dt: F32) -> Held:
   +here = H.world(s, before)
   +there = H.world(s, after)
   +from = Sp.position(here)

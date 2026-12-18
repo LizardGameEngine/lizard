@@ -20,13 +20,15 @@
 # tick() is a tick with neither.
 #
 # Limits now:
-# - Every character reads the same input.
+# - Every character reads the same input. In Play, when the machine falls behind, characters far
+#   from the first walk less often (engine/play/authority.bend).
 # - A system sees the whole scene and finds its things by name or id.
 
 import Base
 import ../scene/scene.bend as S
 import ../anim/locomotion.bend as Loco
 import ./tick.bend as Tick
+import ./authority.bend as Auth
 import ../script/rule.bend as R
 import ../script/respond.bend as Resp
 import ../script/run.bend as Run
@@ -55,8 +57,18 @@ def Game.started(~start: @+s: S.Scene -> S.Scene, go: Bool, s: S.Scene) -> S.Sce
     case False{}:
       s
 
+# What a tick does after the characters walked.
+def Game.after(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +walked: S.Scene, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> S.Scene:
+  S.advance(Run.step(~run, update(Game.started(~start, Game.starts(hs), Resp.respond(walked, rs, hs)), Tick.step()), hs, Game.starts(hs), Tick.step()), Tick.step(), False{})
+
+# A tick where every character walks, as one machine that runs everything at the game's rate does.
 def tick_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +s: S.Scene, +i: Loco.Input, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> S.Scene:
-  S.advance(Run.step(~run, update(Game.started(~start, Game.starts(hs), Resp.respond(Loco.drive(s, i, Tick.step()), rs, hs)), Tick.step()), hs, Game.starts(hs), Tick.step()), Tick.step(), False{})
+  Game.after(~start, ~update, ~run, Loco.drive(s, i, Tick.step()), rs, hs)
+
+# A tick of Play: every character walks, unless the machine fell behind; then far ones walk less
+# often (engine/play/authority.bend).
+def tick_at(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+me: Me.Me -> @+v: Val.Value -> @+dt: F32 -> Me.Me & Val.Value, +s: S.Scene, +i: Loco.Input, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>, +v: Auth.Server) -> S.Scene:
+  Game.after(~start, ~update, ~run, Auth.drive(s, i, v), rs, hs)
 
 def Game.no_start(+s: S.Scene) -> S.Scene:
   s

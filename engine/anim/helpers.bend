@@ -46,9 +46,15 @@ type Rule is Data:
 
 # A rule made ready for a skeleton: the rest rotations it needs, computed
 # once (the helper's local rest, the driver's local rest, and `frame`: from
-# the driver's rest frame to the helper's parent's rest frame).
+# the driver's rest frame to the helper's parent's rest frame), and the
+# driver's place among the drivers.
 type Prepared is Data:
-  Prepared{bone: U32, driver: U32, part: Part, amount: F32, rest: Q.Q, driver_rest: Q.Q, frame: Q.Q}
+  Prepared{bone: U32, seat: U32, part: Part, amount: F32, rest: Q.Q, driver_rest: Q.Q, frame: Q.Q}
+
+# The rules of a skeleton made ready, and the bones that drive them, each once. Both are in the
+# skeleton's order, so a pose is walked once to read the drivers and once to turn the helpers.
+type Rules is Data:
+  Rules{drivers: List<&2, U32>, rules: List<&2, Prepared>}
 
 def rule_bone(r: Rule) -> U32:
   Rule{b, _, _, _} = r
@@ -57,18 +63,69 @@ def rule_bone(r: Rule) -> U32:
 def local_rest(+s: Sk.Skeleton, +i: U32) -> Q.Q:
   Tr.rotation(Sk.rest(Sk.at(s, i)))
 
-def prepare_one(+s: Sk.Skeleton, r: Rule) -> Prepared:
-  Rule{+b, +d, p, +a} = r
-  +gp = P.rest_rotation(s, Sk.parent_of(s, b))
-  +gd = P.rest_rotation(s, d)
-  Prepared{b, d, p, a, local_rest(s, b), local_rest(s, d), Q.mul(Q.conj(gp), gd)}
+def Helpers.driver(r: Rule) -> U32:
+  Rule{_, d, _, _} = r
+  d
 
-def prepare(+s: Sk.Skeleton, rs: List<&2, Rule>) -> List<&2, Prepared>:
+def Helpers.drivers_go(rs: List<&2, Rule>) -> List<&2, U32>:
   match rs:
     case Nil{}:
       Nil{}
     case h <> t:
-      prepare_one(s, h) <> prepare(s, t)
+      Helpers.driver(h) <> Helpers.drivers_go(t)
+
+def Helpers.below(a: U32, b: U32) -> Bool:
+  U32.is_le(a, b)
+
+def Helpers.add(+h: U32, rest: List<&2, U32>) -> List<&2, U32>:
+  match rest:
+    case Nil{}:
+      [h]
+    case +g <> +t:
+      Bool.pick(List<&2, U32>, U32.is_eq(h, g), g <> t, h <> g <> t)
+
+# A sorted list with what repeats left out.
+def Helpers.once(xs: List<&2, U32>) -> List<&2, U32>:
+  match xs:
+    case Nil{}:
+      Nil{}
+    case h <> t:
+      Helpers.add(h, Helpers.once(t))
+
+def Helpers.drivers(rs: List<&2, Rule>) -> List<&2, U32>:
+  Helpers.once(List.sort(~U32, ~Helpers.below, Helpers.drivers_go(rs)))
+
+# The place of a driver in the list of them.
+def Helpers.seat(xs: List<&2, U32>, +want: U32) -> U32:
+  match xs:
+    case Nil{}:
+      0
+    case h <> t:
+      Bool.pick(U32, U32.is_eq(h, want), 0, (1 + Helpers.seat(t, want) : U32))
+
+def prepare_one(+s: Sk.Skeleton, +ds: List<&2, U32>, r: Rule) -> Prepared:
+  Rule{+b, +d, p, +a} = r
+  +gp = P.rest_rotation(s, Sk.parent_of(s, b))
+  +gd = P.rest_rotation(s, d)
+  Prepared{b, Helpers.seat(ds, d), p, a, local_rest(s, b), local_rest(s, d), Q.mul(Q.conj(gp), gd)}
+
+def Helpers.prepared(+s: Sk.Skeleton, +ds: List<&2, U32>, rs: List<&2, Rule>) -> List<&2, Prepared>:
+  match rs:
+    case Nil{}:
+      Nil{}
+    case h <> t:
+      prepare_one(s, ds, h) <> Helpers.prepared(s, ds, t)
+
+def ready_bone(r: Prepared) -> U32:
+  Prepared{b, _, _, _, _, _, _} = r
+  b
+
+def Helpers.before(a: Prepared, b: Prepared) -> Bool:
+  U32.is_le(ready_bone(a), ready_bone(b))
+
+def prepare(+s: Sk.Skeleton, +rs: List<&2, Rule>) -> Rules:
+  +ds = Helpers.drivers(rs)
+  Rules{ds, List.sort(~Prepared, ~Helpers.before, Helpers.prepared(s, ds, rs))}
 
 # Turning
 # =======
@@ -109,29 +166,34 @@ def turn(r: Prepared, +driver_now: Q.Q) -> Q.Q:
   +part = times(chosen(p, Q.mul(Q.conj(drest), driver_now)), a)
   Q.normalize(Q.mul(Q.mul(frame, Q.mul(part, Q.conj(frame))), rest))
 
-def ready_bone(r: Prepared) -> U32:
-  Prepared{b, _, _, _, _, _, _} = r
-  b
-
-def ready_driver(r: Prepared) -> U32:
+def Helpers.seat_of(r: Prepared) -> U32:
   Prepared{_, d, _, _, _, _, _} = r
   d
 
-def apply_one(+p: P.Pose, +r: Prepared) -> P.Pose:
-  +b = ready_bone(r)
-  +now = Tr.rotation(P.local_at(p, ready_driver(r)))
-  P.set(p, b, Tr.with_rotation(P.local_at(p, b), turn(r, now)))
+def Helpers.at(qs: List<&2, Q.Q>, +k: U32) -> Q.Q:
+  match qs:
+    case Nil{}:
+      Q.identity()
+    case h <> t:
+      match k:
+        case 0:
+          h
+        case _:
+          Helpers.at(t, (k - 1 : U32))
 
-def apply_go(rs: List<&2, Prepared>, +p: P.Pose) -> P.Pose:
+# `now` is how the drivers are turned.
+def Helpers.turns(rs: List<&2, Prepared>, +now: List<&2, Q.Q>) -> List<&2, P.Turned>:
   match rs:
     case Nil{}:
-      p
-    case h <> t:
-      apply_go(t, apply_one(p, h))
+      Nil{}
+    case +h <> t:
+      P.Turned{ready_bone(h), turn(h, Helpers.at(now, Helpers.seat_of(h)))} <> Helpers.turns(t, now)
 
-# The pose after every helper took its part.
-def apply(rs: List<&2, Prepared>, +p: P.Pose) -> P.Pose:
-  apply_go(rs, p)
+# The pose after every helper took its part. They all read the pose as it came: no helper drives
+# another.
+def apply(r: Rules, +p: P.Pose) -> P.Pose:
+  Rules{ds, rs} = r
+  P.turn_all(p, Helpers.turns(rs, P.rotations(p, ds)))
 
 # The law's check
 # ===============

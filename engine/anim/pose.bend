@@ -14,8 +14,8 @@
 #
 # Limits now:
 # - The model pose is a list of 4×4 matrices; finding a parent's matrix
-#   walks the list, so a skeleton of n bones costs about n²/2 steps.
-#   Fine for a few hundred bones; an array would make it n.
+#   walks the list back to it (18 bones on the mannequin, as a mean).
+#   What a frame draws is made by skin.bend's put, without this list.
 # - Scale is carried through the matrices but nothing uses it yet.
 
 import Base
@@ -29,20 +29,6 @@ type Pose is Data:
 
 # Choosing between two values (a match must look at a parameter).
 def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
-def pick_tr(c: Bool, a: Tr.Transform, b: Tr.Transform) -> Tr.Transform:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
-def pick_list(c: Bool, a: List<&2, Tr.Transform>, b: List<&2, Tr.Transform>) -> List<&2, Tr.Transform>:
   match c:
     case True{}:
       a
@@ -83,8 +69,12 @@ def local_at_go(xs: List<&2, Tr.Transform>, +i: U32) -> Tr.Transform:
   match xs:
     case Nil{}:
       Tr.identity()
-    case +h <> +t:
-      pick_tr(U32.is_eq(i, 0), h, local_at_go(t, (i - 1 : U32)))
+    case h <> t:
+      match i:
+        case 0:
+          h
+        case _:
+          local_at_go(t, (i - 1 : U32))
 
 def local_at(p: Pose, +i: U32) -> Tr.Transform:
   Pose{xs} = p
@@ -95,12 +85,81 @@ def set_go(xs: List<&2, Tr.Transform>, +i: U32, +x: Tr.Transform) -> List<&2, Tr
   match xs:
     case Nil{}:
       Nil{}
-    case +h <> +t:
-      pick_list(U32.is_eq(i, 0), x <> t, h <> set_go(t, (i - 1 : U32), x))
+    case h <> t:
+      match i:
+        case 0:
+          x <> t
+        case _:
+          h <> set_go(t, (i - 1 : U32), x)
 
 def set(p: Pose, +i: U32, +x: Tr.Transform) -> Pose:
   Pose{xs} = p
   Pose{set_go(xs, i, x)}
+
+# A bone's new local rotation.
+type Turned is Data:
+  Turned{bone: U32, rotation: Q.Q}
+
+def Turned.bone(t: Turned) -> U32:
+  Turned{b, _} = t
+  b
+
+# Is the next bone to turn bone i?
+def Pose.next_is(ts: List<&2, Turned>, +i: U32) -> Bool:
+  match ts:
+    case Nil{}:
+      False{}
+    case h <> _:
+      U32.is_eq(Turned.bone(h), i)
+
+def Pose.turn_go(ls: List<&2, Tr.Transform>, here: Bool, +ts: List<&2, Turned>, +i: U32) -> List<&2, Tr.Transform>:
+  match ls:
+    case Nil{}:
+      Nil{}
+    case l <> lt:
+      match here:
+        case False{}:
+          l <> Pose.turn_go(lt, Pose.next_is(ts, (i + 1 : U32)), ts, (i + 1 : U32))
+        case True{}:
+          match ts:
+            case Nil{}:
+              l <> lt
+            case Con{Turned{_, r}, +t}:
+              Tr.with_rotation(l, r) <> Pose.turn_go(lt, Pose.next_is(t, (i + 1 : U32)), t, (i + 1 : U32))
+
+# The pose with many bones turned, in one walk of it, where set() takes one for each bone. The bones
+# come in the skeleton's order, each once: one out of its place is left as it was.
+def turn_all(p: Pose, +ts: List<&2, Turned>) -> Pose:
+  Pose{xs} = p
+  Pose{Pose.turn_go(xs, Pose.next_is(ts, 0), ts, 0)}
+
+def Pose.is_next(bones: List<&2, U32>, +i: U32) -> Bool:
+  match bones:
+    case Nil{}:
+      False{}
+    case h <> _:
+      U32.is_eq(h, i)
+
+def Pose.rotations_go(ls: List<&2, Tr.Transform>, here: Bool, +bones: List<&2, U32>, +i: U32) -> List<&2, Q.Q>:
+  match ls:
+    case Nil{}:
+      Nil{}
+    case l <> lt:
+      match here:
+        case False{}:
+          Pose.rotations_go(lt, Pose.is_next(bones, (i + 1 : U32)), bones, (i + 1 : U32))
+        case True{}:
+          match bones:
+            case Nil{}:
+              Nil{}
+            case _ <> +t:
+              Tr.rotation(l) <> Pose.rotations_go(lt, Pose.is_next(t, (i + 1 : U32)), t, (i + 1 : U32))
+
+# The local rotations of some bones, in one walk of the pose. The bones come in the skeleton's order,
+# each once, and are in the pose: turn_all's rule.
+def rotations(p: Pose, +bones: List<&2, U32>) -> List<&2, Q.Q>:
+  Pose{xs} = p
+  Pose.rotations_go(xs, Pose.is_next(bones, 0), bones, 0)
 
 # Model pose
 # ==========
@@ -113,8 +172,12 @@ def m4_at(xs: List<&2, V.M4>, +k: U32) -> V.M4:
   match xs:
     case Nil{}:
       ident4()
-    case +h <> +t:
-      pick_m4(U32.is_eq(k, 0), h, m4_at(t, (k - 1 : U32)))
+    case h <> t:
+      match k:
+        case 0:
+          h
+        case _:
+          m4_at(t, (k - 1 : U32))
 
 # Walks bones and locals together. `done` holds the matrices computed so
 # far, newest first, so bone i's parent p sits at position i − 1 − p.

@@ -20,7 +20,8 @@
 #
 # Limits now:
 # - Linear keys only (glTF's STEP and CUBICSPLINE are not read).
-# - Finding the keys around a time walks the track from the start.
+# - Finding the keys around a time walks the track from the start: the longer the clip, the more its
+#   end costs.
 # - Only rotation and position: no scale tracks.
 
 import Base
@@ -89,22 +90,29 @@ def between(+t: F32, +a: F32, +b: F32) -> F32:
 # Rotations
 # =========
 
-def pick_q(c: Bool, a: Q.Q, b: Q.Q) -> Q.Q:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
 # The rotation at time t, from key h and the keys after it.
+# `before`: t comes before the key n, so it is between h and n; if not, the keys after n are looked at.
+def Clip.turn_between(rest: List<&2, Turn>, before: Bool, +h: Turn, +n: Turn, +t: F32) -> Q.Q:
+  match rest:
+    case Nil{}:
+      match before:
+        case True{}:
+          Q.slerp(turn_rotation(h), turn_rotation(n), between(t, turn_time(h), turn_time(n)))
+        case False{}:
+          turn_rotation(n)
+    case +m <> more:
+      match before:
+        case True{}:
+          Q.slerp(turn_rotation(h), turn_rotation(n), between(t, turn_time(h), turn_time(n)))
+        case False{}:
+          Clip.turn_between(more, F32.is_lt(t, turn_time(m)), n, m, t)
+
 def turn_from(ks: List<&2, Turn>, +h: Turn, +t: F32) -> Q.Q:
   match ks:
     case Nil{}:
       turn_rotation(h)
-    case +n <> +rest:
-      pick_q(F32.is_lt(t, turn_time(n)),
-        Q.slerp(turn_rotation(h), turn_rotation(n), between(t, turn_time(h), turn_time(n))),
-        turn_from(rest, n, t))
+    case +n <> rest:
+      Clip.turn_between(rest, F32.is_lt(t, turn_time(n)), h, n, t)
 
 def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Q:
   match ks:
@@ -116,26 +124,32 @@ def turn_at(ks: List<&2, Turn>, +t: F32) -> Q.Q:
 # Positions
 # =========
 
-def pick_v(c: Bool, a: V.V3, b: V.V3) -> V.V3:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
 def lerp3(a: V.V3, b: V.V3, +t: F32) -> V.V3:
   V.V3{ax, ay, az} = a
   V.V3{bx, by, bz} = b
   V.V3{F32.lerp(ax, bx, t), F32.lerp(ay, by, t), F32.lerp(az, bz, t)}
 
+def Clip.shift_between(rest: List<&2, Shift>, before: Bool, +h: Shift, +n: Shift, +t: F32) -> V.V3:
+  match rest:
+    case Nil{}:
+      match before:
+        case True{}:
+          lerp3(shift_position(h), shift_position(n), between(t, shift_time(h), shift_time(n)))
+        case False{}:
+          shift_position(n)
+    case +m <> more:
+      match before:
+        case True{}:
+          lerp3(shift_position(h), shift_position(n), between(t, shift_time(h), shift_time(n)))
+        case False{}:
+          Clip.shift_between(more, F32.is_lt(t, shift_time(m)), n, m, t)
+
 def shift_from(ks: List<&2, Shift>, +h: Shift, +t: F32) -> V.V3:
   match ks:
     case Nil{}:
       shift_position(h)
-    case +n <> +rest:
-      pick_v(F32.is_lt(t, shift_time(n)),
-        lerp3(shift_position(h), shift_position(n), between(t, shift_time(h), shift_time(n))),
-        shift_from(rest, n, t))
+    case +n <> rest:
+      Clip.shift_between(rest, F32.is_lt(t, shift_time(n)), h, n, t)
 
 def shift_at(ks: List<&2, Shift>, +t: F32) -> V.V3:
   match ks:
@@ -147,21 +161,72 @@ def shift_at(ks: List<&2, Shift>, +t: F32) -> V.V3:
 # Sampling
 # ========
 
-def apply_track(+p: P.Pose, tr: Track, +t: F32) -> P.Pose:
+# The bone a track drives.
+def track_bone(tr: Track) -> U32:
   match tr:
-    case Turns{+b, ks}:
-      +old = P.local_at(p, b)
-      P.set(p, b, Tr.with_rotation(old, turn_at(ks, t)))
-    case Shifts{+b, ks}:
-      +old = P.local_at(p, b)
-      P.set(p, b, Tr.with_position(old, shift_at(ks, t)))
+    case Turns{b, _}:
+      b
+    case Shifts{b, _}:
+      b
 
-def apply_go(ts: List<&2, Track>, p: P.Pose, +t: F32) -> P.Pose:
+# A bone as its track has it at time t.
+def Clip.driven(tr: Track, old: Tr.Transform, +t: F32) -> Tr.Transform:
+  match tr:
+    case Turns{_, ks}:
+      Tr.with_rotation(old, turn_at(ks, t))
+    case Shifts{_, ks}:
+      Tr.with_position(old, shift_at(ks, t))
+
+# Does the next track drive bone i?
+def Clip.next_is(ts: List<&2, Track>, +i: U32) -> Bool:
   match ts:
     case Nil{}:
-      p
-    case h <> rest:
-      apply_go(rest, apply_track(p, h, t), t)
+      False{}
+    case h <> _:
+      U32.is_eq(track_bone(h), i)
+
+# The pose and the tracks walked together: a bone may have a track of each kind. Past the last track
+# the pose is as it was.
+def Clip.apply_go(ts: List<&2, Track>, ls: List<&2, Tr.Transform>, here: Bool, +i: U32, +t: F32) -> List<&2, Tr.Transform>:
+  match ts:
+    case Nil{}:
+      ls
+    case +h <> +rest:
+      match ls:
+        case Nil{}:
+          Nil{}
+        case l <> lt:
+          match here:
+            case False{}:
+              l <> Clip.apply_go(h <> rest, lt, U32.is_eq(track_bone(h), (i + 1 : U32)), (i + 1 : U32), t)
+            case True{}:
+              Clip.apply_go(rest, Clip.driven(h, l, t) <> lt, Clip.next_is(rest, i), i, t)
+
+def Clip.before(a: Track, b: Track) -> Bool:
+  U32.is_le(track_bone(a), track_bone(b))
+
+def Clip.in_order(ts: List<&2, Track>, +least: U32) -> Bool:
+  match ts:
+    case Nil{}:
+      True{}
+    case h <> t:
+      +b = track_bone(h)
+      (U32.is_le(least, b) && Clip.in_order(t, b))
+
+def Clip.ordered_if(already: Bool, ts: List<&2, Track>) -> List<&2, Track>:
+  match already:
+    case True{}:
+      ts
+    case False{}:
+      List.sort(~Track, ~Clip.before, ts)
+
+def Clip.ordered(+ts: List<&2, Track>) -> List<&2, Track>:
+  Clip.ordered_if(Clip.in_order(ts, 0), ts)
+
+# The clip with its tracks in the skeleton's order, so sample() does not put them in order each time.
+def ordered(c: Clip) -> Clip:
+  Clip{n, s, v, l, ts} = c
+  Clip{n, s, v, l, Clip.ordered(ts)}
 
 # The time inside the clip: wrapped for a clip that loops, held at the
 # end for one that plays once.
@@ -172,19 +237,15 @@ def inside(loop: Bool, +t: F32, +seconds: F32) -> F32:
     case False{}:
       F32.clamp(t, 0.0, seconds)
 
-# The pose of a clip at time t (in seconds), on top of a base pose.
+def Clip.sampled(+ts: List<&2, Track>, base: P.Pose, +t: F32) -> P.Pose:
+  P.Pose{Clip.apply_go(ts, P.locals(base), Clip.next_is(ts, 0), 0, t)}
+
+# The pose of a clip at time t (in seconds), on top of a base pose: one walk of it for every track.
 def sample(+c: Clip, +base: P.Pose, +t: F32) -> P.Pose:
-  apply_go(tracks(c), base, inside(loops(c), t, seconds(c)))
+  Clip.sampled(Clip.ordered(tracks(c)), base, inside(loops(c), t, seconds(c)))
 
-# How many tracks drive this bone (for the laws: a clip must drive only
-# bones that exist and a bone at most once per kind of track).
-def track_bone(tr: Track) -> U32:
-  match tr:
-    case Turns{b, _}:
-      b
-    case Shifts{b, _}:
-      b
-
+# The bones a clip drives (for the laws: a clip must drive only bones that exist, and a bone at most
+# once per kind of track).
 def bones_go(ts: List<&2, Track>) -> List<&2, U32>:
   match ts:
     case Nil{}:

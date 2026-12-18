@@ -218,6 +218,14 @@ def sides(+cam: Cam, +aspect: F32) -> List<&2, V.V3>:
   +along = V.scale(f, k)
   [V.add(across, s), V.sub(across, s), V.add(along, u), V.sub(along, u), f]
 
+# Is any of a ball inside those sides? `c` is its middle, seen from the eye, and `r` its radius.
+def sees(sides: List<&2, V.V3>, +c: V.V3, +r: F32) -> Bool:
+  match sides:
+    case Nil{}:
+      True{}
+    case +n <> t:
+      (F32.is_ge((V.dot(n, c) + r * F32.sqrt(V.dot(n, n)) : F32), 0.0) && sees(t, c, r))
+
 # Camera space to the screen (perspective).
 def proj(+aspect: F32) -> V.M4:
   +f = (1.0 / F32.tan((fov() / 2.0 : F32)) : F32)

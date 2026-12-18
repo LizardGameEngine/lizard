@@ -151,13 +151,6 @@ def role_code(k: Role) -> U32:
 # Lookups
 # =======
 
-def pick_bone(c: Bool, a: Bone, b: Bone) -> Bone:
-  match c:
-    case True{}:
-      a
-    case False{}:
-      b
-
 def pick_u32(c: Bool, +a: U32, +b: U32) -> U32:
   match c:
     case True{}:
@@ -171,8 +164,12 @@ def at_go(xs: List<&2, Bone>, +i: U32) -> Bone:
   match xs:
     case Nil{}:
       Bone{"", "", Root{}, 0, Tr.identity(), 0.0}
-    case +h <> +t:
-      pick_bone(U32.is_eq(i, 0), h, at_go(t, (i - 1 : U32)))
+    case h <> t:
+      match i:
+        case 0:
+          h
+        case _:
+          at_go(t, (i - 1 : U32))
 
 def at(s: Skeleton, +i: U32) -> Bone:
   Skeleton{xs} = s

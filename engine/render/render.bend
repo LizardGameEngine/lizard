@@ -9,11 +9,13 @@
 #   rebuild(st, scene)          the same, when the scene's list of things changed
 #   edited(st, scene, i)        thing i of the scene changed: no command when it is drawn with the
 #                               same program, binds and pass (the frame's numbers say the rest)
-#   ground(st, scene, cam)      before a frame: the ground's squares it will show and fill
-#                               (frame/land.bend); loading(st) says whether some are missing
+#   ready(st, scene, cam, w, h) before a frame: the ground's squares it will show and fill
+#                               (frame/land.bend; loading(st) says whether some are missing), and
+#                               which characters take a new pose (frame/crowd.bend)
 #   answer(st, a)               the driver's answer to a command (gpu.bend's Answer)
 #   frame(st, scene, cam, w, h, block, vis)
-#                               one picture's numbers, written into the driver's two arrays
+#                               one picture's numbers, written into the driver's two arrays; its
+#                               scene, camera and size are those ready() was given
 #   problem(st, i)              what is wrong with thing i's shader ("" when nothing is)
 #
 # A shader that does not link, a shader file with a problem, and one whose uniforms do not match
@@ -22,9 +24,9 @@
 #
 # Limits now:
 # - frame() finds each drawn thing in the scene's list by its number, so its cost grows with the
-#   square of the things drawn (render-plan.md, R9, the frame's CPU budget).
-# - A character's bone matrices and bone lines are made as lists and copied into the block
-#   (docs/references/render-r0.md, E5: 16 ms for the mannequin's matrices; R9 writes them in place).
+#   square of the things drawn; with 300 of them that is still little (docs/references/characters.md).
+# - Characters out of the picture are left out; other things are drawn wherever they are.
+# - Every character is a draw for each part of its skin, however far.
 # - edited() compares thing i's material and every character's "bones shown"; a character whose
 #   skin name changes is seen at the next rebuild.
 # - No capabilities and no settings: one backend (WebGL2) and one look (render-plan.md, R3).
@@ -34,6 +36,7 @@ import ./gpu/gpu.bend as G
 import ./frame/block.bend as B
 import ./frame/sync.bend as Sy
 import ./frame/land.bend as Land
+import ./frame/crowd.bend as Crowd
 import ../terrain/height.bend as Hi
 import ../terrain/ground.bend as Gr
 import ../terrain/lod.bend as Lod
@@ -47,33 +50,36 @@ import ../scene/world.bend as W
 import ../scene/camera.bend as Cam
 import ../scene/hierarchy.bend as H
 import ../scene/place.bend as Pl
-import ../anim/figure.bend as Fig
-import ../anim/feet.bend as Feet
 import ../core/vec.bend as V
 
-# What arrived (a skin's file, a part's picture) and what did not, by id, and the ground's squares.
+# What arrived (a skin's file, a part's picture) and what did not, by id, the ground's squares, and the
+# poses the characters have.
 type State is Data:
-  State{assets: As.Assets, plan: Sy.Plan, arrived: List<&2, U32>, absent: List<&2, U32>, land: Land.Loaded}
+  State{assets: As.Assets, plan: Sy.Plan, arrived: List<&2, U32>, absent: List<&2, U32>, land: Land.Loaded, crowd: Crowd.Crowd}
 
 def assets(st: State) -> As.Assets:
-  State{a, _, _, _, _} = st
+  State{a, _, _, _, _, _} = st
   a
 
 def plan(st: State) -> Sy.Plan:
-  State{_, p, _, _, _} = st
+  State{_, p, _, _, _, _} = st
   p
 
 def arrived(st: State) -> List<&2, U32>:
-  State{_, _, a, _, _} = st
+  State{_, _, a, _, _, _} = st
   a
 
 def absent(st: State) -> List<&2, U32>:
-  State{_, _, _, a, _} = st
+  State{_, _, _, a, _, _} = st
   a
 
 def land(st: State) -> Land.Loaded:
-  State{_, _, _, _, l} = st
+  State{_, _, _, _, l, _} = st
   l
+
+def crowd(st: State) -> Crowd.Crowd:
+  State{_, _, _, _, _, c} = st
+  c
 
 # The canvas is drawn with multisampling (the lines of the World are one pixel wide).
 def antialias() -> Bool:
@@ -88,14 +94,14 @@ def vis_size(+st: State) -> U32:
 
 def start(+as: As.Assets, +scene: S.Scene) -> State & List<&2, G.Cmd>:
   +p = Sy.plan(scene, as)
-  (State{as, p, Nil{}, Nil{}, Land.none()}, Sy.made(scene, as, p, False{}))
+  (State{as, p, Nil{}, Nil{}, Land.none(), Crowd.none()}, Sy.made(scene, as, p, False{}))
 
 # The scene put on the GPU again: the ground's squares that are there stay.
 def Render.again(had: Bool, +st: State, +scene: S.Scene) -> State & List<&2, G.Cmd>:
   match had:
     case True{}:
       +p = Sy.plan(scene, assets(st))
-      (State{assets(st), p, Nil{}, Nil{}, land(st)}, Sy.made(scene, assets(st), p, True{}))
+      (State{assets(st), p, Nil{}, Nil{}, land(st), Crowd.none()}, Sy.made(scene, assets(st), p, True{}))
     case False{}:
       start(assets(st), scene)
 
@@ -120,18 +126,19 @@ def problem(+st: State, +i: U32) -> String:
 def Render.replanned(new: Bool, +st: State, +p: Sy.Plan) -> State & List<&2, G.Cmd>:
   match new:
     case True{}:
-      (State{assets(st), p, arrived(st), absent(st), Land.none()}, Sy.landed(p))
+      (State{assets(st), p, arrived(st), absent(st), Land.none(), Crowd.none()}, Sy.landed(p))
     case False{}:
-      (State{assets(st), p, arrived(st), absent(st), land(st)}, Sy.remade(p))
+      (State{assets(st), p, arrived(st), absent(st), land(st), Crowd.none()}, Sy.remade(p))
 
 def Render.remade(same: Bool, +st: State, +scene: S.Scene) -> State & List<&2, G.Cmd>:
   match same:
     case True{}:
-      (st, Nil{})
+      (State{assets(st), plan(st), arrived(st), absent(st), land(st), Crowd.none()}, Nil{})
     case False{}:
       +p = Sy.plan(scene, assets(st))
       Render.replanned((Sy.land(p) && Bool.not(Sy.land(plan(st)))), st, p)
 
+# The thing may be a character, or the ground under one: they all take a new pose.
 def edited(+st: State, +scene: S.Scene, +i: U32) -> State & List<&2, G.Cmd>:
   Render.remade(Sy.unchanged(plan(st), scene, i, assets(st)), st, scene)
 
@@ -302,7 +309,7 @@ def Render.bind(+it: Sy.Item, +entries: List<&2, G.Entry>) -> G.Cmd:
 def Render.fall(+st: State, +it: Sy.Item, +message: String) -> State & List<&2, G.Cmd>:
   +i = Sy.item_thing(it)
   +down = Sy.fallen(i, Sy.item_indices(it), Sy.item_at(it), message)
-  (State{assets(st), Sy.with_item(plan(st), down), arrived(st), absent(st), land(st)},
+  (State{assets(st), Sy.with_item(plan(st), down), arrived(st), absent(st), land(st), crowd(st)},
    [G.Pipeline{Sy.of_thing(i, Sy.its_pipeline()), Glsl.mesh_vert(), Sy.item_frag(down), False{}, Sy.mesh_depth(), True{}}])
 
 def Render.bound(ok: Bool, +st: State, +it: Sy.Item, +entries: List<&2, G.Entry>, +message: String) -> State & List<&2, G.Cmd>:
@@ -356,9 +363,9 @@ def answer(+st: State, a: G.Answer) -> State & List<&2, G.Cmd>:
     case G.Failed{id, message}:
       Render.failed(Sy.item_of_pipeline(Sy.items(plan(st)), id), st, message)
     case G.Arrived{id}:
-      (State{assets(st), plan(st), id <> arrived(st), absent(st), land(st)}, Nil{})
+      (State{assets(st), plan(st), id <> arrived(st), absent(st), land(st), crowd(st)}, Nil{})
     case G.Absent{id}:
-      (State{assets(st), plan(st), arrived(st), id <> absent(st), land(st)}, Nil{})
+      (State{assets(st), plan(st), arrived(st), id <> absent(st), land(st), crowd(st)}, Nil{})
 
 # The frame
 # =========
@@ -395,17 +402,17 @@ def Render.items(xs: List<&2, Sy.Item>, +s: S.Scene, +origin: Pl.Place, +as: As.
       +thing = S.at(s, Sy.item_thing(h))
       Render.items(t, s, origin, as, Render.item(H.drawn(s, thing, origin), h, S.material(S.look(thing)), as, acc))
 
-def Render.palette_if(has: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +bones: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Render.palette_if(has: Bool, +a: Crowd.Act, +r: Sy.Rig, buf: Array<F32>) -> Array<F32>:
   match has:
     case True{}:
-      B.put_some(U32.to_nat((bones * 16 : U32)), Fig.palette_on(f, on, m), at, buf)
+      Crowd.put(a, As.skin_bones(Sy.rig_skin(r)), Sy.rig_palette(r), Sy.rig_own(r), buf)
     case False{}:
       buf
 
-def Render.lines_if(shown: Bool, +f: Fig.Figure, +on: Feet.Floor, +m: V.M4, +n: U32, +at: U32, buf: Array<F32>) -> Array<F32>:
+def Render.lines_if(shown: Bool, +a: Crowd.Act, +r: Sy.Rig, buf: Array<F32>) -> Array<F32>:
   match shown:
     case True{}:
-      B.put_some(U32.to_nat(n), Fig.lines_on(f, on, m), at, buf)
+      Crowd.put_lines(a, Sy.rig_lines(r), Sy.rig_lines_at(r), buf)
     case False{}:
       buf
 
@@ -442,32 +449,28 @@ def Render.pictures_settled(ps: List<&2, As.Part>, +k: U32, +p: U32, +got: List<
       As.Part{_, _, url} = h
       ((String.is_empty(url) || Render.has(got, Sy.skin_texture(k, p)) || Render.has(lost, Sy.skin_texture(k, p))) && Render.pictures_settled(t, k, (p + 1 : U32), got, lost))
 
-def Render.rig(m: Maybe<&2, V.M4>, +r: Sy.Rig, +f: Fig.Figure, +on: Feet.Floor, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
-  match m:
-    case Some{+mx}:
-      (buf, vis) = acc
-      +i = Sy.rig_thing(r)
-      +sk = Sy.rig_skin(r)
-      +k = Sy.rig_index(r)
-      +n = Sy.rig_lines(r)
-      +has = Bool.not(String.is_empty(As.skin_name(sk)))
-      +settled = (has && Render.has(arrived(st), Sy.skin_mesh(k)) && Render.pictures_settled(As.skin_parts(sk), k, 0, arrived(st), absent(st)))
-      (Render.flags(As.skin_parts(sk), k, 0, Sy.rig_flags(r), arrived(st),
-         Render.lines_if((Sy.rig_shown(r) && U32.is_gt(n, 0)), f, on, mx, n, Sy.rig_lines_at(r),
-         Render.palette_if(has, f, on, mx, As.skin_bones(sk), Sy.rig_palette(r), buf))),
-       Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 1), Sy.vis_skin(i), Render.bit(settled)))
-    case None{}:
-      (buf, vis) = acc
-      +i = Sy.rig_thing(r)
-      (buf, Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), 0), Sy.vis_skin(i), 0))
+def Render.rig(+a: Crowd.Act, +r: Sy.Rig, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+  (buf, vis) = acc
+  +i = Sy.rig_thing(r)
+  +sk = Sy.rig_skin(r)
+  +k = Sy.rig_index(r)
+  +has = Bool.not(String.is_empty(As.skin_name(sk)))
+  +drawn = Crowd.drawn(a)
+  +settled = (drawn && has && Render.has(arrived(st), Sy.skin_mesh(k)) && Render.pictures_settled(As.skin_parts(sk), k, 0, arrived(st), absent(st)))
+  (Render.flags(As.skin_parts(sk), k, 0, Sy.rig_flags(r), arrived(st),
+     Render.lines_if((Sy.rig_shown(r) && U32.is_gt(Sy.rig_lines(r), 0)), a, r, Render.palette_if(has, a, r, buf))),
+   Array.set(U32, Array.set(U32, vis, Sy.vis_drawn(i), Render.bit(drawn)), Sy.vis_skin(i), Render.bit(settled)))
 
-def Render.rigs(xs: List<&2, Sy.Rig>, +s: S.Scene, +g: Hi.Ground, +origin: Pl.Place, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
+def Render.rigs(xs: List<&2, Sy.Rig>, acts: List<&2, Crowd.Act>, +st: State, acc: Array<F32> & Array<U32>) -> Array<F32> & Array<U32>:
   match xs:
     case Nil{}:
       acc
-    case +h <> t:
-      +thing = S.at(s, Sy.rig_thing(h))
-      Render.rigs(t, s, g, origin, st, Render.rig(H.drawn(s, thing, origin), h, S.figure(S.look(thing)), Feet.floor(g, H.world(s, thing)), st, acc))
+    case h <> t:
+      match acts:
+        case Nil{}:
+          acc
+        case a <> at:
+          Render.rigs(t, at, st, Render.rig(a, h, st, acc))
 
 # The area of the scene's Terrain, if it has one that is enabled.
 def Render.hills(g: Hi.Ground) -> Maybe<&2, Hi.Area>:
@@ -486,11 +489,18 @@ def Render.eye(a: Maybe<&2, Hi.Area>, +cam: Cam.Cam) -> Lod.From:
     case None{}:
       Lod.From{Hi.zero(), Hi.zero(), V.V3{0.0, 0.0, 0.0}, 0.0}
 
-# Before a frame: which squares of the ground it shows, and the one it fills.
-def ground(+st: State, +scene: S.Scene, +cam: Cam.Cam) -> State:
-  State{as, p, got, lost, +l} = st
-  +a = Render.hills(Gr.of(scene))
-  State{as, p, got, lost, Land.turned(l, a, Render.eye(a, cam))}
+def Render.aspect(+w: F32, +h: F32) -> F32:
+  (w / F32.max(h, 1.0) : F32)
+
+# Before a frame: which squares of the ground it shows, and the one it fills; and what each character
+# does in it.
+def ready(+st: State, +scene: S.Scene, +cam: Cam.Cam, +w: F32, +h: F32) -> State:
+  State{as, +p, got, lost, +l, c} = st
+  +g = Gr.of(scene)
+  +a = Render.hills(g)
+  +origin = Cam.render_origin(cam)
+  State{as, p, got, lost, Land.turned(l, a, Render.eye(a, cam)),
+    Crowd.turned(c, Sy.rigs(p), scene, g, origin, Cam.eye(Cam.relative(cam, origin)), Cam.sides(cam, Render.aspect(w, h)))}
 
 # Some square of the ground is still to be filled: the picture must be drawn again.
 def loading(+st: State) -> Bool:
@@ -505,13 +515,13 @@ def Render.land(has: Bool, +st: State, +scene: S.Scene, +cam: Cam.Cam, +aspect: 
       acc
 
 # One picture of `scene` seen from `cam`, on a canvas of w by h pixels: the numbers of the frame
-# block and which draws are skipped. The camera's two frames (engine/scene/camera.bend's frame
+# block and which draws are skipped. ready() was asked first. The camera's two frames (engine/scene/camera.bend's frame
 # gives the view-projection and then the eye): from the render origin for what stands in the
 # World's cells, and in the World for its lines.
 def frame(+st: State, +scene: S.Scene, +cam: Cam.Cam, +w: F32, +h: F32, block: Array<F32>, vis: Array<U32>) -> Array<F32> & Array<U32>:
   +origin = Cam.render_origin(cam)
-  +aspect = (w / F32.max(h, 1.0) : F32)
-  Render.rigs(Sy.rigs(plan(st)), scene, Gr.of(scene), origin, st,
+  +aspect = Render.aspect(w, h)
+  Render.rigs(Sy.rigs(plan(st)), Crowd.acts(crowd(st)), st,
   Render.items(Sy.items(plan(st)), scene, origin, assets(st),
   Render.land(Sy.land(plan(st)), st, scene, cam, aspect,
     (B.put(Glsl.tint(), B.tint(),

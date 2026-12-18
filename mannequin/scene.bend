@@ -22,7 +22,7 @@
 #   until spring chains exist.
 # - No clips of its own: it plays the code-made idle and walk
 #   (engine/anim/gait.bend).
-# - No levels of detail: always all 171 bones.
+# - Always all 171 bones and the whole mesh: far away only its poses are fewer (engine/anim/lod.bend).
 
 import Base
 import ../engine/scene/scene.bend as S
