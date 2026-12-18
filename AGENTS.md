@@ -61,12 +61,18 @@ Say which of these you read in this session and which you only remember.
 - Names are Unreal's: Actor, Component, Vector, Quat, Transform, Box, Landscape,
   CharacterMovement. Without Unreal's F, U and A letters: they name a C++ base class, and a Bend
   type has none. A component is one file in `Engine/Source/Runtime/Engine/Components/` and one line in its `Component`.
+- One exception, decided by the project's owner on 2026-12-18: what a script writes is Unity's, in
+  Bend's snake_case. Its functions are `on_create`, `awake`, `on_enable`, `start`, `update`,
+  `fixed_update`, `late_update`, `on_disable`, `on_destroy` and `on_validate`, and it is given a
+  `GameObject` and a `Script`. What each one does, and when, is Unreal's: staged initialization,
+  tick functions in tick groups, an end with its reason (`Engine/Source/Runtime/Engine/Lifecycle/`,
+  `Engine/Docs/lifecycle.html`).
 
 ## Where things live
 
 | Folder | What it is | Ships inside a game |
 | --- | --- | --- |
-| `Engine/Source/Runtime/` | The runtime, pure Bend, one folder per system as Unreal's `Runtime/` modules: `Core/` (the classes), `Engine/Components/` (one file per component), `Engine/Scene/`, `Renderer/`, `Animation/`, `Physics/`, `Landscape/`, `Input/`, `Scripting/`, `Play/`, each with its laws | Yes |
+| `Engine/Source/Runtime/` | The runtime, pure Bend, one folder per system as Unreal's `Runtime/` modules: `Core/` (the classes), `Engine/Components/` (one file per component), `Engine/Scene/`, `Engine/Lifecycle/` (what is called on a script, and when), `Renderer/`, `Animation/`, `Physics/`, `Landscape/`, `Input/`, `Scripting/`, `Play/`, each with its laws | Yes |
 | `Engine/Source/Runtime/Platform/Web/` | The only JavaScript of the runtime: drawing, input, frames | Yes |
 | `Engine/Source/Editor/` | The editor: a tool | Never |
 | `Engine/Source/Programs/` | dev server, check, tests, importer; `Export/` the build tool | Never |

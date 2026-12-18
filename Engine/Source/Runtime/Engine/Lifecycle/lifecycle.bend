@@ -11,8 +11,13 @@
 #   fixed_update(game_object, script, s, dt)   each fixed step (AsyncPhysicsTickActor)
 #   update(game_object, script, s, dt)         each frame (Tick), and every other tick function
 #                                              (Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend)
+#   late_update(game_object, script, s, dt)    each frame, after the camera moved (Tick, in
+#                                              TG_PostUpdateWork)
 #   on_disable(game_object, script, s)         it was turned off (Deactivate)
 #   on_destroy(game_object, script, s, why)    its end, and why (EndPlay and its EEndPlayReason)
+#   on_validate(s, field)                      in the editor, after one of its fields was edited
+#                                              (PostEditChangeProperty). It is not a Call of Play:
+#                                              Engine/Source/Runtime/Scripting/attach.bend's validated
 #
 # A script is given two things, as in both engines: its game object
 # (Engine/Source/Runtime/Scripting/game_object.bend: Unity's gameObject, Unreal's GetOwner()) and itself

@@ -15,11 +15,12 @@ looks like and how names are written: where a capital letter goes, and why.</p>
 
 <p>A file imports what it uses, declares its types, and then its functions. This is a script: its
 fields (<code>State</code>), the fields of a new one (<code>initial</code>), a helper of its own
-(<code>Door.step</code>), and a function the engine calls on every tick (<code>update</code>).</p>
+(<code>Door.step</code>), and a function the engine calls on every frame (<code>update</code>, see <a href="lifecycle.html">the lifecycle</a>).</p>
 
 <pre>
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../../../Engine/Source/Runtime/Core/vector.bend as V
 
 type State is Data:
@@ -32,8 +33,8 @@ def Door.step(+s: State, +dt: F32) -&gt; F32:
   State{speed, _} = s
   (speed * dt : F32)
 
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; State:
-  (GameObject.moved(game_object, V.Vector{Door.step(s, dt), 0.0, 0.0}), s)
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (GameObject.moved(game_object, V.Vector{Door.step(s, dt), 0.0, 0.0}), script, s)
 </pre>
 
 <h2>The rule</h2>

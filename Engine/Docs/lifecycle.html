@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The lifecycle of a script</title>
+</head>
+<body>
+
+<h1>The lifecycle of a script</h1>
+
+<p>A script is a Bend file in a project's <code>scripts/</code> folder, attached to an actor. The
+engine calls its functions: when the actor comes to life, in every frame, and when it ends. The
+names are Unity's. What each one does, and when, is Unreal's: staged initialization, tick functions
+in tick groups, and an end that says why.</p>
+
+<p>How names are written is in <a href="syntax.html">the introduction to the syntax</a>. The
+sources this was built from are in <code>Engine/Docs/references/lifecycle.md</code>.</p>
+
+<h2>What a script is given</h2>
+
+<p>Bend has no <code>this</code>. A function of a script is given what it may change, and gives it
+back:</p>
+
+<table border="1" cellpadding="4">
+<tr><th>Parameter</th><th>What it is</th><th>Unity</th><th>Unreal</th></tr>
+<tr><td><code>game_object</code></td><td>the object the script is attached to: its place, name, tags, the World to read, messages, spawn and destroy</td><td><code>gameObject</code></td><td><code>GetOwner()</code></td></tr>
+<tr><td><code>script</code></td><td>this script, as the engine sees it: its switch and its tick functions</td><td><code>this</code></td><td><code>this</code>, of a component</td></tr>
+<tr><td><code>s</code></td><td>the fields the script declares in its <code>State</code></td><td>the class's fields</td><td>the properties</td></tr>
+</table>
+
+<pre>
+import Base
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
+import ../../../Engine/Source/Runtime/Core/vector.bend as V
+
+type State is Data:
+  State{speed: F32}
+
+def initial() -&gt; State:
+  State{1.0}
+
+def runs() -&gt; Script.Runs:
+  Script.both()
+
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  State{speed} = s
+  (GameObject.moved(game_object, V.Vector{(speed * dt : F32), 0.0, 0.0}), script, State{speed})
+</pre>
+
+<p><code>State</code>, <code>initial()</code> and <code>runs()</code> are required. Every function
+below is optional: a script defines the ones it needs, and the engine does not call the others.</p>
+
+<h2>The functions, in the order they are called</h2>
+
+<table border="1" cellpadding="4">
+<tr><th>Function</th><th>When</th><th>Unity</th><th>Unreal</th></tr>
+<tr><td><code>on_create(s)</code></td><td>first of all: only the fields exist</td><td>none</td><td><code>PostInitProperties</code></td></tr>
+<tr><td><code>awake(game_object, script, s)</code></td><td>the actor and its components exist; other actors may not have woken</td><td><code>Awake</code></td><td><code>PostInitializeComponents</code></td></tr>
+<tr><td><code>on_enable(game_object, script, s)</code></td><td>the script was turned on: after <code>awake</code>, and each time it is turned on again</td><td><code>OnEnable</code></td><td><code>Activate</code></td></tr>
+<tr><td><code>start(game_object, script, s)</code></td><td>once, when every script of the scene has woken</td><td><code>Start</code></td><td><code>BeginPlay</code></td></tr>
+<tr><td><code>update(game_object, script, s, dt)</code></td><td>every frame, at its start</td><td><code>Update</code></td><td><code>Tick</code>, in <code>TG_PrePhysics</code></td></tr>
+<tr><td><code>fixed_update(game_object, script, s, dt)</code></td><td>every fixed step of 1/60 s: none, one or several in a frame</td><td><code>FixedUpdate</code></td><td><code>AsyncPhysicsTickActor</code></td></tr>
+<tr><td><code>late_update(game_object, script, s, dt)</code></td><td>every frame, after the camera moved</td><td><code>LateUpdate</code></td><td><code>Tick</code>, in <code>TG_PostUpdateWork</code></td></tr>
+<tr><td><code>on_disable(game_object, script, s)</code></td><td>the script was turned off</td><td><code>OnDisable</code></td><td><code>Deactivate</code></td></tr>
+<tr><td><code>on_destroy(game_object, script, s, why)</code></td><td>its end, and why</td><td><code>OnDestroy</code></td><td><code>EndPlay</code></td></tr>
+<tr><td><code>on_validate(s, field)</code></td><td>in the editor only: a field was changed in the Inspector</td><td><code>OnValidate</code></td><td><code>PostEditChangeProperty</code></td></tr>
+</table>
+
+<p>Each stage is done for the whole scene before the next begins: every script has woken before any
+<code>start</code> is called.</p>
+
+<p>Example of the first stages:</p>
+
+<pre>
+def on_create(+s: State) -&gt; State:
+  s
+
+def awake(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (GameObject.with_tags(game_object, ["door"]), script, s)
+
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (game_object, script, s)
+</pre>
+
+<h2>A frame</h2>
+
+<ol>
+<li>The scripts that have not woken: <code>on_create</code>, <code>awake</code>, <code>on_enable</code>. Then <code>start</code>.</li>
+<li>PrePhysics: <code>update</code>.</li>
+<li>The fixed steps, each 1/60 s long: the engine's own step (walking, collisions) and <code>fixed_update</code>.</li>
+<li>DuringPhysics, then PostPhysics.</li>
+<li>The camera moves.</li>
+<li>PostUpdateWork: <code>late_update</code>.</li>
+<li>The end of the frame: what was destroyed is told and leaves, what was spawned comes in, messages are delivered.</li>
+</ol>
+
+<p><code>update</code> and <code>late_update</code> are given the frame's length as <code>dt</code>.
+<code>fixed_update</code> is always given 1/60 s.</p>
+
+<h2>Tick functions and tick groups</h2>
+
+<p>A script with no <code>ticks()</code> has Unity's two: <code>update</code> and
+<code>late_update</code>. A script that defines <code>ticks()</code> says which of its functions
+tick, and in which group of the frame each runs:</p>
+
+<pre>
+import ../../../Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend as Tick
+
+def ticks() -&gt; List&lt;&amp;2, Tick.Function&gt;:
+  [Tick.pre_physics("steer"), Tick.post_physics("settle"), Tick.every(Tick.post_update_work("report"), 1.0)]
+
+def steer(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (game_object, script, s)
+</pre>
+
+<table border="1" cellpadding="4">
+<tr><th>Written</th><th>What it says</th><th>Unreal</th></tr>
+<tr><td><code>Tick.pre_physics(name)</code></td><td>the start of the frame, before the fixed steps</td><td><code>TG_PrePhysics</code></td></tr>
+<tr><td><code>Tick.during_physics(name)</code></td><td>while the fixed steps run: it reads the World as it was before them</td><td><code>TG_DuringPhysics</code></td></tr>
+<tr><td><code>Tick.post_physics(name)</code></td><td>the frame's fixed steps are done</td><td><code>TG_PostPhysics</code></td></tr>
+<tr><td><code>Tick.post_update_work(name)</code></td><td>after the camera moved</td><td><code>TG_PostUpdateWork</code></td></tr>
+<tr><td><code>Tick.every(f, seconds)</code></td><td>not every frame: once each <code>seconds</code></td><td><code>TickInterval</code></td></tr>
+<tr><td><code>Tick.off(f)</code></td><td>it starts turned off</td><td><code>bStartWithTickEnabled</code></td></tr>
+<tr><td><code>Tick.high_priority(f)</code></td><td>before the others of its group, and never held back</td><td><code>bHighPriority</code></td></tr>
+<tr><td><code>Tick.within(f, meters)</code></td><td>only while its actor is this close to the player's character</td><td>none</td></tr>
+</table>
+
+<p>A function with an interval is given the whole time since it last ran as <code>dt</code>.</p>
+
+<h2>What a script changes of itself</h2>
+
+<table border="1" cellpadding="4">
+<tr><th>Written</th><th>What it does</th><th>Unreal</th></tr>
+<tr><td><code>Script.set_enabled(script, on)</code></td><td>turns this script on or off; the actor goes on</td><td><code>Activate</code>, <code>Deactivate</code></td></tr>
+<tr><td><code>Script.set_tick_enabled(script, name, on)</code></td><td>turns one of its tick functions on or off</td><td><code>SetComponentTickEnabled</code></td></tr>
+<tr><td><code>Script.set_tick_interval(script, name, seconds)</code></td><td>gives one of them another interval</td><td><code>SetComponentTickInterval</code></td></tr>
+<tr><td><code>Script.tick_after(script, name, id)</code></td><td>one of them runs after the tick functions of another actor</td><td><code>AddTickPrerequisiteActor</code></td></tr>
+</table>
+
+<p>Example of a script that turns itself off, and is told so:</p>
+
+<pre>
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (game_object, Script.set_enabled(script, False{}), s)
+
+def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (game_object, script, s)
+</pre>
+
+<h2>Spawning and destroying</h2>
+
+<pre>
+# The spark is in the scene at the end of this frame; its scripts wake in the next.
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (GameObject.spawn(game_object, S.actor("Spark", GameObject.place(game_object), S.Hidden{})), script, s)
+
+# The game object is gone at the end of this frame.
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  (GameObject.destroy(game_object), script, s)
+
+def on_destroy(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +why: Life.Reason) -&gt; GameObject.GameObject &amp; Script.Script &amp; State:
+  match why:
+    case Life.Destroyed{}:
+      (game_object, script, s)
+    case _:
+      (game_object, script, s)
+</pre>
+
+<p>The reasons are <code>Destroyed</code>, <code>SceneChanged</code>, <code>PlayStopped</code>,
+<code>Unloaded</code> and <code>Quit</code> (Unreal's <code>EEndPlayReason</code>). Only
+<code>Destroyed</code> is given today.</p>
+
+<h2>In the editor</h2>
+
+<pre>
+def on_validate(+s: State, +field: String) -&gt; State:
+  State{speed} = s
+  State{F32.min(F32.max(speed, 0.0), 10.0)}
+</pre>
+
+<p>After a field of the script is changed in the Inspector, the fields go through
+<code>on_validate</code>, with the name of the field that changed. Play never calls it.</p>
+
+<h2>The scheduler</h2>
+
+<p>The script says nothing about these; the engine does them
+(<code>Engine/Source/Runtime/Engine/Lifecycle/scheduler.bend</code>):</p>
+
+<ul>
+<li>Order: inside a group, high priority functions run first, and a function that waits for another actor runs after that actor's.</li>
+<li>Budget: when a frame takes longer than 1/60 s, a function that is not high priority runs once in every 2 or 3 frames. Each actor has its turn in one of those frames, so the work is spread over them.</li>
+<li>Distance: a function made with <code>Tick.within</code> stops while its actor is far from the player's character.</li>
+<li>Parallel: the actors of a pass do not wait for each other, so a pass can be split in halves that run at once. In a browser it is not split: Bend's JavaScript target runs on one core.</li>
+</ul>
+
+<h2>Not there yet</h2>
+
+<ul>
+<li><code>on_collision_enter</code>, <code>on_trigger_enter</code> and <code>on_trigger_exit</code>: the physics does not report contacts.</li>
+<li>Behavior written on an object's own file (a project's <code>actors/</code> folder).</li>
+<li>The reasons of an end other than <code>Destroyed</code>: Stop, another scene and closing the page drop the running scene without telling its scripts.</li>
+<li>A function waits only for functions of its own group.</li>
+</ul>
+
+</body>
+</html>
