@@ -46,5 +46,5 @@ def log(+s: S.Scene, +i: U32) -> String:
 
 def checks() -> List<&2, Check>:
   [Check{"before a frame, nothing was called", String.eq(log(probe(), 0), "")},
-   Check{"the first frame: awake, then start, then update", String.eq(log(frames(1n, probe()), 0), "asu")},
-   Check{"the frames after only update", String.eq(log(frames(3n, probe()), 0), "asuuu")}]
+   Check{"the first frame: on_create, awake, then start, then update", String.eq(log(frames(1n, probe()), 0), "casu")},
+   Check{"the frames after only update", String.eq(log(frames(3n, probe()), 0), "casuuu")}]

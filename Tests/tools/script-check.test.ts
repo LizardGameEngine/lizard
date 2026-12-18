@@ -93,6 +93,13 @@ test("an awake that is not what the engine calls is marked on its def", async ()
   expect(p!.text).toContain("awake must be def awake(+game_object: GameObject.GameObject, +script: Script.Script, +s: State)");
 });
 
+test("an on_create is given the fields alone", async () => {
+  expect(await attached(OBJECT + "\ndef on_create(+s: State) -> State:\n  s\n")).toBeNull();
+  const p = await attached(OBJECT + "\ndef on_create(+game_object: GameObject.GameObject, +s: State) -> State:\n  s\n");
+  expect(p).toMatchObject({ kind: "shape", line: 22 });
+  expect(p!.text).toContain("on_create must be def on_create(+s: State) -> State");
+});
+
 test("a field of a kind the engine cannot keep is a shape error on the State's line", async () => {
   const p = await attached(OBJECT.replace("State{speed: F32}", "State{speed: List<F32>}"));
   expect(p).toMatchObject({ kind: "shape", line: 7 });

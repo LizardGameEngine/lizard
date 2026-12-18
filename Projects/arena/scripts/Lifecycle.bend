@@ -2,7 +2,7 @@
 # the tests (Tests/script/lifecycle.bend), and to read: the functions a script may define are in it,
 # in the order the engine calls them.
 #
-#   a awake   s start   u update
+#   c on_create   a awake   s start   u update
 
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
@@ -20,6 +20,11 @@ def runs() -> Script.Runs:
 def Lifecycle.logged(+s: State, +x: String) -> State:
   State{log} = s
   State{log ++ x}
+
+# Only its fields exist: the place to set them right before anything reads them (Unreal's
+# PostInitProperties; Unity has no name for it).
+def on_create(+s: State) -> State:
+  Lifecycle.logged(s, "c")
 
 # Its actor and its components exist; other actors may not have woken yet (Unity's Awake, Unreal's
 # PostInitializeComponents).

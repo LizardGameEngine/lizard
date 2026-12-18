@@ -110,7 +110,7 @@ export const noHooks = { has: () => false, ticks: [] };
 // The calls of a script's stages (Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend's Call), and the function of
 // the script each one reaches, with what it is given after its fields.
 const CALLS = [
-  { pattern: "Create{}" },
+  { pattern: "Create{}", def: "on_create", fields: true },
   { pattern: "Awake{}", def: "awake", more: "" },
   { pattern: "Enable{}" },
   { pattern: "Start{}", def: "start", more: "" },
@@ -129,7 +129,9 @@ export function stateCode(alias, k, fields, hooks) {
   const given = "+game_object: GameObject.GameObject, +script: Script.Script, +v: Val.Value";
   const back = "GameObject.GameObject & Script.Script & Val.Value";
   const through = "(game_object, script, v)";
-  const stage = (c) => `    case Life.${c.pattern}:\n      ${c.def && hooks.has(c.def) ? `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))` : through}`;
+  // A stage given only the fields (on_create) leaves the game object and the script as they are.
+  const reached = (c) => c.fields ? `(game_object, script, ${p}.to(${alias}.${c.def}(${p}.from(v))))` : `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))`;
+  const stage = (c) => `    case Life.${c.pattern}:\n      ${c.def && hooks.has(c.def) ? reached(c) : through}`;
   const slot = (name, i) => `    case ${i}:\n      ${p}.packed(${alias}.${name}(game_object, script, ${p}.from(v), dt))\n`;
   const running = hooks.ticks.map((name, i) => `Tick.running(Tick.pre_physics(${str(name)}), ${i})`);
   return [
