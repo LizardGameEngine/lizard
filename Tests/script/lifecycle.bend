@@ -1,0 +1,50 @@
+# Tests of the lifecycle of a project's script, through the project's registry
+# (Projects/arena/project_generated.bend, written by Engine/Source/Programs/project/registry.js): the functions the
+# engine calls on Projects/arena/scripts/Lifecycle.bend, which logs each call as a letter, and in
+# what order. The scheduler itself is tested in Tests/lifecycle/scheduler.bend, with scripts of that
+# file; here the code under test is what the registry writes for a real script.
+#
+# A frame here is one tick long (Engine/Source/Runtime/Play/game.bend's frame_with), as Play's Step.
+#
+# Limits now:
+# - One script, on small scenes of this file.
+
+import Base
+import ../../Engine/Source/Runtime/Core/transform.bend as Tr
+import ../../Engine/Source/Runtime/Engine/Scene/scene.bend as S
+import ../../Engine/Source/Runtime/Animation/locomotion.bend as Loco
+import ../../Engine/Source/Runtime/Play/game.bend as Game
+import ../../Engine/Source/Runtime/Scripting/attach.bend as At
+import ../../Engine/Source/Runtime/Scripting/value.bend as Val
+import ../../Projects/arena/project_generated.bend as Arena
+
+type Check is Data:
+  Check{name: String, ok: Bool}
+
+# `n` frames with nothing pressed and nothing clicked.
+def frames(n: Nat, +s: S.Scene) -> S.Scene:
+  match n:
+    case 0n:
+      s
+    case 1n+k:
+      frames(k, Game.frame_with(~Arena.start, ~Arena.update, ~Arena.call, ~Arena.declared, s, Loco.still(), [], []))
+
+# One actor with the script, its fields as the script's initial() gives them.
+def probe() -> S.Scene:
+  S.scene([S.with_scripts(S.actor("Probe", Tr.identity(), S.Hidden{}), [At.of("Lifecycle", Arena.defaults("Lifecycle"))])])
+
+def Test.first(as: List<&2, At.Attached>) -> Val.Value:
+  match as:
+    case Nil{}:
+      Val.Value.Rec{[], []}
+    case Con{+h, _}:
+      At.fields(h)
+
+# What the script of the actor at place i logged.
+def log(+s: S.Scene, +i: U32) -> String:
+  Val.text(Val.at(Test.first(S.scripts(S.at(s, i))), "log"))
+
+def checks() -> List<&2, Check>:
+  [Check{"before a frame, nothing was called", String.eq(log(probe(), 0), "")},
+   Check{"the first frame: awake, then start, then update", String.eq(log(frames(1n, probe()), 0), "asu")},
+   Check{"the frames after only update", String.eq(log(frames(3n, probe()), 0), "asuuu")}]

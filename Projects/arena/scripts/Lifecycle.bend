@@ -1,0 +1,35 @@
+# The script Lifecycle: a log of what the engine called on it, one letter a call. It is here for
+# the tests (Tests/script/lifecycle.bend), and to read: the functions a script may define are in it,
+# in the order the engine calls them.
+#
+#   a awake   s start   u update
+
+import Base
+import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
+import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
+
+type State is Data:
+  State{log: String}
+
+def initial() -> State:
+  State{""}
+
+def runs() -> Script.Runs:
+  Script.both()
+
+def Lifecycle.logged(+s: State, +x: String) -> State:
+  State{log} = s
+  State{log ++ x}
+
+# Its actor and its components exist; other actors may not have woken yet (Unity's Awake, Unreal's
+# PostInitializeComponents).
+def awake(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "a"))
+
+# Every script of the scene has woken (Unity's Start, Unreal's BeginPlay).
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "s"))
+
+# Every frame (Unity's Update, Unreal's Tick).
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "u"))

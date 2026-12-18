@@ -111,7 +111,7 @@ export const noHooks = { has: () => false, ticks: [] };
 // the script each one reaches, with what it is given after its fields.
 const CALLS = [
   { pattern: "Create{}" },
-  { pattern: "Awake{}" },
+  { pattern: "Awake{}", def: "awake", more: "" },
   { pattern: "Enable{}" },
   { pattern: "Start{}", def: "start", more: "" },
   { pattern: "Disable{}" },

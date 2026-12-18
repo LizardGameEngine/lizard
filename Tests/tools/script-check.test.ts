@@ -87,6 +87,12 @@ test("a script that defines no start is not asked for one", async () => {
   expect(await attached(OBJECT.replace("def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n\n", ""))).toBeNull();
 });
 
+test("an awake that is not what the engine calls is marked on its def", async () => {
+  const p = await attached(OBJECT + "\ndef awake(+s: State) -> State:\n  s\n");
+  expect(p).toMatchObject({ kind: "shape", line: 22 });
+  expect(p!.text).toContain("awake must be def awake(+game_object: GameObject.GameObject, +script: Script.Script, +s: State)");
+});
+
 test("a field of a kind the engine cannot keep is a shape error on the State's line", async () => {
   const p = await attached(OBJECT.replace("State{speed: F32}", "State{speed: List<F32>}"));
   expect(p).toMatchObject({ kind: "shape", line: 7 });
