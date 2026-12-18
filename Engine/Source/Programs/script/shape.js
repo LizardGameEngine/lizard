@@ -136,9 +136,13 @@ export function stateCode(alias, k, fields, hooks) {
   const given = "+game_object: GameObject.GameObject, +script: Script.Script, +v: Val.Value";
   const back = "GameObject.GameObject & Script.Script & Val.Value";
   const through = "(game_object, script, v)";
-  // A stage given only the fields (on_create) leaves the game object and the script as they are.
-  const reached = (c) => c.fields ? `(game_object, script, ${p}.to(${alias}.${c.def}(${p}.from(v))))` : `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))`;
-  const stage = (c) => `    case Life.${c.pattern}:\n      ${c.def && hooks.has(c.def) ? reached(c) : through}`;
+  // The first stage (on_create) is given only the fields, and leaves the game object and the script
+  // as they are. The fields it starts from are the script's initial() with the attachment's own put
+  // in, so an attachment made with no fields (an actor a script spawned) has every one.
+  const made = `Val.merged(${p}.defaults(), v)`;
+  const created = (c) => `(game_object, script, ${hooks.has(c.def) ? `${p}.to(${alias}.${c.def}(${p}.from(${made})))` : made})`;
+  const reached = (c) => `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))`;
+  const stage = (c) => `    case Life.${c.pattern}:\n      ${c.fields ? created(c) : c.def && hooks.has(c.def) ? reached(c) : through}`;
   const slot = (name, i) => `    case ${i}:\n      ${p}.packed(${alias}.${name}(game_object, script, ${p}.from(v), dt))\n`;
   // What it declares: its own ticks(), or Unity's two; the slots are the places of the names.
   const functions = hooks.declares ? `${alias}.ticks()` : list(hooks.ticks.map((name) => `Tick.${name}()`));
@@ -147,10 +151,10 @@ export function stateCode(alias, k, fields, hooks) {
     `def ${p}.from(+v: Val.Value) -> ${T}:\n  ${T}{${fields.map((f) => readOf(f, "v")).join(", ")}}`,
     `def ${p}.to(+s: ${T}) -> Val.Value:\n  ${T}{${xs.join(", ")}} = s\n  Val.Value.Rec{${list(fields.map((f) => str(f.name)))}, ${list(fields.map((f, i) => valueOf(f, xs[i])))}}`,
     `def ${p}.packed(r: GameObject.GameObject & Script.Script & ${T}) -> ${back}:\n  (g, sc, s) = r\n  (g, sc, ${p}.to(s))`,
+    `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
     `def ${p}.frame(slot: U32, ${given}, +dt: F32) -> ${back}:\n  match slot:\n${hooks.ticks.map(slot).join("")}    case _:\n      ${through}`,
     `def ${p}.call(c: Life.Call, ${given}) -> ${back}:\n  match c:\n${CALLS.map(stage).join("\n")}\n    case Life.Frame{slot, dt}:\n      ${p}.frame(slot, game_object, script, v, dt)`,
     `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${running}, ${hooks.has("fixed_update") ? "True{}" : "False{}"}}`,
-    `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
   ].join("\n\n") + "\n";
 }
 

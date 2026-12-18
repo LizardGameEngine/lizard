@@ -6,34 +6,52 @@
 #   l late_update   d on_disable   x on_destroy
 #
 # With `quits` on, the script turns itself off in its update. With `dies` on, it destroys its game
-# object there, and its on_destroy leaves an actor named "Ash" where it was.
+# object there, and its on_destroy leaves an actor named "Ash" where it was. With `breeds` on, its
+# start spawns an actor named "Chick" that carries this script too.
 
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
 import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 import ../../../Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend as Life
 import ../../../Engine/Source/Runtime/Engine/Scene/scene.bend as S
+import ../../../Engine/Source/Runtime/Scripting/attach.bend as At
+import ../../../Engine/Source/Runtime/Scripting/value.bend as Val
 
 type State is Data:
-  State{log: String, quits: Bool, dies: Bool}
+  State{log: String, quits: Bool, dies: Bool, breeds: Bool}
 
 def initial() -> State:
-  State{"", False{}, False{}}
+  State{"", False{}, False{}, False{}}
 
 def runs() -> Script.Runs:
   Script.both()
 
 def Lifecycle.logged(+s: State, +x: String) -> State:
-  State{log, quits, dies} = s
-  State{log ++ x, quits, dies}
+  State{log, quits, dies, breeds} = s
+  State{log ++ x, quits, dies, breeds}
 
 def Lifecycle.quits(+s: State) -> Bool:
-  State{_, quits, _} = s
+  State{_, quits, _, _} = s
   quits
 
 def Lifecycle.dies(+s: State) -> Bool:
-  State{_, _, dies} = s
+  State{_, _, dies, _} = s
   dies
+
+def Lifecycle.breeds(+s: State) -> Bool:
+  State{_, _, _, breeds} = s
+  breeds
+
+# The actor it spawns: it carries this script, with no field given, so each is its initial().
+def Lifecycle.chick(+game_object: GameObject.GameObject) -> S.Actor:
+  S.with_scripts(S.actor("Chick", GameObject.place(game_object), S.Hidden{}), [At.of("Lifecycle", Val.Value.Rec{[], []})])
+
+def Lifecycle.bred(breeds: Bool, +game_object: GameObject.GameObject) -> GameObject.GameObject:
+  match breeds:
+    case True{}:
+      GameObject.spawn(game_object, Lifecycle.chick(game_object))
+    case False{}:
+      game_object
 
 def Lifecycle.ended(dies: Bool, +game_object: GameObject.GameObject) -> GameObject.GameObject:
   match dies:
@@ -59,7 +77,7 @@ def on_enable(+game_object: GameObject.GameObject, +script: Script.Script, +s: S
 
 # Every script of the scene has woken (Unity's Start, Unreal's BeginPlay).
 def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
-  (game_object, script, Lifecycle.logged(s, "s"))
+  (Lifecycle.bred(Lifecycle.breeds(s), game_object), script, Lifecycle.logged(s, "s"))
 
 # Every frame (Unity's Update, Unreal's Tick).
 def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
