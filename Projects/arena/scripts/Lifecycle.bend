@@ -2,7 +2,8 @@
 # the tests (Tests/script/lifecycle.bend), and to read: the functions a script may define are in it,
 # in the order the engine calls them.
 #
-#   c on_create   a awake   e on_enable   s start   u update   d on_disable
+#   c on_create   a awake   e on_enable   s start   u update   f fixed_update
+#   d on_disable
 #
 # With `quits` on, the script turns itself off in its update.
 
@@ -49,6 +50,11 @@ def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State
 # Every frame (Unity's Update, Unreal's Tick).
 def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   (game_object, Script.set_enabled(script, Bool.not(Lifecycle.quits(s))), Lifecycle.logged(s, "u"))
+
+# Every fixed step of the frame: none, one or several, each 1/60 s long whatever the frame's
+# length (Unity's FixedUpdate, Unreal's AsyncPhysicsTickActor).
+def fixed_update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "f"))
 
 # It was turned off, by its own switch or its actor's (Unity's OnDisable, Unreal's Deactivate).
 def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:

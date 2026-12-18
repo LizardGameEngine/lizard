@@ -4,7 +4,9 @@
 # what order. The scheduler itself is tested in Tests/lifecycle/scheduler.bend, with scripts of that
 # file; here the code under test is what the registry writes for a real script.
 #
-# A frame here is one tick long (Engine/Source/Runtime/Play/game.bend's frame_with), as Play's Step.
+# A frame here is one tick long (Engine/Source/Runtime/Play/game.bend's frame_with), as Play's Step, but where a
+# test says "in Play": then it is Play's own frame (Engine/Source/Runtime/Play/play.bend's frame_with), of the
+# length given.
 #
 # Limits now:
 # - One script, on small scenes of this file.
@@ -14,6 +16,7 @@ import ../../Engine/Source/Runtime/Core/transform.bend as Tr
 import ../../Engine/Source/Runtime/Engine/Scene/scene.bend as S
 import ../../Engine/Source/Runtime/Animation/locomotion.bend as Loco
 import ../../Engine/Source/Runtime/Play/game.bend as Game
+import ../../Engine/Source/Runtime/Play/play.bend as Play
 import ../../Engine/Source/Runtime/Scripting/attach.bend as At
 import ../../Engine/Source/Runtime/Scripting/value.bend as Val
 import ../../Projects/arena/project_generated.bend as Arena
@@ -52,11 +55,17 @@ def Test.first(as: List<&2, At.Attached>) -> Val.Value:
 def log(+s: S.Scene, +i: U32) -> String:
   Val.text(Val.at(Test.first(S.scripts(S.at(s, i))), "log"))
 
+# One frame of Play, `dt` seconds long, from pressing Play on the probe's scene.
+def played(+dt: F32) -> S.Scene:
+  Play.shown(Play.frame_with(~Arena.start, ~Arena.update, ~Arena.call, ~Arena.declared, Play.start(Play.edit(probe())), dt, False{}))
+
 def checks() -> List<&2, Check>:
   [Check{"before a frame, nothing was called", String.eq(log(probe(), 0), "")},
-   Check{"the first frame: on_create, awake, on_enable, then start, then update", String.eq(log(frames(1n, probe()), 0), "caesu")},
-   Check{"the frames after only update", String.eq(log(frames(3n, probe()), 0), "caesuuu")},
+   Check{"the first frame: on_create, awake, on_enable, start, update, then the fixed step", String.eq(log(frames(1n, probe()), 0), "caesuf")},
+   Check{"the frames after: update and the fixed step", String.eq(log(frames(3n, probe()), 0), "caesufufuf")},
    Check{"on an actor that is off, the script wakes and starts, and is not enabled and does not update", String.eq(log(frames(3n, switched(probe(), False{})), 0), "cas")},
-   Check{"...and when the actor is turned on, it is enabled and updates", String.eq(log(frames(2n, switched(frames(3n, switched(probe(), False{})), True{})), 0), "caseuu")},
-   Check{"when the actor is turned off, the script is disabled and stops", String.eq(log(frames(2n, switched(frames(2n, probe()), False{})), 0), "caesuud")},
-   Check{"a script that turns itself off is disabled at once, and runs no more", String.eq(log(frames(3n, with("quits")), 0), "caesud")}]
+   Check{"...and when the actor is turned on, it is enabled and updates", String.eq(log(frames(2n, switched(frames(3n, switched(probe(), False{})), True{})), 0), "caseufuf")},
+   Check{"when the actor is turned off, the script is disabled and stops", String.eq(log(frames(2n, switched(frames(2n, probe()), False{})), 0), "caesufufd")},
+   Check{"a script that turns itself off is disabled at once, and runs no more", String.eq(log(frames(3n, with("quits")), 0), "caesud")},
+   Check{"in Play, a frame three ticks long: one update, three fixed steps", String.eq(log(played(0.05), 0), "caesufff")},
+   Check{"in Play, a frame shorter than a tick: the update, and no fixed step", String.eq(log(played(0.008), 0), "caesu")}]

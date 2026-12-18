@@ -116,7 +116,7 @@ const CALLS = [
   { pattern: "Start{}", def: "start", more: "" },
   { pattern: "Disable{}", def: "on_disable", more: "" },
   { pattern: "Destroy{why}" },
-  { pattern: "Fixed{dt}" },
+  { pattern: "Fixed{dt}", def: "fixed_update", more: ", dt" },
 ];
 
 // Script k (imported as `alias`): its State to a Value and back, its defaults, and what the engine's
@@ -140,7 +140,7 @@ export function stateCode(alias, k, fields, hooks) {
     `def ${p}.packed(r: GameObject.GameObject & Script.Script & ${T}) -> ${back}:\n  (g, sc, s) = r\n  (g, sc, ${p}.to(s))`,
     `def ${p}.frame(slot: U32, ${given}, +dt: F32) -> ${back}:\n  match slot:\n${hooks.ticks.map(slot).join("")}    case _:\n      ${through}`,
     `def ${p}.call(c: Life.Call, ${given}) -> ${back}:\n  match c:\n${CALLS.map(stage).join("\n")}\n    case Life.Frame{slot, dt}:\n      ${p}.frame(slot, game_object, script, v, dt)`,
-    `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${list(running)}, False{}}`,
+    `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${list(running)}, ${hooks.has("fixed_update") ? "True{}" : "False{}"}}`,
     `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
   ].join("\n\n") + "\n";
 }
