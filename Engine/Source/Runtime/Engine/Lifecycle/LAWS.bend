@@ -1,9 +1,10 @@
-# The laws of Engine/Source/Runtime/Engine/Lifecycle (tick functions; their clocks are float math, tested in
-# Tests/lifecycle/). `bend Engine/Source/Runtime/Engine/Lifecycle/PROOF.bend` must print ALL PROOFS CHECK.
+# The laws of Engine/Source/Runtime/Engine/Lifecycle (a script's stages, and tick functions; their clocks are
+# float math, tested in Tests/lifecycle/). `bend Engine/Source/Runtime/Engine/Lifecycle/PROOF.bend` must print ALL PROOFS CHECK.
 
 import Base
 import ./tick_function.bend as Tick
 import ../Scene/id.bend as Id
+import ./lifecycle.bend as Life
 
 # ---------- Tick functions ----------
 
@@ -49,3 +50,25 @@ law a_new_function_waits_for_nobody:
   for f: Tick.Function
   for slot: U32
   {Tick.after(Tick.running(f, slot)) == [] : List<&2, Id.Id>}
+
+# ---------- A script's stages ----------
+
+# LAW: a new attachment has had nothing called on it.
+law a_new_attachment_is_made:
+  {Life.is_made(Life.fresh()) == True{} : Bool}
+
+# LAW: a script that has not started does not tick, on or off.
+law nothing_ticks_before_start:
+  for to: Bool
+  {Life.ticking(Life.with_active(Life.fresh(), to)) == False{} : Bool}
+
+# LAW: waking gives a script what it declares, and leaves its switch as it was.
+law waking_keeps_the_switch:
+  for x: Life.Status
+  for d: Life.Declared
+  {Life.enabled(Life.woken(x, d)) == Life.enabled(x) : Bool}
+
+# LAW: a script whose actor is off is not on, whatever its own switch says.
+law an_actor_off_turns_its_scripts_off:
+  for x: Life.Status
+  {Life.wants(x, False{}) == False{} : Bool}

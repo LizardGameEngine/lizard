@@ -3,6 +3,7 @@
 import Base
 import ./LAWS.bend as Laws
 import ./tick_function.bend as Tick
+import ./lifecycle.bend as Life
 
 def Laws.the_groups_are_in_the_order_of_a_frame():
   {==}
@@ -38,3 +39,25 @@ def Laws.a_switch_keeps_the_function(r, to):
 
 def Laws.a_new_function_waits_for_nobody(f, slot):
   {==}
+
+def Laws.a_new_attachment_is_made():
+  {==}
+
+def Laws.nothing_ticks_before_start(to):
+  {==}
+
+def Laws.waking_keeps_the_switch(x, d):
+  match x:
+    case Life.Status{s, e, a, f, t}:
+      match d:
+        case Life.Declared{ts, fx}:
+          {==}
+
+def Laws.an_actor_off_turns_its_scripts_off(x):
+  match x:
+    case Life.Status{s, e, a, f, t}:
+      match e:
+        case True{}:
+          {==}
+        case False{}:
+          {==}
