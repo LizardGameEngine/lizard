@@ -1,21 +1,21 @@
 # The projects this engine knows, and the one it opens.
 #
-# A project is a folder in projects/:
+# A project is a folder in Projects/:
 #
-#   projects/<folder>/
+#   Projects/<folder>/
 #     scenes/<Scene>.bend         a scene's code: start() gives its actors, rules() what they do
-#     scenes/saved/<Scene>.bend   what the editor saved for it (engine/scene/save.bend)
+#     scenes/saved/<Scene>.bend   what the editor saved for it (Engine/Source/Runtime/Engine/Scene/save.bend)
 #     scripts/<Script>.bend       a component with state for each actor it is attached to
 #     systems/<System>.bend       start(scene) once and update(scene, dt) every tick
-#     shaders/                    its shaders (tools/shaders/catalog.js)
+#     shaders/                    its shaders (Engine/Source/Programs/shaders/catalog.js)
 #     project_generated.bend      its registry: every scene and script above, imported
-#                                 (tools/project/registry.js writes it; not tracked)
+#                                 (Engine/Source/Programs/project/registry.js writes it; not tracked)
 #
 # A project has any number of scenes, as a Unity or Godot project does; one is its main scene, the
-# one it opens with (Godot's application/run/main_scene), here main(). The engine (engine/) and the
-# editor (editor/) are shared by every project.
+# one it opens with (Godot's application/run/main_scene), here main(). The engine (Engine/Source/Runtime/) and the
+# editor (Engine/Source/Editor/) are shared by every project.
 #
-# Why a written list of projects and not "every folder in projects/": a Bend import is fixed, and a
+# Why a written list of projects and not "every folder in Projects/": a Bend import is fixed, and a
 # project nobody imports does not exist for the compiler. The gain: one law checks every project's
 # main scene at once, and adding a project makes the compiler point at every match below that
 # misses it. Inside a project, its scenes and scripts are found by the registry, so a new scene or
@@ -26,23 +26,23 @@
 #   picker in the editor.
 # - The build (bun run build) bundles every project listed here, the mannequin's skin with them.
 #   Nothing from refs/ may ever be listed: refs/ is for third-party assets kept only for study,
-#   which never ship (tools/check.ts fails if anything outside refs/ imports from it).
+#   which never ship (Engine/Source/Programs/check.ts fails if anything outside refs/ imports from it).
 
 import Base
-import ./engine/scene/scene.bend as S
-import ./engine/scene/camera.bend as Cam
-import ./engine/script/rule.bend as R
-import ./engine/play/play.bend as Play
-import ./engine/script/problem.bend as Pb
-import ./engine/script/me.bend as Me
-import ./engine/script/value.bend as Val
-import ./engine/script/attach.bend as At
-import ./projects/prefabs.bend as Pre
-import ./projects/water/project_generated.bend as WaterP
-import ./projects/character/project_generated.bend as CharacterP
-import ./projects/mannequin/project_generated.bend as MannequinP
-import ./projects/animation/project_generated.bend as AnimationP
-import ./projects/arena/project_generated.bend as ArenaP
+import ./Engine/Source/Runtime/Engine/Scene/scene.bend as S
+import ./Engine/Source/Runtime/Engine/Scene/camera.bend as Cam
+import ./Engine/Source/Runtime/Scripting/rule.bend as R
+import ./Engine/Source/Runtime/Play/play.bend as Play
+import ./Engine/Source/Runtime/Scripting/problem.bend as Pb
+import ./Engine/Source/Runtime/Scripting/me.bend as Me
+import ./Engine/Source/Runtime/Scripting/value.bend as Val
+import ./Engine/Source/Runtime/Scripting/attach.bend as At
+import ./Projects/prefabs.bend as Pre
+import ./Projects/water/project_generated.bend as WaterP
+import ./Projects/character/project_generated.bend as CharacterP
+import ./Projects/mannequin/project_generated.bend as MannequinP
+import ./Projects/animation/project_generated.bend as AnimationP
+import ./Projects/arena/project_generated.bend as ArenaP
 
 type Project is Data:
   Water{}
@@ -142,7 +142,7 @@ def pick_s(c: Bool, +a: String, +b: String) -> String:
 def scene_named(+p: Project, +want: String) -> String:
   pick_s(has(scenes(p), want), want, main(p))
 
-# A scene as its code makes it, before what was saved (engine/scene/save.bend compares with it).
+# A scene as its code makes it, before what was saved (Engine/Source/Runtime/Engine/Scene/save.bend compares with it).
 def code(+p: Project, +sc: String) -> S.Scene:
   match p:
     case Water{}:
@@ -170,7 +170,7 @@ def opened(+p: Project, +sc: String) -> S.Scene:
     case Arena{}:
       ArenaP.opened(sc)
 
-# What a scene's actors do in Play (engine/script/rule.bend): the rules the editor saved, or its code's.
+# What a scene's actors do in Play (Engine/Source/Runtime/Scripting/rule.bend): the rules the editor saved, or its code's.
 def scene_rules(+p: Project, +sc: String) -> List<&2, R.Rule>:
   match p:
     case Water{}:
@@ -255,7 +255,7 @@ def opening() -> S.Scene:
 
 # ---------- Play, with the project's scripts ----------
 
-# One browser frame of Play, with the project's scripts (engine/play/play.bend's frame_with).
+# One browser frame of Play, with the project's scripts (Engine/Source/Runtime/Play/play.bend's frame_with).
 def frame(+p: Project, +x: Play.Session, +dt: F32, +reduce: Bool) -> Play.Session:
   match p:
     case Water{}:
@@ -283,8 +283,8 @@ def step(+p: Project, +x: Play.Session) -> Play.Session:
     case Arena{}:
       Play.step_with(~ArenaP.start, ~ArenaP.update, ~ArenaP.run, x)
 
-# The project's scripts that do not compile (engine/script/problem.bend): while there is one, Play
-# does not start (to_mode below) and the build stops (tools/project/registry.js).
+# The project's scripts that do not compile (Engine/Source/Runtime/Scripting/problem.bend): while there is one, Play
+# does not start (to_mode below) and the build stops (Engine/Source/Programs/project/registry.js).
 def problems(+p: Project) -> List<&2, Pb.Problem>:
   match p:
     case Water{}:
@@ -299,7 +299,7 @@ def problems(+p: Project) -> List<&2, Pb.Problem>:
       ArenaP.problems()
 
 # The scripts an actor of this project may carry (Add Component > Script), each one's fields when it
-# is attached (its initial()), and where it runs (engine/script/me.bend's Runs).
+# is attached (its initial()), and where it runs (Engine/Source/Runtime/Scripting/me.bend's Runs).
 def scripts(+p: Project) -> List<&2, String>:
   match p:
     case Water{}:
@@ -351,7 +351,7 @@ def offers(+p: Project) -> List<&2, At.Offer>:
   offers_go(p, scripts(p))
 
 # The toolbar's mode (0 editing, 1 playing, 2 paused), for this project: Play waits while one of its
-# scripts does not compile (engine/play/play.bend's to_mode_checked).
+# scripts does not compile (Engine/Source/Runtime/Play/play.bend's to_mode_checked).
 def to_mode(+p: Project, +x: Play.Session, +want: U32) -> Play.Session:
   Play.to_mode_checked(x, want, problems(p))
 

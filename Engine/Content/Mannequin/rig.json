@@ -1,0 +1,301 @@
+{
+  "about": "How Engine/Source/Programs/gltf.ts reads the mannequin's source file into the engine's rig standard (Engine/Source/Runtime/Animation/skeleton.bend).",
+  "credit": "\"Sora (Kingdom Hearts Melody of Memory)\" (https://skfb.ly/pPNsQ) by 雨宮レン, CC BY 4.0. Character (c) Square Enix / Disney.",
+  "drop": [
+    "Armature",
+    "CHARACTER0000033 md",
+    "kh sk",
+    "root ground",
+    "root ground_end"
+  ],
+  "parents": {
+    "koshi": "root",
+    "hara1": "koshi"
+  },
+  "slots": {
+    "koshi": "hips",
+    "hara1": "spine",
+    "hara2": "chest",
+    "mune": "upper_chest",
+    "head neck lower": "neck",
+    "head neck upper": "head",
+    "*kata": "shoulder",
+    "*ude1": "upper_arm",
+    "*ude2": "lower_arm",
+    "*te": "hand",
+    "*yubiA1": "thumb_1",
+    "*yubiA2": "thumb_2",
+    "*yubiA3": "thumb_3",
+    "*yubiB": "index_0",
+    "*yubiB1": "index_1",
+    "*yubiB2": "index_2",
+    "*yubiB3": "index_3",
+    "*yubiC": "middle_0",
+    "*yubiC1": "middle_1",
+    "*yubiC2": "middle_2",
+    "*yubiC3": "middle_3",
+    "*yubiD": "ring_0",
+    "*yubiD1": "ring_1",
+    "*yubiD2": "ring_2",
+    "*yubiD3": "ring_3",
+    "*yubiE": "little_0",
+    "*yubiE1": "little_1",
+    "*yubiE2": "little_2",
+    "*yubiE3": "little_3",
+    "*momo": "upper_leg",
+    "*sune": "lower_leg",
+    "*ashi1": "foot",
+    "*ashi2": "toes"
+  },
+  "roles": [
+    {
+      "match": "(hineri|roll|Roll|kaiten) spo$",
+      "role": "Twist"
+    },
+    {
+      "match": " spo$",
+      "role": "Support"
+    },
+    {
+      "match": "kami|sode|suso|hood|neckla|jip|ctl",
+      "role": "Chain"
+    }
+  ],
+  "names_about": "The engine's name of each bone without a slot, so no name of the source file reaches the engine. The side letter in front of a bone (\"L hiji spo\") is taken off before matching and comes back at the end (\"elbow.L\"). The rules below still name bones as the file does.",
+  "names": [
+    {
+      "match": "^kataRoll spo$",
+      "name": "shoulder_roll"
+    },
+    {
+      "match": "^hood spo$",
+      "name": "hood_base"
+    },
+    {
+      "match": "^sode ctl spo$",
+      "name": "sleeve_base"
+    },
+    {
+      "match": "^ude1hineri spo$",
+      "name": "upper_arm_twist"
+    },
+    {
+      "match": "^ude1roll spo$",
+      "name": "upper_arm_roll"
+    },
+    {
+      "match": "^ude1waki spo$",
+      "name": "armpit"
+    },
+    {
+      "match": "^wakishita spo$",
+      "name": "underarm"
+    },
+    {
+      "match": "^hiji spo$",
+      "name": "elbow"
+    },
+    {
+      "match": "^teBend spo$",
+      "name": "wrist_bend"
+    },
+    {
+      "match": "^tekubi spo$",
+      "name": "wrist"
+    },
+    {
+      "match": "^tehineri spo$",
+      "name": "lower_arm_twist"
+    },
+    {
+      "match": "^momohineri spo$",
+      "name": "upper_leg_twist"
+    },
+    {
+      "match": "^hizaura spo$",
+      "name": "knee_back"
+    },
+    {
+      "match": "^ashi1kaiten spo$",
+      "name": "foot_turn"
+    },
+    {
+      "match": "^ashikakato spo$",
+      "name": "heel"
+    },
+    {
+      "match": "^ashikou spo$",
+      "name": "instep"
+    },
+    {
+      "match": "^shoe spo$",
+      "name": "shoe"
+    },
+    {
+      "match": "^ashi1hineri spo$",
+      "name": "lower_leg_twist"
+    },
+    {
+      "match": "^hija spo$",
+      "name": "knee"
+    },
+    {
+      "match": "^suneura spo$",
+      "name": "calf"
+    },
+    {
+      "match": "^momoBend([BFS]) spo$",
+      "name": "hip_$1"
+    },
+    {
+      "match": "^kami ([a-z])(\\d)$",
+      "name": "hair_$1$2"
+    },
+    {
+      "match": "^sode([A-D])(\\d)$",
+      "name": "sleeve_$1$2"
+    },
+    {
+      "match": "^suso([A-D]?)(\\d)$",
+      "name": "hem_$1$2"
+    },
+    {
+      "match": "^ctl$",
+      "name": "sleeve_ctl"
+    },
+    {
+      "match": "^hood$",
+      "name": "hood"
+    },
+    {
+      "match": "^hood1$",
+      "name": "hood_1"
+    },
+    {
+      "match": "^neckla chain(.*)$",
+      "name": "necklace_$1"
+    },
+    {
+      "match": "^jip1$",
+      "name": "zipper_1"
+    }
+  ],
+  "rules_about": "One rule per Twist and Support bone (Engine/Source/Runtime/Animation/helpers.bend): [part, driver, amount]. Roll = the driver's turn around its length; Full = its whole turn; Hold = stays at rest. Amounts set by eye.",
+  "rules": {
+    "*ude1hineri spo": [
+      "Roll",
+      "*ude1",
+      -0.5
+    ],
+    "*ude1roll spo": [
+      "Roll",
+      "*ude1",
+      -0.5
+    ],
+    "*tehineri spo": [
+      "Roll",
+      "*te",
+      0.5
+    ],
+    "*kataRoll spo": [
+      "Hold",
+      "*kata",
+      0.0
+    ],
+    "*momohineri spo": [
+      "Roll",
+      "*momo",
+      -0.5
+    ],
+    "*ashi1hineri spo": [
+      "Roll",
+      "*ashi1",
+      0.5
+    ],
+    "*ashi1kaiten spo": [
+      "Hold",
+      "*ashi1",
+      0.0
+    ],
+    "*hiji spo": [
+      "Full",
+      "*ude2",
+      -0.5
+    ],
+    "*teBend spo": [
+      "Full",
+      "*te",
+      -0.5
+    ],
+    "*tekubi spo": [
+      "Hold",
+      "*te",
+      0.0
+    ],
+    "*ude1waki spo": [
+      "Full",
+      "*ude1",
+      -0.4
+    ],
+    "*wakishita spo": [
+      "Full",
+      "*ude1",
+      0.5
+    ],
+    "*sode ctl spo": [
+      "Hold",
+      "*ude1",
+      0.0
+    ],
+    "*hood spo": [
+      "Hold",
+      "*kata",
+      0.0
+    ],
+    "*hija spo": [
+      "Full",
+      "*sune",
+      -0.5
+    ],
+    "*hizaura spo": [
+      "Full",
+      "*sune",
+      0.5
+    ],
+    "*suneura spo": [
+      "Full",
+      "*sune",
+      -0.3
+    ],
+    "*momoBendF spo": [
+      "Full",
+      "*momo",
+      0.5
+    ],
+    "*momoBendB spo": [
+      "Full",
+      "*momo",
+      0.5
+    ],
+    "*momoBendS spo": [
+      "Full",
+      "*momo",
+      0.5
+    ],
+    "*ashikou spo": [
+      "Hold",
+      "*ashi1",
+      0.0
+    ],
+    "*ashikakato spo": [
+      "Hold",
+      "*ashi1",
+      0.0
+    ],
+    "*shoe spo": [
+      "Hold",
+      "*ashi1",
+      0.0
+    ]
+  }
+}

@@ -26,10 +26,10 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .eslintcache
 .cache
 *.tsbuildinfo
-editor/shaders/catalog.generated.json*
-editor/shaders/catalog_generated.bend*
-editor/project/files_generated.bend*
-projects/*/project_generated.bend*
+Engine/Source/Editor/shaders/catalog.generated.json*
+Engine/Source/Editor/shaders/catalog_generated.bend*
+Engine/Source/Editor/project/files_generated.bend*
+Projects/*/project_generated.bend*
 
 # IntelliJ based IDEs
 .idea
@@ -41,11 +41,11 @@ projects/*/project_generated.bend*
 tothinkabout/
 .export/
 
-# the script checker's drafts (tools/script/check.ts)
-projects/*/.checking-*/
+# the script checker's drafts (Engine/Source/Programs/script/check.ts)
+Projects/*/.checking-*/
 
-# generated from each project's messages.bend (tools/script/shape.js)
-projects/*/messages_generated.bend*
+# generated from each project's messages.bend (Engine/Source/Programs/script/shape.js)
+Projects/*/messages_generated.bend*
 
-# pictures of the canvas, compared on one machine before and after a change (tools/shot.ts)
-tests/shots/
+# pictures of the canvas, compared on one machine before and after a change (Engine/Source/Programs/shot.ts)
+Tests/shots/

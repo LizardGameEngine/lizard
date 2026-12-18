@@ -1,0 +1,29 @@
+// Engine/Source/Runtime/Platform/Web/run.js: a game running without the editor (SKETCH, v2: the MINIMAL body Caio lands;
+// Isabella replaces the body when Engine/Source/Runtime/Input/, tick.bend and play.bend arrive -- the signature stays).
+//
+// Minimal means exactly two things (Isabella's review): draw the scene, and advance it with the
+// editor's own frame rule, Engine/Source/Runtime/locomotion.bend:
+//   each animation frame:  if Lo.runs(scene, reduce) then scene = Lo.frame(scene, Lo.input(fwd, turn), dt, reduce)
+//                          renderer.draw(scene)
+// `reduce` comes from Engine/Source/Editor/defaults/ACCESSIBILITY.bend's reading of prefers-reduced-motion, the same
+// value the editor uses (nothing moves by itself while reduce motion is on: a key press is one step).
+// No pause, no menus, no saves, no loading screen.
+//
+// Imports Engine/Source/Runtime/ and Engine/Source/Runtime/Platform/Web/ only (LAYERS: PlatWeb -> PlatWeb, Engine). The game arrives as a
+// value from the per-game module (out/gen/<game>/game.js, via game.js), so this file names no
+// project, no catalog, no editor and no Bend-UI.
+//
+// Limits now:
+// - Keys only (input.js's W/A/S/D and arrows); no touch, no gamepad: Isabella's Engine/Source/Runtime/Input/.
+// - The library clips a game ships (game.clips) are not played yet: the scene does not name them.
+// - Every Asset loads before the first frame (format 1).
+
+// game = { title, opening, camera, clips, skins: {[name]: {info, bin, textures}}, shaders, credits }
+export function runGame(canvas, game) {
+  // TODO not implemented:
+  //   renderer = createRenderer(canvas, game.opening, { skins: game.skins, shaders: game.shaders, redraw })
+  //   input = createInput(window) -> { forward, turn } codes
+  //   reduce = Defaults.reduce_motion(matchMedia("(prefers-reduced-motion: reduce)").matches)
+  //   createLoop({ frame(dt) { if (Lo.runs(scene, reduce)) scene = Lo.frame(scene, Lo.input(f, t), dt, reduce); renderer.draw(scene) } }).start()
+  throw new Error("not implemented");
+}

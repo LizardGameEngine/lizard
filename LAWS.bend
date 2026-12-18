@@ -1,7 +1,7 @@
 # The laws of the engine as a whole: projects and layers. `bend PROOF.bend` must print ALL PROOFS CHECK.
 
 import Base
-import ./engine/scene/scene.bend as S
+import ./Engine/Source/Runtime/Engine/Scene/scene.bend as S
 import ./PROJECT.bend as P
 import ./LAYERS.bend as Ly
 

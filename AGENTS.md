@@ -49,7 +49,7 @@ Say which of these you read in this session and which you only remember.
   JavaScript only reads input and draws what Bend returns.
 - The interface uses Bend-UI, and only Bend-UI. Never invent a menu or a
   panel that was not asked for.
-- Everything that moves reads `editor/defaults/ACCESSIBILITY.bend`. Nothing
+- Everything that moves reads `Engine/Source/Editor/defaults/ACCESSIBILITY.bend`. Nothing
   moves by itself while reduce motion is on.
 - Every feature file has a `Limits now:` block that says what it does not
   do yet. Keep it true when you change the file.
@@ -60,39 +60,41 @@ Say which of these you read in this session and which you only remember.
 - Code, comments and documents are in English.
 - Names are Unreal's: Actor, Component, Vector, Quat, Transform, Box, Landscape,
   CharacterMovement. Without Unreal's F, U and A letters: they name a C++ base class, and a Bend
-  type has none. A component is one file in `engine/components/` and one line in its `Component`.
+  type has none. A component is one file in `Engine/Source/Runtime/Engine/Components/` and one line in its `Component`.
 
 ## Where things live
 
 | Folder | What it is | Ships inside a game |
 | --- | --- | --- |
-| `engine/` | The runtime, pure Bend: one folder per system (`core/` the classes, `components/` one file per component, `scene/`, `render/`, `anim/`, `physics/`, `terrain/`, `input/`, `play/`, `script/`), each with its laws | Yes |
-| `platform/web/` | The only JavaScript of the runtime: drawing, input, frames | Yes |
-| `editor/` | The editor: a tool | Never |
-| `tools/` | dev server, check, tests, importer | Never |
-| `projects/` | The engine's own test projects | No |
-| `docs/references/` | The sources each system was built from, with links and numbers | Never |
-| `mannequin/` | The standard character: its skeleton, helper rules, skin and laws | Yes, with its credit |
-| `library/` | The animation library: its catalog and each collection's motions, with credits | Yes, the clips a game uses |
+| `Engine/Source/Runtime/` | The runtime, pure Bend, one folder per system as Unreal's `Runtime/` modules: `Core/` (the classes), `Engine/Components/` (one file per component), `Engine/Scene/`, `Renderer/`, `Animation/`, `Physics/`, `Landscape/`, `Input/`, `Scripting/`, `Play/`, each with its laws | Yes |
+| `Engine/Source/Runtime/Platform/Web/` | The only JavaScript of the runtime: drawing, input, frames | Yes |
+| `Engine/Source/Editor/` | The editor: a tool | Never |
+| `Engine/Source/Programs/` | dev server, check, tests, importer; `Export/` the build tool | Never |
+| `Projects/` | The engine's own test projects | No |
+| `Tests/` | The numerical tests of every system | Never |
+| `Engine/Docs/` | The engine's documents | Never |
+| `Engine/Docs/references/` | The sources each system was built from, with links and numbers | Never |
+| `Engine/Content/Mannequin/` | The standard character: its skeleton, helper rules, skin and laws | Yes, with its credit |
+| `Engine/Content/Library/` | The animation library: its catalog and each collection's motions, with credits | Yes, the clips a game uses |
 | `refs/` | Third-party assets kept only for study (none now) | Never |
 
-- `platform/web/` imports nothing from `editor/`. The editor imports from
-  `platform/web/`.
+- `Engine/Source/Runtime/Platform/Web/` imports nothing from `Engine/Source/Editor/`. The editor imports from
+  `Engine/Source/Runtime/Platform/Web/`.
 - Nothing outside `refs/` imports from `refs/`. `bun run check` fails if
   anything does.
 
 ## The mannequin
 
-- `mannequin/` is the engine's standard character, as Manny and Quinn are
+- `Engine/Content/Mannequin/` is the engine's standard character, as Manny and Quinn are
   Unreal's: the engine opens with it, clips are made on it and shown on it,
   and other characters are checked against it and retargeted to it. This
   was decided by the project's owner; do not propose another one.
-- The rig standard is `engine/anim/skeleton.bend` (roles, slots, laws). The
+- The rig standard is `Engine/Source/Runtime/Animation/skeleton.bend` (roles, slots, laws). The
   mannequin is the character that keeps it; its rest pose is the T-pose
-  (`tests/mannequin/mannequin.bend`).
+  (`Tests/mannequin/mannequin.bend`).
 - It is content, not engine code: a game may bring its own character, if
   that character keeps the standard.
-- Its mesh and textures are third-party work (`mannequin/CREDITS.md`). The
+- Its mesh and textures are third-party work (`Engine/Content/Mannequin/CREDITS.md`). The
   credit goes wherever the mannequin goes.
 
 ## Dependencies from GitHub

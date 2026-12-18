@@ -15,7 +15,7 @@
 #   edge(from, to)       what the check says about one import: fine, owed, or blocked
 #   stowaways(files)     the files of a game's build whose layer never ships (export refuses them)
 #
-# The shell (tools/layers.ts) reads files and finds the imports; this file decides.
+# The shell (Engine/Source/Programs/layers.ts) reads files and finds the imports; this file decides.
 #
 # Limits now:
 # - Imports are found as text (`import ./x.bend`, `from "x"`, `import("x")`, `src="x"`): an import
@@ -26,24 +26,24 @@
 import Base
 
 type Layer is Data:
-  Layer.Engine{}            # engine/                  pure Bend runtime
-  Layer.PlatWeb{}           # platform/web/            the runtime's JavaScript: drawing, input, frames
-  Layer.Project{}           # projects/                the engine's own test games
+  Layer.Engine{}            # Engine/Source/Runtime/                  pure Bend runtime
+  Layer.PlatWeb{}           # Engine/Source/Runtime/Platform/Web/            the runtime's JavaScript: drawing, input, frames
+  Layer.Project{}           # Projects/                the engine's own test games
   Layer.Catalog{}           # PROJECT.bend             the list of projects
-  Layer.Mannequin{}         # mannequin/               the standard character (ships with its credit)
-  Layer.MannequinLaws{}     # mannequin/ laws and weights.bend (laws data only)
-  Layer.MannequinSource{}   # mannequin/source/, gltf/ the originals the importer converts
-  Layer.Library{}           # library/                 the animation library's motions
-  Layer.LibraryIndex{}      # library/catalog.bend     the editor's 42-clip catalog
-  Layer.LibrarySource{}     # library/*/source/        the originals
+  Layer.Mannequin{}         # Engine/Content/Mannequin/               the standard character (ships with its credit)
+  Layer.MannequinLaws{}     # Engine/Content/Mannequin/ laws and weights.bend (laws data only)
+  Layer.MannequinSource{}   # Engine/Content/Mannequin/source/, gltf/ the originals the importer converts
+  Layer.Library{}           # Engine/Content/Library/                 the animation library's motions
+  Layer.LibraryIndex{}      # Engine/Content/Library/catalog.bend     the editor's 42-clip catalog
+  Layer.LibrarySource{}     # Engine/Content/Library/*/source/        the originals
   Layer.UiKit{}             # node_modules/bend-ui/    Bend-UI
   Layer.GameGen{}           # .export/gen/             written by export for one game
-  Layer.Editor{}            # editor/ (its page: editor/index.html)
-  Layer.Export{}            # export/                  the build tool
+  Layer.Editor{}            # Engine/Source/Editor/ (its page: Engine/Source/Editor/index.html)
+  Layer.Export{}            # Engine/Source/Programs/Export/                  the build tool
   Layer.Rules{}             # LAYERS.bend              this file
-  Layer.Tools{}             # tools/, and the dev tools they drive (node_modules/playwright-core/)
-  Layer.Tests{}             # tests/, and every LAWS.bend and PROOF.bend
-  Layer.Docs{}              # docs/, docs/ARCHITECTURE.html, docs/EXPORT.html
+  Layer.Tools{}             # Engine/Source/Programs/, and the dev tools they drive (node_modules/playwright-core/)
+  Layer.Tests{}             # Tests/, and every LAWS.bend and PROOF.bend
+  Layer.Docs{}              # Engine/Docs/, Engine/Docs/ARCHITECTURE.html, Engine/Docs/EXPORT.html
   Layer.Refs{}              # refs/                    third-party study material, never shipped
   Layer.Outside{}           # a path no place names
 
@@ -51,30 +51,30 @@ type Place is Data:
   Place{prefix: String, layer: Layer, typed: Bool}
 
 def places() -> List<&2, Place>:
-  [Place{"mannequin/LAWS.bend", Layer.MannequinLaws{}, False{}},
-   Place{"mannequin/PROOF.bend", Layer.MannequinLaws{}, False{}},
-   Place{"mannequin/gen/weights.bend", Layer.MannequinLaws{}, True{}},
-   Place{"mannequin/source/", Layer.MannequinSource{}, False{}},
-   Place{"mannequin/gltf/", Layer.MannequinSource{}, False{}},
-   Place{"mannequin/", Layer.Mannequin{}, True{}},
-   Place{"library/catalog.bend", Layer.LibraryIndex{}, True{}},
-   Place{"library/quaternius/source/", Layer.LibrarySource{}, False{}},
-   Place{"library/", Layer.Library{}, True{}},
-   Place{"engine/", Layer.Engine{}, True{}},
-   Place{"platform/web/", Layer.PlatWeb{}, False{}},
-   Place{"projects/", Layer.Project{}, True{}},
+  [Place{"Engine/Content/Mannequin/LAWS.bend", Layer.MannequinLaws{}, False{}},
+   Place{"Engine/Content/Mannequin/PROOF.bend", Layer.MannequinLaws{}, False{}},
+   Place{"Engine/Content/Mannequin/gen/weights.bend", Layer.MannequinLaws{}, True{}},
+   Place{"Engine/Content/Mannequin/source/", Layer.MannequinSource{}, False{}},
+   Place{"Engine/Content/Mannequin/gltf/", Layer.MannequinSource{}, False{}},
+   Place{"Engine/Content/Mannequin/", Layer.Mannequin{}, True{}},
+   Place{"Engine/Content/Library/catalog.bend", Layer.LibraryIndex{}, True{}},
+   Place{"Engine/Content/Library/quaternius/source/", Layer.LibrarySource{}, False{}},
+   Place{"Engine/Content/Library/", Layer.Library{}, True{}},
+   Place{"Engine/Source/Runtime/Platform/Web/", Layer.PlatWeb{}, False{}},
+   Place{"Engine/Source/Runtime/", Layer.Engine{}, True{}},
+   Place{"Projects/", Layer.Project{}, True{}},
    Place{"PROJECT.bend", Layer.Catalog{}, True{}},
    Place{"node_modules/bend-ui/", Layer.UiKit{}, False{}},
    Place{".export/gen/", Layer.GameGen{}, False{}},
-   Place{"editor/", Layer.Editor{}, True{}},
-   Place{"export/", Layer.Export{}, True{}},
+   Place{"Engine/Source/Editor/", Layer.Editor{}, True{}},
+   Place{"Engine/Source/Programs/Export/", Layer.Export{}, True{}},
    Place{"LAYERS.bend", Layer.Rules{}, True{}},
-   Place{"tools/", Layer.Tools{}, False{}},
-   Place{"node_modules/playwright-core/", Layer.Tools{}, False{}},   # tools/shot.ts's browser; a dev dependency, never ships
-   Place{"tests/", Layer.Tests{}, True{}},
-   Place{"docs/", Layer.Docs{}, False{}},
-   Place{"docs/ARCHITECTURE.html", Layer.Docs{}, False{}},
-   Place{"docs/EXPORT.html", Layer.Docs{}, False{}},
+   Place{"Engine/Source/Programs/", Layer.Tools{}, False{}},
+   Place{"node_modules/playwright-core/", Layer.Tools{}, False{}},   # Engine/Source/Programs/shot.ts's browser; a dev dependency, never ships
+   Place{"Tests/", Layer.Tests{}, True{}},
+   Place{"Engine/Docs/", Layer.Docs{}, False{}},
+   Place{"Engine/Docs/ARCHITECTURE.html", Layer.Docs{}, False{}},
+   Place{"Engine/Docs/EXPORT.html", Layer.Docs{}, False{}},
    Place{"refs/", Layer.Refs{}, False{}}]
 
 def Layers.choose(hit: Bool, +here: Layer, +rest: Layer) -> Layer:
@@ -180,7 +180,7 @@ def Layer.name(l: Layer) -> String:
     case Layer.Engine{}:
       "engine"
     case Layer.PlatWeb{}:
-      "platform/web"
+      "Engine/Source/Runtime/Platform/Web"
     case Layer.Project{}:
       "projects"
     case Layer.Catalog{}:
@@ -235,7 +235,7 @@ def ships(l: Layer) -> Bool:
     case Layer.MannequinLaws{}:
       False{}
     case Layer.MannequinSource{}:
-      True{}      # the skin's two textures live in source/ (editor/main.js and export/needs.bend take
+      True{}      # the skin's two textures live in source/ (Engine/Source/Editor/main.js and Engine/Source/Programs/Export/needs.bend take
                   # them from there); only the files a game imports ship, never the whole folder
     case Layer.Library{}:
       True{}
@@ -339,11 +339,11 @@ type Debt is Data:
   Debt{from: String, to: String, why: String}
 
 def debts() -> List<&2, Debt>:
-  [Debt{"engine/scene/world.bend", "node_modules/bend-ui/TOKENS.bend",
-     "the grid's colors are Bend-UI tokens; move them into engine/core/color.bend or pass them in"},
-   Debt{"projects/water/water.bend", "node_modules/bend-ui/TOKENS.bend",
+  [Debt{"Engine/Source/Runtime/Engine/Scene/world.bend", "node_modules/bend-ui/TOKENS.bend",
+     "the grid's colors are Bend-UI tokens; move them into Engine/Source/Runtime/Core/color.bend or pass them in"},
+   Debt{"Projects/water/water.bend", "node_modules/bend-ui/TOKENS.bend",
      "the water's color is a Bend-UI token"},
-   Debt{".export/gen/", "editor/defaults/ACCESSIBILITY.bend",
+   Debt{".export/gen/", "Engine/Source/Editor/defaults/ACCESSIBILITY.bend",
      "every game reads the accessibility settings, which live in the editor's folder; they need a runtime home"}]
 
 def Debts.is(d: Debt, +from: String, +to: String) -> Bool:
@@ -453,9 +453,9 @@ def debt_lines() -> List<&2, String>: Debts.lines(debts())
 
 def Layer.is_refs(l: Layer) -> Bool: U32.is_eq(Layer.id(l), 18)
 
-# A text the runtime's JavaScript (platform/web/) may not write: the name of a shader's variable
+# A text the runtime's JavaScript (Engine/Source/Runtime/Platform/Web/) may not write: the name of a shader's variable
 # (u_ a uniform, a_ a vertex attribute, v_ what the vertex program hands to the fragment program).
-# The renderer names them (engine/render/) and the driver carries the names it is given
-# (docs/render-plan.md, R2), so a name in JavaScript is a rule written twice.
+# The renderer names them (Engine/Source/Runtime/Renderer/) and the driver carries the names it is given
+# (Engine/Docs/render-plan.md, R2), so a name in JavaScript is a rule written twice.
 def shader_name(+word: String) -> Bool:
   (String.starts_with(word, "u_") || String.starts_with(word, "a_") || String.starts_with(word, "v_"))

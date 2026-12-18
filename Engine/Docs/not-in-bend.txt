@@ -1,0 +1,52 @@
+What this engine runs that released Bend does not have
+======================================================
+
+The engine follows the latest Bend:
+  - ../bend (the clone beside this folder, the one bunfig.toml, Engine/Source/Programs/test.ts and export load)
+    tracks bendlang/bend main. Update it with:
+        git -C ../bend pull --ff-only
+  - the installed `bend` (~/.bend, used by `bun run check` and `bun run build`) is the latest
+    release. Update it with `bend update`.
+
+Each entry below is something the engine needs from ../bend that the latest release does not
+have yet. When a release carries it, the entry is deleted.
+
+
+1. Module-mode tree shaking (the .bend loader exports only a file's own defs)
+
+   What:     bend2/comp.ts, js_lib: in module mode a .bend file exports only its own defs; the
+             defs of the files it imports stay internal. One line:
+                 return done_live(t) && !t.b && t.x === 0 && io_base(FL.book, t.T) === null
+                   && !k.includes(":");
+   Upstream: https://github.com/bendlang/bend/pull/2224, merged into main on 2026-11-23, after
+             v2.0.40. Not in a release yet, so ../bend must be main, not the v2.0.40 tag.
+             (Before the merge the engine used caiodomingues/bend, branch
+             ogw/v2.0.40-treeshake; that fork is no longer needed.)
+   Evidence: https://github.com/caiodomingues/poc-bend-treeshake (Bend's own test corpus with
+             0 differences, other bundlers, this engine's tests, browser timings).
+
+   Why the engine needs it: released Bend exports every def of every imported file, so a page
+   that uses one clip of Engine/Content/Library/ ships all 42 clips. Measured on this engine (one clip):
+       bundle         1,893 KB gzip  ->  33.5 KB gzip
+       dev compile    3.1 s          ->  0.76 s
+       page ready on an emulated phone (CPU 4x slower, 1.6 Mbit/s): 10.2 s -> 0.52 s
+
+   What changes in behavior (both checked; neither is used by this engine):
+     - JS can no longer read an imported def through a module's default object
+       (Module["lib:name"]). Re-export it from the importing file instead:
+           def name() -> U32: Lib.name()
+     - An imported file's JS effect that nothing reachable uses is no longer loaded, so its
+       top-level code no longer runs at page load. Bend's own effects only register handlers.
+
+   Who uses it:
+     - bun run dev (bunfig.toml loads ../bend/bend2/main.ts) and Engine/Source/Programs/test.ts: yes.
+     - bun run export: yes, and it refuses to build without it (see Engine/Source/Programs/Export/).
+     - bun run check: no. It calls the installed `bend`, which only checks.
+     - bun run build (`bend index.html -o dist`): no. It runs the installed `bend`, so the
+       editor demo build is made with released Bend until a release carries #2224.
+
+   Check it:
+       grep -n 'k.includes(":")' ../bend/bend2/comp.ts      # one line in js_lib
+
+   Last checked: 2026-11-25, ../bend at 6180be5b (v2.0.40-67), installed bend 2.0.40;
+   `bun run check` passes (219 tests).

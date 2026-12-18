@@ -4,11 +4,11 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "dev": "bun tools/dev.ts",
-    "build": "bun tools/shaders/catalog.js && bun tools/project/files.js && bun tools/project/registry.js && bend editor/index.html -o dist",
-    "check": "bun tools/check.ts",
-    "test": "bun tools/test.ts",
-    "export": "bun export/cli.ts"
+    "dev": "bun Engine/Source/Programs/dev.ts",
+    "build": "bun Engine/Source/Programs/shaders/catalog.js && bun Engine/Source/Programs/project/files.js && bun Engine/Source/Programs/project/registry.js && bend Engine/Source/Editor/index.html -o dist",
+    "check": "bun Engine/Source/Programs/check.ts",
+    "test": "bun Engine/Source/Programs/test.ts",
+    "export": "bun Engine/Source/Programs/Export/cli.ts"
   },
   "dependencies": {
     "bend-ui": "https://codeload.github.com/isabellaherman/Bend-UI/tar.gz/28ad1471e01ee3c42fd9673488efbdc6cdd6ca59"
