@@ -35,7 +35,7 @@ def ticks(k: Nat, +s: S.Scene) -> S.Scene:
     case 0n:
       s
     case 1n+j:
-      ticks(j, Game.tick_with(~Arena.start, ~Arena.update, ~Arena.run, s, Loco.still(), [], []))
+      ticks(j, Game.frame_with(~Arena.start, ~Arena.update, ~Arena.call, ~Arena.declared, s, Loco.still(), [], []))
 
 # n actors, k ticks: the first actor's X after them (1 m per second of ticks), so the work is done.
 def run(+n: Nat, +k: Nat) -> F32:

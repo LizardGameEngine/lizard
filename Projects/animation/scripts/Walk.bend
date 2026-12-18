@@ -23,10 +23,10 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.both()
 
-# Once, on the first tick of Play, before the first update (Unity's Start).
-def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
-  (game_object, s)
+# Once, before its first update, when every script of the scene has woken (Unity's Start).
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)
 
-# Every tick, dt seconds long (1/60 s) (Unity's Update).
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
-  (game_object, s)
+# Every frame, dt seconds long (Unity's Update).
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)

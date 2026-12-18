@@ -18,8 +18,8 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.server()
 
-def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
-  (game_object, s)
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)
 
 def Target.hit(+s: State, +p: F32) -> State:
   State{hits, power} = s
@@ -39,5 +39,5 @@ def Target.all(gs: List<&2, Mail.Got>, +s: State) -> State:
     case Con{+h, t}:
       Target.all(t, Target.add(Mail.message(h), s))
 
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
-  (game_object, Target.all(Mail.received(game_object), s))
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Target.all(Mail.received(game_object), s))

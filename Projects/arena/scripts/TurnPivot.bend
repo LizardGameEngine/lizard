@@ -20,17 +20,17 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.both()
 
-def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
-  (game_object, s)
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)
 
-def TurnPivot.clicked(clicked: Bool, +game_object: GameObject.GameObject, s: State) -> GameObject.GameObject & State:
+def TurnPivot.clicked(clicked: Bool, +game_object: GameObject.GameObject, +script: Script.Script, s: State) -> GameObject.GameObject & Script.Script & State:
   match clicked:
     case False{}:
-      (game_object, s)
+      (game_object, script, s)
     case True{}:
       State{+target, angle} = s
       +next = (angle + 90.0 : F32)
-      (transform.setRotationOf(game_object, target, Q.from_degrees(V.Vector{0.0, next, 0.0})), State{target, next})
+      (transform.setRotationOf(game_object, target, Q.from_degrees(V.Vector{0.0, next, 0.0})), script, State{target, next})
 
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
-  TurnPivot.clicked(GameObject.clicked(game_object), game_object, s)
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
+  TurnPivot.clicked(GameObject.clicked(game_object), game_object, script, s)

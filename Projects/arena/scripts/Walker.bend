@@ -21,8 +21,8 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.both()
 
-def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
-  (game_object, s)
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)
 
 def Walker.is_ping(+m: Msg.Message) -> U32:
   match m:
@@ -38,6 +38,6 @@ def Walker.pings(gs: List<&2, Mail.Got>) -> U32:
     case Con{+h, t}:
       (Walker.is_ping(Mail.message(h)) + Walker.pings(t) : U32)
 
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   State{speed, pings} = s
-  (GameObject.moved(game_object, V.Vector{(speed * dt : F32), 0.0, 0.0}), State{speed, (pings + Walker.pings(Mail.received(game_object)) : U32)})
+  (GameObject.moved(game_object, V.Vector{(speed * dt : F32), 0.0, 0.0}), script, State{speed, (pings + Walker.pings(Mail.received(game_object)) : U32)})

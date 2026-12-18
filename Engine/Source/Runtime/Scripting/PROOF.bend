@@ -65,5 +65,3 @@ def Laws.a_message_to_a_tag_is_for_its_actors():
 def Laws.a_message_to_a_tag_is_for_no_other():
   {==}
 
-def Laws.actors_with_no_script_do_not_change(dt):
-  {==}

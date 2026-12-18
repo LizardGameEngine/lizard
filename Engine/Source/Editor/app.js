@@ -80,18 +80,19 @@ export function startEditor(opening, { skins = {}, camera = null, shaders = {}, 
     tick: (dt) => {
       if (Info.flying(defaults.state)) defaults.dispatch(Info.frame_event(dt));
       const reduce = Defaults.reduce_motion(still.matches);
-      if (Play.runs(session, reduce)) {
-        // The project's scripts run in Play's ticks (PROJECT.bend's frame); a page with no project
-        // (refs/) plays with none.
-        const began = performance.now();
-        session = project ? Project.frame(project, session, dt, reduce) : Play.frame(session, dt, reduce);
+      // The project's scripts run in Play's frame (PROJECT.bend's frame, then its looked, which
+      // moves the camera and ends the frame); a page with no project (refs/) plays with none.
+      const runs = Play.runs(session, reduce);
+      const began = performance.now();
+      if (runs) session = project ? Project.frame(project, session, dt, reduce) : Play.frame(session, dt, reduce);
+      session = project ? Project.looked(project, session, Info.cam(defaults.state), dt, reduce) : Play.looked(session, Info.cam(defaults.state), dt, reduce);
+      if (runs) {
         // How long that took is read like dt: whether it is too long is Bend's rule
         // (Engine/Source/Runtime/Play/authority.bend).
         session = Play.took(session, (performance.now() - began) / 1000, dt);
         moved(Play.shown(session));
         redraw();
       }
-      session = Play.looked(session, Info.cam(defaults.state), dt, reduce);
       if (Play.camera_moves(session)) redraw();
     },
   });

@@ -15,6 +15,8 @@
 #   closed(s, hs, f)                the end of the frame: what was destroyed is told (on_disable,
 #                                   on_destroy) and leaves, what was spawned comes in, and the
 #                                   messages sent in the frame are delivered, to be read in the next
+#   none(), is_open(f)              no frame; and whether one began and has not ended
+#   no_call, no_declared            what stands for a registry where there is no project
 #
 # `f` is the Frame: what the passes of a frame leave for its end. `hs` is what happened since the
 # last frame (a click). Which code a script's name runs is the project's: its registry's call and
@@ -91,6 +93,14 @@ type Frame is Data:
 # No frame is open.
 def none() -> Frame:
   Frame{False{}, [], [], []}
+
+# No scripts: a script's name runs nothing and declares nothing (a page with no project, and the
+# tests of what is not a script).
+def no_call(+name: String, +c: Life.Call, +game_object: GameObject.GameObject, +script: Sc.Script, +v: Val.Value) -> GameObject.GameObject & Sc.Script & Val.Value:
+  (game_object, script, v)
+
+def no_declared(+name: String) -> Life.Declared:
+  Life.Declared{[], False{}}
 
 # What one pass did: besides a Frame's, the writes to other actors, and whether a tick function ran.
 type Effects is Data:
@@ -675,7 +685,8 @@ def Sched.grouped(~call: @+name: String -> @+c: Life.Call -> @+game_object: Game
 
 # ---------- The end of a frame ----------
 
-def Sched.is_open(+f: Frame) -> Bool:
+# Did a frame begin, with its end still to run?
+def is_open(+f: Frame) -> Bool:
   Frame{o, _, _, _} = f
   o
 
@@ -767,7 +778,7 @@ def Sched.close(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameOb
 # messages sent are delivered. After it no frame is open (none()). A frame that is not open has no
 # end to run.
 def closed(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, +hs: List<&2, R.Happening>, +f: Frame) -> S.Scene:
-  Sched.close(~call, ~declared, Sched.is_open(f), s, hs, f)
+  Sched.close(~call, ~declared, is_open(f), s, hs, f)
 
 # Every script has woken: start, for the ones that have not started; and every switch is settled.
 def Sched.begun(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, r: S.Scene & Frame, +hs: List<&2, R.Happening>) -> S.Scene & Frame:
@@ -784,13 +795,23 @@ def Sched.open(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObj
     case True{}:
       Sched.first(~call, ~declared, Sched.begun(~call, ~declared, Sched.pass_if(~call, ~declared, Sched.needs(S.actors(s), Wake{}, s), s, Now{}, hs, Wake{}, Frame{True{}, [], [], []}), hs), hs, dt, per)
     case False{}:
-      (s, Frame{True{}, [], [], []})
+      (s, none())
 
 # The start of a frame of `dt` seconds. `f` is what the last frame left: its end is run first, if
 # it was not. `per`: in how many frames a held-back function runs once (1: the machine keeps up).
+# A scene with no script opens no frame.
 def opened(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, +per: U32, +f: Frame) -> S.Scene & Frame:
   +s0 = closed(~call, ~declared, s, hs, f)
   Sched.open(~call, ~declared, Sched.any(S.actors(s0)), s0, hs, dt, per)
+
+# The scene, and the frame, of what a frame's start (or a later part) gives.
+def scene_of(r: S.Scene & Frame) -> S.Scene:
+  (s, f) = r
+  s
+
+def frame_of(r: S.Scene & Frame) -> Frame:
+  (s, f) = r
+  f
 
 # One fixed step of `dt` seconds: every fixed_update.
 def stepped(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, +hs: List<&2, R.Happening>, +dt: F32, f: Frame) -> S.Scene & Frame:

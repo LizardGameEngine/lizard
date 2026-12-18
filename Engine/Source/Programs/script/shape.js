@@ -8,8 +8,10 @@
 //   fieldsOf(text)       a script's `type State is Data: State{...}`: its fields, each a name and a
 //                        kind (num, int, flag, text, vec, ref), or an error saying why not
 //   messagesOf(text)     a project's messages.bend `type Message is Data:` constructors, the same way
-//   stateCode(alias, k, fields)   the Bend that turns script k's State into a Value and back, and
-//                        runs its start and update for the engine (Engine/Source/Runtime/Scripting/run.bend)
+//   hooksOf(text)        which functions of the lifecycle a script defines
+//   stateCode(alias, k, fields, hooks)   the Bend that turns script k's State into a Value and back,
+//                        and calls its functions for the engine's scheduler
+//                        (Engine/Source/Runtime/Engine/Lifecycle/scheduler.bend)
 //   mailText(messages)   the project's messages_generated.bend: Mail.send, broadcast, received
 //
 // Bend checks everything written here when the project compiles, and Engine/Source/Programs/script/check.ts checks
@@ -19,6 +21,7 @@
 // Limits now:
 // - The declarations are read as text: the State and each Message constructor on one line, fields
 //   as `name: Type`. A State written over several lines is not read.
+// - Which functions a script has is read from its `def` lines, at the start of a line.
 
 // Which types a field may have, and the kind and the Value constructor of each, are Bend's to say
 // (Engine/Source/Runtime/Scripting/value.bend's field_kind, field_ctor and field_types). This file loads Bend's
@@ -91,17 +94,51 @@ const list = (xs) => `[${xs.join(", ")}]`;
 const valueOf = (f, x) => `Val.Value.${Val.field_ctor(f.kind)}{${x}}`;
 const readOf = (f, v) => `Val.${f.kind}(Val.at(${v}, ${str(f.name)}))`;
 
-// Script k (imported as `alias`): its State to a Value and back, its defaults, where it runs, and
-// one tick of it for the engine. Every def is named S<k>.<x>.
-export function stateCode(alias, k, fields) {
+// The functions of a script the engine calls: which of the lifecycle's it has, read from its defs.
+//   has(name)   does the script define this function?
+//   ticks       its tick functions, in the order of their slots
+export function hooksOf(text) {
+  const source = text.replace(/^\s*#.*$/gm, "");
+  const defs = [...source.matchAll(/^def[ \t]+([a-z_][A-Za-z0-9_]*)[ \t]*\(/gm)].map((m) => m[1]);
+  const has = (name) => defs.includes(name);
+  return { has, ticks: has("update") ? ["update"] : [] };
+}
+
+// A script that defines nothing the engine calls (a probe of the State alone).
+export const noHooks = { has: () => false, ticks: [] };
+
+// The calls of a script's stages (Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend's Call), and the function of
+// the script each one reaches, with what it is given after its fields.
+const CALLS = [
+  { pattern: "Create{}" },
+  { pattern: "Awake{}" },
+  { pattern: "Enable{}" },
+  { pattern: "Start{}", def: "start", more: "" },
+  { pattern: "Disable{}" },
+  { pattern: "Destroy{why}" },
+  { pattern: "Fixed{dt}" },
+];
+
+// Script k (imported as `alias`): its State to a Value and back, its defaults, and what the engine's
+// scheduler calls: one call of a stage (call), one tick function by its slot (frame), and what it
+// declares (declared). A function the script does not define is not called: the game object, the
+// script and the fields go through. Every def is named S<k>.<x>.
+export function stateCode(alias, k, fields, hooks) {
   const p = `S${k}`, T = `${alias}.State`;
   const xs = fields.map((_, i) => `a${i}`);
+  const given = "+game_object: GameObject.GameObject, +script: Script.Script, +v: Val.Value";
+  const back = "GameObject.GameObject & Script.Script & Val.Value";
+  const through = "(game_object, script, v)";
+  const stage = (c) => `    case Life.${c.pattern}:\n      ${c.def && hooks.has(c.def) ? `${p}.packed(${alias}.${c.def}(game_object, script, ${p}.from(v)${c.more}))` : through}`;
+  const slot = (name, i) => `    case ${i}:\n      ${p}.packed(${alias}.${name}(game_object, script, ${p}.from(v), dt))\n`;
+  const running = hooks.ticks.map((name, i) => `Tick.running(Tick.pre_physics(${str(name)}), ${i})`);
   return [
     `def ${p}.from(+v: Val.Value) -> ${T}:\n  ${T}{${fields.map((f) => readOf(f, "v")).join(", ")}}`,
     `def ${p}.to(+s: ${T}) -> Val.Value:\n  ${T}{${xs.join(", ")}} = s\n  Val.Value.Rec{${list(fields.map((f) => str(f.name)))}, ${list(fields.map((f, i) => valueOf(f, xs[i])))}}`,
-    `def ${p}.packed(r: GameObject.GameObject & ${T}) -> GameObject.GameObject & Val.Value:\n  (m, s) = r\n  (m, ${p}.to(s))`,
-    `def ${p}.started(r: GameObject.GameObject & ${T}, +dt: F32) -> GameObject.GameObject & ${T}:\n  (m, s) = r\n  ${alias}.update(m, s, dt)`,
-    `def ${p}.go(first: Bool, +game_object: GameObject.GameObject, +v: Val.Value, +dt: F32) -> GameObject.GameObject & Val.Value:\n  match first:\n    case True{}:\n      ${p}.packed(${p}.started(${alias}.start(game_object, ${p}.from(v)), dt))\n    case False{}:\n      ${p}.packed(${alias}.update(game_object, ${p}.from(v), dt))`,
+    `def ${p}.packed(r: GameObject.GameObject & Script.Script & ${T}) -> ${back}:\n  (g, sc, s) = r\n  (g, sc, ${p}.to(s))`,
+    `def ${p}.frame(slot: U32, ${given}, +dt: F32) -> ${back}:\n  match slot:\n${hooks.ticks.map(slot).join("")}    case _:\n      ${through}`,
+    `def ${p}.call(c: Life.Call, ${given}) -> ${back}:\n  match c:\n${CALLS.map(stage).join("\n")}\n    case Life.Frame{slot, dt}:\n      ${p}.frame(slot, game_object, script, v, dt)`,
+    `def ${p}.declared() -> Life.Declared:\n  Life.Declared{${list(running)}, False{}}`,
     `def ${p}.defaults() -> Val.Value:\n  ${p}.to(${alias}.initial())`,
   ].join("\n\n") + "\n";
 }

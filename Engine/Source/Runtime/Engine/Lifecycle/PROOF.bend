@@ -5,6 +5,8 @@ import ./LAWS.bend as Laws
 import ./tick_function.bend as Tick
 import ./lifecycle.bend as Life
 import ../../Scripting/script.bend as Script
+import ../Scene/scene.bend as S
+import ./scheduler.bend as Sched
 
 def Laws.the_groups_are_in_the_order_of_a_frame():
   {==}
@@ -77,3 +79,12 @@ def Laws.a_tick_off_leaves_the_script_on(x, name, to):
   match x:
     case Script.Script{e, t}:
       {==}
+
+def Laws.a_scene_with_no_script_opens_no_frame(dt, per):
+  {==}
+
+def Laws.actors_with_no_script_do_not_change(dt, per):
+  {==}
+
+def Laws.no_frame_has_no_end():
+  {==}

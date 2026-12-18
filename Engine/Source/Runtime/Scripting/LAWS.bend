@@ -10,7 +10,6 @@ import ./respond.bend as Resp
 import ./problem.bend as Pb
 import ./value.bend as Val
 import ./message.bend as Msg
-import ./run.bend as Run
 import ../Engine/Scene/id.bend as Id
 
 # LAW: when nothing happened, no rule does anything.
@@ -101,13 +100,3 @@ law a_message_to_a_tag_is_for_its_actors:
 # LAW: ...and for no actor without it.
 law a_message_to_a_tag_is_for_no_other:
   {Msg.is_for(ping(Msg.To.Tagged{"crowd"}), Id.Id{1, 0}, ["enemy"]) == False{} : Bool}
-
-# ---------- Attached scripts in a tick (Engine/Source/Runtime/Scripting/run.bend) ----------
-
-def plain() -> S.Scene:
-  S.scene([S.actor("a", Tr.identity(), S.Hidden{}), S.actor("b", Tr.identity(), S.Hidden{})])
-
-# LAW: actors with no script are what they were after the scripts' step.
-law actors_with_no_script_do_not_change:
-  for dt: F32
-  {Run.step(~Run.none, plain(), [], False{}, dt) == plain() : S.Scene}

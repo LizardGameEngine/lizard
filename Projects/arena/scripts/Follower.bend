@@ -25,31 +25,31 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.both()
 
-def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
-  (game_object, s)
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)
 
 # How much of the way to go in this tick: all of it when it is shorter than a step.
 def Follower.part(+far: F32, +step: F32) -> F32:
   F32.min(1.0, (step / F32.max(far, step) : F32))
 
-def Follower.hit(due: Bool, +game_object: GameObject.GameObject, +target: Id.Id, +speed: F32, +wait: F32) -> GameObject.GameObject & State:
+def Follower.hit(due: Bool, +game_object: GameObject.GameObject, +script: Script.Script, +target: Id.Id, +speed: F32, +wait: F32) -> GameObject.GameObject & Script.Script & State:
   match due:
     case True{}:
-      (Mail.send(game_object, target, Msg.Hit{speed}), State{target, speed, 1.0})
+      (Mail.send(game_object, target, Msg.Hit{speed}), script, State{target, speed, 1.0})
     case False{}:
-      (game_object, State{target, speed, wait})
+      (game_object, script, State{target, speed, wait})
 
-def Follower.there(near: Bool, +game_object: GameObject.GameObject, +target: Id.Id, +speed: F32, +wait: F32, +dt: F32) -> GameObject.GameObject & State:
+def Follower.there(near: Bool, +game_object: GameObject.GameObject, +script: Script.Script, +target: Id.Id, +speed: F32, +wait: F32, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   match near:
     case True{}:
-      Follower.hit(F32.is_le(wait, 0.0), game_object, target, speed, (wait - dt : F32))
+      Follower.hit(F32.is_le(wait, 0.0), game_object, script, target, speed, (wait - dt : F32))
     case False{}:
-      (game_object, State{target, speed, wait})
+      (game_object, script, State{target, speed, wait})
 
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   State{target, speed, wait} = s
   +here = GameObject.position(game_object)
   +to = World.position_of(GameObject.world(game_object), target, here)
   +far = V.dist(here, to)
   +moved = GameObject.moved(game_object, V.scale(V.sub(to, here), Follower.part(far, (speed * dt : F32))))
-  Follower.there((World.exists(GameObject.world(game_object), target) && F32.is_le(far, (speed * dt : F32))), moved, target, speed, wait, dt)
+  Follower.there((World.exists(GameObject.world(game_object), target) && F32.is_le(far, (speed * dt : F32))), moved, script, target, speed, wait, dt)

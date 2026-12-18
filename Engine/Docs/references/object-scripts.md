@@ -23,7 +23,9 @@ changed from the proposal above while building it:
 On 2026-12-18 `Me` was renamed, because the name did not say what it is: what a script receives
 is its game object, `GameObject.GameObject` (`Engine/Source/Runtime/Scripting/game_object.bend`, Unity's
 `gameObject`, Unreal's `GetOwner()`), and what is the script's own (where it runs) moved to
-`Engine/Source/Runtime/Scripting/script.bend`. Where this page says `Me` and `me.bend`, read those.
+`Engine/Source/Runtime/Scripting/script.bend`. Where this page says `Me` and `me.bend`, read those. `run.bend`
+is gone too: what is called on a script, and when, is the scheduler's
+(`Engine/Source/Runtime/Engine/Lifecycle/scheduler.bend`, `Engine/Docs/references/lifecycle.md`).
 
 Where each part is:
 

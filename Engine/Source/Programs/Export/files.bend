@@ -101,7 +101,7 @@ def scene_module(+slug: String, +scene: String) -> String:
     "def shown(+x: Play.Session) -> S.Scene: Play.shown(x)\n\n",
     "def took(+x: Play.Session, +spent: F32, +dt: F32) -> Play.Session: Play.took(x, spent, dt)\n\n",
     "def view(+x: Play.Session, +cam: Cam.Cam) -> Cam.Cam: Play.camera(x, cam)\n\n",
-    "def looked(+x: Play.Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Play.Session: Play.looked(x, cam, dt, reduce)\n\n",
+    "def looked(+x: Play.Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Play.Session: P.looked(P.preview(\"", slug, "\"), x, cam, dt, reduce)\n\n",
     "def camera_moves(+x: Play.Session) -> Bool: Play.camera_moves(x)\n\n",
     "def key(+x: Play.Session, +code: String, +down: Bool) -> Play.Session: Play.key(x, code, down)\n\n",
     "def focus(+x: Play.Session, +on: Bool) -> Play.Session: Play.focus(x, on)\n\n",

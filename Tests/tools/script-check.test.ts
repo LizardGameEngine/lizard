@@ -73,14 +73,18 @@ test("the registry leaves a script that does not compile out, and lists its prob
   }
 });
 
-// A script attached to actors (scripts/): its State, initial(), runs(), start(game_object, s), update(game_object, s, dt).
+// A script attached to actors (scripts/): its State, initial(), runs(), start(game_object, script, s), update(game_object, script, s, dt).
 const ME = "import Base\nimport ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject\nimport ../../../Engine/Source/Runtime/Scripting/script.bend as Script\nimport ../../../Engine/Source/Runtime/Core/vector.bend as V\n\n";
 const OBJECT = ME + "type State is Data:\n  State{speed: F32}\n\ndef initial() -> State:\n  State{1.0}\n\ndef runs() -> Script.Runs:\n  Script.both()\n\n" +
-  "def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:\n  (game_object, s)\n\ndef update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:\n  State{v} = s\n  (GameObject.moved(game_object, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})\n";
+  "def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n\ndef update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:\n  State{v} = s\n  (GameObject.moved(game_object, V.Vector{(v * dt : F32), 0.0, 0.0}), script, State{v})\n";
 const attached = (text: string) => checkScript("animation", "Mover", text);
 
 test("an attached script that keeps its shape has no problem", async () => {
   expect(await attached(OBJECT)).toBeNull();
+});
+
+test("a script that defines no start is not asked for one", async () => {
+  expect(await attached(OBJECT.replace("def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n\n", ""))).toBeNull();
 });
 
 test("a field of a kind the engine cannot keep is a shape error on the State's line", async () => {
@@ -96,7 +100,7 @@ test("an attached script without runs says what the engine calls", async () => {
 });
 
 test("an update with the old shape (a system's) is marked on its def", async () => {
-  const p = await attached(OBJECT.replace("def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:\n  State{v} = s\n  (GameObject.moved(game_object, V.Vector{(v * dt : F32), 0.0, 0.0}), State{v})", "def update(+s: State, +dt: F32) -> State:\n  s"));
+  const p = await attached(OBJECT.replace("def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:\n  State{v} = s\n  (GameObject.moved(game_object, V.Vector{(v * dt : F32), 0.0, 0.0}), script, State{v})", "def update(+s: State, +dt: F32) -> State:\n  s"));
   expect(p).toMatchObject({ kind: "shape", line: 18 });
-  expect(p!.text).toContain("def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State");
+  expect(p!.text).toContain("def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State");
 });

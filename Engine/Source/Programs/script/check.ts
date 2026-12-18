@@ -2,7 +2,8 @@
 //
 // A project has two kinds of script (Engine/Source/Programs/project/registry.js):
 //   scripts/<Name>.bend   a script attached to actors (Engine/Source/Runtime/Scripting/game_object.bend): its State, initial(),
-//                         runs(), start(game_object, s) and update(game_object, s, dt)
+//                         runs(), and the functions of its lifecycle that it defines, as
+//                         start(game_object, script, s) and update(game_object, script, s, dt)
 //   systems/<Name>.bend   a system over the whole scene: start(s) and update(s, dt)
 //
 // A script is checked as the engine will use it. Its text goes to a draft beside a probe, and the
@@ -46,7 +47,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { ROOT } from "../layers";
-import { fieldsOf, stateCode } from "./shape.js";
+import { fieldsOf, hooksOf, stateCode } from "./shape.js";
 
 export type Kind = "syntax" | "import" | "type" | "shape" | "unfinished";
 export type Problem = { kind: Kind; line: number; col: number; len: number; text: string; where: string };
@@ -68,8 +69,8 @@ export function scriptContract(dir: Folder, text: string): Folder {
 const SHAPE: Record<string, string> = {
   "systems.start": "def start(+s: S.Scene) -> S.Scene",
   "systems.update": "def update(+s: S.Scene, +dt: F32) -> S.Scene",
-  "scripts.start": "def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State",
-  "scripts.update": "def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State",
+  "scripts.start": "def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
+  "scripts.update": "def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
   "scripts.initial": "def initial() -> State",
   "scripts.runs": "def runs() -> Script.Runs",
   "scripts.State": "type State is Data: with State{...} on the next line",
@@ -92,15 +93,17 @@ function systemProbe(name: string): string {
 }
 
 // The probe for an attached script: the registry's own code for it (Engine/Source/Programs/script/shape.js).
-function scriptProbe(name: string, fields: Array<{ name: string; kind: string }>): string {
+function scriptProbe(name: string, fields: Array<{ name: string; kind: string }>, hooks: { has: (name: string) => boolean; ticks: string[] }): string {
   return [
     "import Base",
     "import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject",
     "import ../../../Engine/Source/Runtime/Scripting/script.bend as Script",
     "import ../../../Engine/Source/Runtime/Scripting/value.bend as Val",
+    "import ../../../Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend as Life",
+    "import ../../../Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend as Tick",
     `import ./${name}.bend as Script0`,
     "",
-    stateCode("Script0", 0, fields),
+    stateCode("Script0", 0, fields, hooks),
     "def Probe.runs() -> Script.Runs:",
     "  Script0.runs()",
     "",
@@ -113,11 +116,9 @@ function defAt(probe: string, line: number, folder: Folder): string {
   const last = [...lines].reverse().find((l) => l.startsWith("def "));
   const d = last ? /^def ([A-Za-z0-9_.]+)/.exec(last)![1]! : "";
   if (folder === "systems") return d === "Probe.update" ? "update" : "start";
-  if (d.endsWith(".started") || d.endsWith(".packed")) return "update";
-  if (d.endsWith(".go")) return /\.start\(/.test(probe.split("\n")[line - 1] ?? "") ? "start" : "update";
-  if (d.endsWith(".defaults")) return "initial";
-  if (d === "Probe.runs") return "runs";
-  return "State";
+  // The function of the script the probe's line calls; a line that calls none is about the State.
+  const called = /\bScript0\.([a-z_][A-Za-z0-9_]*)\(/.exec(probe.split("\n")[line - 1] ?? "");
+  return called ? called[1]! : "State";
 }
 
 // Line and column (from 1) of an offset in a text, and how much of that line to mark.
@@ -191,7 +192,7 @@ async function checkNow(folder: string, name: string, text: string, kindOf: Fold
       const at = r.line ? place(text, text.split("\n").slice(0, r.line - 1).join("\n").length + (r.line > 1 ? 1 : 0), text.length) : { line: 0, col: 0, len: 0 };
       return { kind: "shape", line: at.line, col: r.line ? 1 : 0, len: r.line ? Math.max(1, (text.split("\n")[r.line - 1] ?? "").length) : 0, text: r.error, where: "" };
     }
-    probe = scriptProbe(name, r.fields!);
+    probe = scriptProbe(name, r.fields!, hooksOf(text));
   } else {
     probe = systemProbe(name);
   }

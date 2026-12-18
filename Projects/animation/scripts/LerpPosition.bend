@@ -20,8 +20,8 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.both()
 
-def start(+game_object: GameObject.GameObject, +state: State) -> GameObject.GameObject & State:
-  (game_object, state)
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +state: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, state)
 
 # Lerp by the fraction of the remaining distance covered in this tick. Assign the
 # target exactly when the step reaches it, including when the object is already there.
@@ -32,10 +32,10 @@ def LerpPosition.next(reaches: Bool, +here: V.Vector, +target: V.Vector, +step: 
     case False{}:
       V.add(here, V.scale(V.sub(target, here), (step / remaining : F32)))
 
-def update(+game_object: GameObject.GameObject, +state: State, +dt: F32) -> GameObject.GameObject & State:
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +state: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   State{+target, +speed} = state
   +here = GameObject.position(game_object)
   +remaining = V.dist(here, target)
   +step = (F32.max(speed, 0.0) * F32.max(dt, 0.0) : F32)
   +position = LerpPosition.next(F32.is_le(remaining, step), here, target, step, remaining)
-  (GameObject.with_place(game_object, Tr.with_position(GameObject.place(game_object), position)), state)
+  (GameObject.with_place(game_object, Tr.with_position(GameObject.place(game_object), position)), script, state)

@@ -19,17 +19,17 @@ def initial() -> State:
 def runs() -> Script.Runs:
   Script.server()
 
-def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:
-  (game_object, s)
+def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, s)
 
-def Beacon.tick(due: Bool, +game_object: GameObject.GameObject, +every: F32, +left: F32) -> GameObject.GameObject & State:
+def Beacon.tick(due: Bool, +game_object: GameObject.GameObject, +script: Script.Script, +every: F32, +left: F32) -> GameObject.GameObject & Script.Script & State:
   match due:
     case True{}:
-      (Mail.broadcast(game_object, "crowd", Msg.Ping{}), State{every, every})
+      (Mail.broadcast(game_object, "crowd", Msg.Ping{}), script, State{every, every})
     case False{}:
-      (game_object, State{every, left})
+      (game_object, script, State{every, left})
 
-def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:
+def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
   State{every, left} = s
   +now = (left - dt : F32)
-  Beacon.tick(F32.is_le(now, 0.0), game_object, every, now)
+  Beacon.tick(F32.is_le(now, 0.0), game_object, script, every, now)

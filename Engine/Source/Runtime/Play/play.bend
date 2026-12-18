@@ -16,8 +16,19 @@
 # The session is what Engine/Source/Runtime/Platform/Web/ and the editor hold; they ask it what to draw (shown) and
 # hand it the keys and the frames.
 #
-# A project's scripts are passed to frame_with and step_with as templates (PROJECT.bend does it
-# for each project): the session holds data only, and a script is code.
+# A project's scripts are passed to frame_with, looked_with and step_with as templates (PROJECT.bend
+# does it for each project): the session holds data only, and a script is code.
+#
+# A frame of Play, for the scripts attached to actors (Engine/Source/Runtime/Engine/Lifecycle/scheduler.bend):
+#
+#   frame_with    the frame opens (the new scripts wake and start, PrePhysics runs), then the fixed
+#                 ticks the clock asks for (none, one or several: Engine/Source/Runtime/Play/game.bend), then
+#                 DuringPhysics and PostPhysics
+#   looked_with   the camera moves, then PostUpdateWork runs and the frame ends (what was destroyed
+#                 leaves, what was spawned comes in, the messages are delivered)
+#
+# A script's update is given the frame's length, never more than the ticks one frame may run
+# (Engine/Source/Runtime/Play/tick.bend's most). Step runs one whole frame, one tick long.
 #
 # The session also holds what the camera sees from behind the character (Engine/Source/Runtime/Play/follow.bend): looked()
 # moves it on once a frame, camera() says what is drawn.
@@ -32,6 +43,9 @@
 #   bring its own yet.
 # - There is no "keep the changes made in Play" (Unreal's Keep Simulation Changes).
 # - A click is heard only while playing, not while paused.
+# - Stop drops the running scene without telling its scripts (no on_disable, no on_destroy).
+# - A page that never calls looked_with runs no PostUpdateWork: the frame's end is then run when
+#   the next frame opens.
 
 import Base
 import ../Engine/Scene/scene.bend as S
@@ -40,8 +54,10 @@ import ../Input/actions.bend as Act
 import ../Animation/locomotion.bend as Loco
 import ./tick.bend as Tick
 import ./game.bend as Game
-import ../Scripting/run.bend as Sr
+import ../Engine/Lifecycle/scheduler.bend as Sched
+import ../Engine/Lifecycle/lifecycle.bend as Life
 import ../Scripting/game_object.bend as GameObject
+import ../Scripting/script.bend as Sc
 import ../Scripting/value.bend as Val
 import ../Scripting/rule.bend as R
 import ../Scripting/problem.bend as Pb
@@ -58,26 +74,50 @@ type Mode is Data:
   Mode.Playing{}
   Mode.Paused{}
 
-# The scene's rules (Engine/Source/Runtime/Scripting/rule.bend), and what happened since the last tick for them to
-# answer: a click, or Play starting.
+# The scene's rules (Engine/Source/Runtime/Scripting/rule.bend); what happened since the last tick for them to
+# answer (pending: a click, or Play starting); the clicks since the last frame ended, for the
+# scripts attached to actors (clicks); and the frame the scheduler has open (frame).
 type Script is Data:
-  Script{rules: List<&2, R.Rule>, pending: List<&2, R.Happening>}
+  Script{rules: List<&2, R.Rule>, pending: List<&2, R.Happening>, clicks: List<&2, R.Happening>, frame: Sched.Frame}
 
 def Play.started(+sc: Script) -> Script:
-  Script{rs, _} = sc
-  Script{rs, [R.Happening.Started{}]}
+  Script{rs, _, _, _} = sc
+  Script{rs, [R.Happening.Started{}], [], Sched.none()}
+
+# Stop: nothing is pending, and no frame is open.
+def Play.stopped(+sc: Script) -> Script:
+  Script{rs, _, _, _} = sc
+  Script{rs, [], [], Sched.none()}
 
 def Play.cleared(+sc: Script) -> Script:
-  Script{rs, _} = sc
-  Script{rs, []}
+  Script{rs, _, cl, f} = sc
+  Script{rs, [], cl, f}
 
 def Play.rules_of(+sc: Script) -> List<&2, R.Rule>:
-  Script{rs, _} = sc
+  Script{rs, _, _, _} = sc
   rs
 
 def Play.pending_of(+sc: Script) -> List<&2, R.Happening>:
-  Script{_, hs} = sc
+  Script{_, hs, _, _} = sc
   hs
+
+def Play.clicks_of(+sc: Script) -> List<&2, R.Happening>:
+  Script{_, _, cl, _} = sc
+  cl
+
+def Play.frame_of(+sc: Script) -> Sched.Frame:
+  Script{_, _, _, f} = sc
+  f
+
+# The frame the scheduler left open, kept for the frame's end.
+def Play.framed(+sc: Script, +f: Sched.Frame) -> Script:
+  Script{rs, hs, cl, _} = sc
+  Script{rs, hs, cl, f}
+
+# The frame ended: its clicks were seen, and no frame is open.
+def Play.ended(+sc: Script) -> Script:
+  Script{rs, hs, _, _} = sc
+  Script{rs, hs, [], Sched.none()}
 
 def Play.later(hs: List<&2, R.Happening>, +h: R.Happening) -> List<&2, R.Happening>:
   match hs:
@@ -87,15 +127,15 @@ def Play.later(hs: List<&2, R.Happening>, +h: R.Happening) -> List<&2, R.Happeni
       x <> Play.later(t, h)
 
 def Play.happened(+sc: Script, +h: R.Happening) -> Script:
-  Script{rs, hs} = sc
-  Script{rs, Play.later(hs, h)}
+  Script{rs, hs, cl, f} = sc
+  Script{rs, Play.later(hs, h), Play.later(cl, h), f}
 
 type Session is Data:
   Session{mode: Mode, edited: S.Scene, running: S.Scene, keys: Kb.Keyboard, clock: Tick.Clock, contexts: List<&2, Act.Context>, script: Script, sight: Fo.Sight, server: Auth.Server}
 
 # A scene, being edited.
 def edit(+s: S.Scene) -> Session:
-  Session{Mode.Edit{}, s, s, Kb.empty(), Tick.zero(), [Loco.context()], Script{[], []}, Fo.start(), Auth.none()}
+  Session{Mode.Edit{}, s, s, Kb.empty(), Tick.zero(), [Loco.context()], Script{[], [], [], Sched.none()}, Fo.start(), Auth.none()}
 
 def mode(+x: Session) -> Mode:
   Session{m, _, _, _, _, _, _, _, _} = x
@@ -158,7 +198,7 @@ def start(+x: Session) -> Session:
 # Stop: the copy is dropped; the edited scene is back.
 def stop(+x: Session) -> Session:
   Session{_, e, _, _, _, cs, sc, _, _} = x
-  Session{Mode.Edit{}, e, e, Kb.empty(), Tick.zero(), cs, Play.cleared(sc), Fo.start(), Auth.none()}
+  Session{Mode.Edit{}, e, e, Kb.empty(), Tick.zero(), cs, Play.stopped(sc), Fo.start(), Auth.none()}
 
 def Play.paused(m: Mode) -> Mode:
   match m:
@@ -228,21 +268,26 @@ def to_mode_checked(+x: Session, +want: U32, ps: List<&2, Pb.Problem>) -> Sessio
 # ---------- Ticks ----------
 
 type Run is Data:
-  Run{scene: S.Scene, keys: Kb.Keyboard, server: Auth.Server}
+  Run{scene: S.Scene, keys: Kb.Keyboard, server: Auth.Server, frame: Sched.Frame}
+
+def Play.ticked(r: S.Scene & Sched.Frame, +k: Kb.Keyboard, +v: Auth.Server) -> Run:
+  (s, f) = r
+  Run{s, k, v, f}
 
 # `n` ticks: each reads the actions, as seen along `ahead` (where the camera looked in the last
 # frame), and what was pressed is seen by the first tick only.
-# What happened is answered by the first tick only, as what was pressed is.
-# The project's scripts run in each tick (Engine/Source/Runtime/Play/game.bend's tick_at): start and update
-# are passed down as templates. When the machine fell behind, far characters walk less often
+# What happened is answered by the first tick only, as what was pressed is; the frame's clicks
+# (`cl`) reach the scripts in every tick.
+# The project's systems and scripts run in each tick (Engine/Source/Runtime/Play/game.bend's tick_at): they are
+# passed down as templates. When the machine fell behind, far characters walk less often
 # (Engine/Source/Runtime/Play/authority.bend).
-def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, n: Nat, +r: Run, +ahead: V.Vector, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>) -> Run:
+def Play.ticks(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, n: Nat, +r: Run, +ahead: V.Vector, +cs: List<&2, Act.Context>, +rs: List<&2, R.Rule>, +hs: List<&2, R.Happening>, +cl: List<&2, R.Happening>) -> Run:
   match n:
     case 0n:
       r
     case 1n+p:
-      Run{+s, k, +v} = r
-      Play.ticks(~start, ~update, ~run, p, Run{Game.tick_at(~start, ~update, ~run, s, Loco.read(k, cs, ahead), rs, hs, v), Kb.ticked(k), Auth.ticked(v, s)}, ahead, cs, rs, [])
+      Run{+s, +k, +v, f} = r
+      Play.ticks(~start, ~update, ~call, ~declared, p, Play.ticked(Game.tick_at(~start, ~update, ~call, ~declared, s, Loco.read(k, cs, ahead), rs, hs, cl, v, f), Kb.ticked(k), Auth.ticked(v, s)), ahead, cs, rs, [], cl)
 
 # After the ticks of a frame: what happened was answered by the first tick, if one ran; a frame
 # that ran no tick keeps it for the next.
@@ -254,22 +299,49 @@ def Play.answered(ran: Bool, +sc: Script) -> Script:
       sc
 
 def Play.run_of(+r: Run, +x: Session, +c: Tick.Clock, +ran: Bool) -> Session:
-  Run{s, k, v} = r
+  Run{s, k, v, f} = r
   Session{m, e, _, _, _, cs, sc, si, _} = x
-  Session{m, e, s, k, c, cs, Play.answered(ran, sc), si, v}
+  Session{m, e, s, k, c, cs, Play.framed(Play.answered(ran, sc), f), si, v}
 
-# Step: exactly one tick, while paused.
-def Play.stepped(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, paused: Bool, +x: Session) -> Session:
+# The frame's fixed steps are done: DuringPhysics, whose scripts read the scene as it was `before`
+# them, and PostPhysics.
+def Play.simulated(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +before: S.Scene, +r: Run, +cl: List<&2, R.Happening>) -> Run:
+  Run{s, k, v, f} = r
+  Play.ticked(Sched.simulated(~call, ~declared, before, s, cl, f), k, v)
+
+# A frame from where the scheduler opened it (`o`): its `n` ticks, then the groups after them.
+def Play.physics(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, n: Nat, o: S.Scene & Sched.Frame, +k: Kb.Keyboard, +v: Auth.Server, +ahead: V.Vector, +cs: List<&2, Act.Context>, +sc: Script) -> Run:
+  (+s, f) = o
+  Play.simulated(~call, ~declared, s, Play.ticks(~start, ~update, ~call, ~declared, n, Run{s, k, v, f}, ahead, cs, Play.rules_of(sc), Play.pending_of(sc), Play.clicks_of(sc)), Play.clicks_of(sc))
+
+def Play.ended_scene(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, r: S.Scene & Sched.Frame, +cl: List<&2, R.Happening>) -> S.Scene:
+  (+s, f) = r
+  Sched.closed(~call, ~declared, s, cl, f)
+
+# PostUpdateWork, and the end of the frame.
+def Play.finished(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +s: S.Scene, +cl: List<&2, R.Happening>, f: Sched.Frame) -> S.Scene:
+  Play.ended_scene(~call, ~declared, Sched.late(~call, ~declared, s, cl, f), cl)
+
+def Play.whole(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +r: Run, +cl: List<&2, R.Happening>) -> Run:
+  Run{s, k, v, f} = r
+  Run{Play.finished(~call, ~declared, s, cl, f), k, v, Sched.none()}
+
+# The length of a frame as the scripts are given it: never more than the ticks one frame may run.
+def Play.frame_dt(+dt: F32) -> F32:
+  F32.min(dt, (U32.to_f32(Tick.most()) * Tick.step() : F32))
+
+# Step: exactly one frame, one tick long, while paused. The camera stands, so the frame ends here.
+def Play.stepped(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, paused: Bool, +x: Session) -> Session:
   match paused:
     case True{}:
       Session{m, e, r, k, c, cs, sc, si, v} = x
-      Play.run_of(Play.ticks(~start, ~update, ~run, 1n, Run{r, k, v}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, c, True{})
+      Play.run_of(Play.whole(~call, ~declared, Play.physics(~start, ~update, ~call, ~declared, 1n, Sched.opened(~call, ~declared, r, Play.clicks_of(sc), Tick.step(), 1, Play.frame_of(sc)), k, v, Fo.ahead(si), cs, sc), Play.clicks_of(sc)), x, c, True{})
     case False{}:
       x
 
 # Step, with a project's scripts (PROJECT.bend's step passes them).
-def step_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +x: Session) -> Session:
-  Play.stepped(~start, ~update, ~run, is_paused(x), x)
+def step_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +x: Session) -> Session:
+  Play.stepped(~start, ~update, ~call, ~declared, is_paused(x), x)
 
 def Play.no_start(+s: S.Scene) -> S.Scene:
   s
@@ -279,7 +351,7 @@ def Play.no_update(+s: S.Scene, +dt: F32) -> S.Scene:
 
 # Step, with no scripts.
 def step(+x: Session) -> Session:
-  step_with(~Play.no_start, ~Play.no_update, ~Sr.none, x)
+  step_with(~Play.no_start, ~Play.no_update, ~Sched.no_call, ~Sched.no_declared, x)
 
 # The editor's clock while editing (what the editor did before Play existed): characters'
 # clocks run only when motion is allowed, or when someone pressed Play on a clip.
@@ -287,12 +359,13 @@ def Play.edit_frame(+s: S.Scene, +dt: F32, +reduce: Bool) -> S.Scene:
   S.play(S.advance(s, dt, reduce), dt, reduce)
 
 # A frame may be drawn before the first tick runs (a fast screen has more frames than ticks), so a
-# character the scene left inside a hill is put on it before the ticks.
-def Play.playing_frame(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +x: Session, +dt: F32) -> Session:
+# character the scene left inside a hill is put on it before the ticks. The frame is left open:
+# looked_with runs its end.
+def Play.playing_frame(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +x: Session, +dt: F32) -> Session:
   Session{m, e, r, k, c, cs, sc, si, v} = x
   +now = Tick.advance(c, dt)
   +n = Tick.steps(now)
-  Play.run_of(Play.ticks(~start, ~update, ~run, U32.to_nat(n), Run{Loco.landed(r), k, v}, Fo.ahead(si), cs, Play.rules_of(sc), Play.pending_of(sc)), x, Tick.spent(now, n), U32.is_gt(n, 0))
+  Play.run_of(Play.physics(~start, ~update, ~call, ~declared, U32.to_nat(n), Sched.opened(~call, ~declared, Loco.landed(r), Play.clicks_of(sc), Play.frame_dt(dt), Auth.per(v), Play.frame_of(sc)), k, v, Fo.ahead(si), cs, sc), x, Tick.spent(now, n), U32.is_gt(n, 0))
 
 def Play.edit_of(+x: Session, +dt: F32, +reduce: Bool) -> Session:
   Session{m, e, _, k, c, cs, sc, si, v} = x
@@ -300,22 +373,22 @@ def Play.edit_of(+x: Session, +dt: F32, +reduce: Bool) -> Session:
   Session{m, s, s, k, c, cs, sc, si, v}
 
 # One browser frame of `dt` seconds.
-def Play.frame_in(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, m: Mode, +x: Session, +dt: F32, +reduce: Bool) -> Session:
+def Play.frame_in(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, m: Mode, +x: Session, +dt: F32, +reduce: Bool) -> Session:
   match m:
     case Mode.Edit{}:
       Play.edit_of(x, dt, reduce)
     case Mode.Playing{}:
-      Play.playing_frame(~start, ~update, ~run, x, dt)
+      Play.playing_frame(~start, ~update, ~call, ~declared, x, dt)
     case Mode.Paused{}:
       x
 
 # One browser frame, with a project's scripts (PROJECT.bend's frame passes them).
-def frame_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~run: @+name: String -> @+first: Bool -> @+game_object: GameObject.GameObject -> @+v: Val.Value -> @+dt: F32 -> GameObject.GameObject & Val.Value, +x: Session, +dt: F32, +reduce: Bool) -> Session:
-  Play.frame_in(~start, ~update, ~run, mode(x), x, dt, reduce)
+def frame_with(~start: @+s: S.Scene -> S.Scene, ~update: @+s: S.Scene -> @+dt: F32 -> S.Scene, ~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +x: Session, +dt: F32, +reduce: Bool) -> Session:
+  Play.frame_in(~start, ~update, ~call, ~declared, mode(x), x, dt, reduce)
 
 # One browser frame, with no scripts.
 def frame(+x: Session, +dt: F32, +reduce: Bool) -> Session:
-  frame_with(~Play.no_start, ~Play.no_update, ~Sr.none, x, dt, reduce)
+  frame_with(~Play.no_start, ~Play.no_update, ~Sched.no_call, ~Sched.no_declared, x, dt, reduce)
 
 # Does a frame change what is drawn? Then the page draws every frame.
 def Play.runs_in(m: Mode, +x: Session, +reduce: Bool) -> Bool:
@@ -380,7 +453,7 @@ def rules(+x: Session) -> List<&2, R.Rule>:
 # The scene's rules (a project's, Engine/Source/Runtime/Scripting/rule.bend).
 def with_rules(+x: Session, +rs: List<&2, R.Rule>) -> Session:
   Session{m, e, r, k, c, cs, sc, si, v} = x
-  Session{m, e, r, k, c, cs, Script{rs, Play.pending_of(sc)}, si, v}
+  Session{m, e, r, k, c, cs, Script{rs, Play.pending_of(sc), Play.clicks_of(sc), Play.frame_of(sc)}, si, v}
 
 def Play.add(+x: Session, +h: R.Happening) -> Session:
   Session{m, e, r, k, c, cs, sc, si, v} = x
@@ -468,6 +541,24 @@ def Play.looked_in(editing: Bool, +x: Session, +cam: Cam.Cam, +dt: F32, +reduce:
 # Called once a frame, after the scene moved and before it is drawn.
 def looked(+x: Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Session:
   Play.looked_in(is_editing(x), x, cam, dt, reduce)
+
+def Play.frame_in_session(+x: Session) -> Sched.Frame:
+  Session{_, _, _, _, _, _, sc, _, _} = x
+  Play.frame_of(sc)
+
+def Play.closing(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, open: Bool, +x: Session) -> Session:
+  match open:
+    case True{}:
+      Session{m, e, r, k, c, cs, sc, si, v} = x
+      Session{m, e, Play.finished(~call, ~declared, r, Play.clicks_of(sc), Play.frame_of(sc)), k, c, cs, Play.ended(sc), si, v}
+    case False{}:
+      x
+
+# looked, with a project's scripts (PROJECT.bend's looked passes them): after the camera moved,
+# PostUpdateWork runs and the frame ends. With no frame open (editing, paused), it is looked.
+def looked_with(~call: @+name: String -> @+c: Life.Call -> @+game_object: GameObject.GameObject -> @+script: Sc.Script -> @+v: Val.Value -> GameObject.GameObject & Sc.Script & Val.Value, ~declared: @+name: String -> Life.Declared, +x: Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Session:
+  +seen = looked(x, cam, dt, reduce)
+  Play.closing(~call, ~declared, Sched.is_open(Play.frame_in_session(seen)), seen)
 
 # Is the camera moving with the scene standing still (paused)? Then it is drawn again.
 def camera_moves(+x: Session) -> Bool:

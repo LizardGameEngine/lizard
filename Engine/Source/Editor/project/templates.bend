@@ -54,6 +54,8 @@ def script(+name: String) -> List<&2, Written>:
     "# GameObject.turned(game_object, a), GameObject.tags(game_object), GameObject.clicked(game_object).\n",
     "# GameObject.world(game_object) is the World at the start of the tick, to read the others, never\n",
     "# to change them (Engine/Source/Runtime/Scripting/world.bend: position_of, first_named, tagged).\n",
+    "# Script (Engine/Source/Runtime/Scripting/script.bend) is this script itself: Script.set_enabled(script, on)\n",
+    "# turns it on or off, and the actor goes on.\n",
     "# To talk to them, declare the project's messages in ../messages.bend and import it with\n",
     "# ../messages_generated.bend as Mail: Mail.send, Mail.broadcast, Mail.received.\n\n",
     "import Base\n",
@@ -68,12 +70,12 @@ def script(+name: String) -> List<&2, Written>:
     "# Where it runs in a game served over a network: Script.server(), Script.client() or Script.both().\n",
     "def runs() -> Script.Runs:\n",
     "  Script.both()\n\n",
-    "# Once, on the first tick of Play, before the first update (Unity's Start).\n",
-    "def start(+game_object: GameObject.GameObject, +s: State) -> GameObject.GameObject & State:\n",
-    "  (game_object, s)\n\n",
-    "# Every tick, dt seconds long (1/60 s) (Unity's Update).\n",
-    "def update(+game_object: GameObject.GameObject, +s: State, +dt: F32) -> GameObject.GameObject & State:\n",
-    "  (game_object, s)\n"])}]
+    "# Once, before its first update, when every script of the scene has woken (Unity's Start).\n",
+    "def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:\n",
+    "  (game_object, script, s)\n\n",
+    "# Every frame, dt seconds long (Unity's Update).\n",
+    "def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:\n",
+    "  (game_object, script, s)\n"])}]
 
 def system(+name: String) -> List<&2, Written>:
   [Written{"systems/" ++ name ++ ".bend", String.concat([

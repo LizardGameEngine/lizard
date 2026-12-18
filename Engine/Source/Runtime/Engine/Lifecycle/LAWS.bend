@@ -6,6 +6,9 @@ import ./tick_function.bend as Tick
 import ../Scene/id.bend as Id
 import ./lifecycle.bend as Life
 import ../../Scripting/script.bend as Script
+import ../Scene/scene.bend as S
+import ../../Core/transform.bend as Tr
+import ./scheduler.bend as Sched
 
 # ---------- Tick functions ----------
 
@@ -94,3 +97,24 @@ law a_tick_off_leaves_the_script_on:
   for name: String
   for to: Bool
   {Script.enabled(Script.set_tick_enabled(x, name, to)) == Script.enabled(x) : Bool}
+
+# ---------- The scheduler ----------
+
+def plain() -> S.Scene:
+  S.scene([S.actor("a", Tr.identity(), S.Hidden{}), S.actor("b", Tr.identity(), S.Hidden{})])
+
+# LAW: a scene with no script is what it was after a frame opens, and no frame is open.
+law a_scene_with_no_script_opens_no_frame:
+  for dt: F32
+  for per: U32
+  {Sched.is_open(Sched.frame_of(Sched.opened(~Sched.no_call, ~Sched.no_declared, plain(), [], dt, per, Sched.none()))) == False{} : Bool}
+
+# LAW: ...and its actors do not change.
+law actors_with_no_script_do_not_change:
+  for dt: F32
+  for per: U32
+  {Sched.scene_of(Sched.opened(~Sched.no_call, ~Sched.no_declared, plain(), [], dt, per, Sched.none())) == plain() : S.Scene}
+
+# LAW: the end of a frame that is not open changes nothing.
+law no_frame_has_no_end:
+  {Sched.closed(~Sched.no_call, ~Sched.no_declared, plain(), [], Sched.none()) == plain() : S.Scene}

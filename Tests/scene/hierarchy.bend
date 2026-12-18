@@ -19,7 +19,9 @@ import ../../Engine/Source/Runtime/Scripting/transform.bend as transform
 import ../../Engine/Source/Runtime/Scripting/transform_command.bend as Cmd
 import ../../Engine/Source/Runtime/Scripting/attach.bend as At
 import ../../Engine/Source/Runtime/Scripting/value.bend as Val
-import ../../Engine/Source/Runtime/Scripting/run.bend as Run
+import ../../Engine/Source/Runtime/Scripting/script.bend as Script
+import ../../Engine/Source/Runtime/Engine/Lifecycle/scheduler.bend as Sched
+import ../../Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend as Life
 
 type Check is Data:
   Check{name: String, ok: Bool}
@@ -51,15 +53,39 @@ def uneven() -> S.Scene:
   +child = S.actor("Child", Tr.with_rotation(Tr.identity(), Q.from_degrees(V.Vector{0.0, 45.0, 0.0})), S.Hidden{})
   bound(S.scene([parent, child]))
 
-def script(+n: String, +first: Bool, +game_object: GameObject.GameObject, +state: Val.Value, +dt: F32) -> GameObject.GameObject & Val.Value:
-  +target : Id.Id = Id.Id{0, 0}
-  +seen = W.position_of(GameObject.world(game_object), target, V.Vector{0.0, 0.0, 0.0})
-  (transform.setPositionOf(game_object, target, Pl.at(V.Vector{2.0, 0.0, 0.0})), Val.Value.Num{V.x(seen)})
+def Test.is_start(c: Life.Call) -> Bool:
+  match c:
+    case Life.Start{}:
+      True{}
+    case _:
+      False{}
 
+# The Writer, in its start: it reads where the target is, and writes it somewhere else.
+def Test.wrote(start: Bool, +game_object: GameObject.GameObject, +script: Script.Script, +state: Val.Value) -> GameObject.GameObject & Script.Script & Val.Value:
+  match start:
+    case True{}:
+      +target : Id.Id = Id.Id{0, 0}
+      +seen = W.position_of(GameObject.world(game_object), target, V.Vector{0.0, 0.0, 0.0})
+      (transform.setPositionOf(game_object, target, Pl.at(V.Vector{2.0, 0.0, 0.0})), script, Val.Value.Num{V.x(seen)})
+    case False{}:
+      (game_object, script, state)
+
+# What stands for a project's registry: the one script, and it declares no tick function.
+def writer(+n: String, +c: Life.Call, +game_object: GameObject.GameObject, +script: Script.Script, +state: Val.Value) -> GameObject.GameObject & Script.Script & Val.Value:
+  Test.wrote(Test.is_start(c), game_object, script, state)
+
+def declared(+n: String) -> Life.Declared:
+  Life.Declared{[], False{}}
+
+def Test.ended(r: S.Scene & Sched.Frame) -> S.Scene:
+  (+s, f) = r
+  Sched.closed(~writer, ~declared, s, [], f)
+
+# One frame of the scheduler: the Writer wakes and starts.
 def writes() -> S.Scene:
   +s = base()
   +client = S.with_scripts(S.at(s, 1), [At.of("Writer", Val.Value.Num{0.0})])
-  Run.step(~script, S.put(s, 1, client), [], True{}, 0.0)
+  Test.ended(Sched.opened(~writer, ~declared, S.put(s, 1, client), [], 0.0, 1, Sched.none()))
 
 def readback(+s: S.Scene) -> F32:
   Val.num(At.fields(At.nth(S.scripts(S.at(s, 1)), 0)))
@@ -99,6 +125,6 @@ def checks() -> List<&2, Check>:
        Id.same(S.parent(S.at(reordered, 1)), S.id(S.at(reordered, 0))))},
    Check{"spatial rows are written in display order with their original indices",
      String.contains(Save.spatial_text(reordered), "[Save.SpatialRow{1, \"Child\"")},
-   Check{"the writer reads the tick snapshot and moves a scriptless target after the tick", (F32.is_eq(readback(written), 0.0) && close(meters(written, 0), V.Vector{2.0, 0.0, 0.0}))},
+   Check{"the writer reads the pass's snapshot and moves a scriptless target after the pass", (F32.is_eq(readback(written), 0.0) && close(meters(written, 0), V.Vector{2.0, 0.0, 0.0}))},
    Check{"world coordinates retain sub-meter precision across distant cells", close(Pl.delta(large(), transform.position(context)), V.Vector{0.5, 0.0, 0.0})},
    Check{"forward stays a unit vector under scale", close(transform.forward(context), V.Vector{0.0, 0.0, 1.0})}]

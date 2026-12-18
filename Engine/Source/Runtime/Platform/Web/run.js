@@ -24,15 +24,16 @@ export function runGame(canvas, game, { skins = {}, shaders = {} } = {}) {
     draw: () => renderer.draw(game.shown(session), game.view(session, cam)),
     tick: (dt) => {
       const reduce = game.reduce_motion(still.matches);
-      if (game.runs(session, reduce)) {
-        // How long Bend's frame took is read like dt: whether it is too long is Bend's rule
-        // (Engine/Source/Runtime/Play/authority.bend).
-        const began = performance.now();
-        session = game.frame(session, dt, reduce);
+      // Bend's frame, then its looked, which moves the camera and ends the frame. How long they
+      // took is read like dt: whether it is too long is Bend's rule (Engine/Source/Runtime/Play/authority.bend).
+      const runs = game.runs(session, reduce);
+      const began = performance.now();
+      if (runs) session = game.frame(session, dt, reduce);
+      session = game.looked(session, cam, dt, reduce);
+      if (runs) {
         session = game.took(session, (performance.now() - began) / 1000, dt);
         loop.redraw();
       }
-      session = game.looked(session, cam, dt, reduce);
       if (game.camera_moves(session)) loop.redraw();
     },
   });

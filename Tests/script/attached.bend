@@ -1,7 +1,7 @@
-# Tests of scripts attached to actors (Engine/Source/Runtime/Scripting/run.bend), on the Arena project's scene
+# Tests of scripts attached to actors (Engine/Source/Runtime/Engine/Lifecycle/scheduler.bend), on the Arena project's scene
 # (Projects/arena/): its actors, in order, are Ground (no script), Walker A (speed 1), Walker B
-# (speed 2), Beacon, Target and Follower. Each test runs real ticks (Engine/Source/Runtime/Play/game.bend's
-# tick_with) with the project's registry, as Play does.
+# (speed 2), Beacon, Target and Follower. Each test runs whole frames one tick long (Engine/Source/Runtime/Play/game.bend's
+# frame_with) with the project's registry, as Play's Step does: a tick below is such a frame.
 #
 # Limits now:
 # - A test is checked at a few chosen values, not for every value as a law is.
@@ -38,7 +38,7 @@ def ticks(n: Nat, +s: S.Scene, +first: Bool) -> S.Scene:
     case 0n:
       s
     case 1n+k:
-      ticks(k, Game.tick_with(~Arena.start, ~Arena.update, ~Arena.run, s, Loco.still(), [], happened(first)), False{})
+      ticks(k, Game.frame_with(~Arena.start, ~Arena.update, ~Arena.call, ~Arena.declared, s, Loco.still(), [], happened(first)), False{})
 
 def opened() -> S.Scene:
   Arena.opened("Arena")

@@ -260,29 +260,44 @@ def opening() -> S.Scene:
 def frame(+p: Project, +x: Play.Session, +dt: F32, +reduce: Bool) -> Play.Session:
   match p:
     case Water{}:
-      Play.frame_with(~WaterP.start, ~WaterP.update, ~WaterP.run, x, dt, reduce)
+      Play.frame_with(~WaterP.start, ~WaterP.update, ~WaterP.call, ~WaterP.declared, x, dt, reduce)
     case Character{}:
-      Play.frame_with(~CharacterP.start, ~CharacterP.update, ~CharacterP.run, x, dt, reduce)
+      Play.frame_with(~CharacterP.start, ~CharacterP.update, ~CharacterP.call, ~CharacterP.declared, x, dt, reduce)
     case Mannequin{}:
-      Play.frame_with(~MannequinP.start, ~MannequinP.update, ~MannequinP.run, x, dt, reduce)
+      Play.frame_with(~MannequinP.start, ~MannequinP.update, ~MannequinP.call, ~MannequinP.declared, x, dt, reduce)
     case Animation{}:
-      Play.frame_with(~AnimationP.start, ~AnimationP.update, ~AnimationP.run, x, dt, reduce)
+      Play.frame_with(~AnimationP.start, ~AnimationP.update, ~AnimationP.call, ~AnimationP.declared, x, dt, reduce)
     case Arena{}:
-      Play.frame_with(~ArenaP.start, ~ArenaP.update, ~ArenaP.run, x, dt, reduce)
+      Play.frame_with(~ArenaP.start, ~ArenaP.update, ~ArenaP.call, ~ArenaP.declared, x, dt, reduce)
 
-# Step (one tick while paused), with the project's scripts.
+# After the camera moved in a frame of Play, with the project's scripts (Engine/Source/Runtime/Play/play.bend's
+# looked_with): their PostUpdateWork, and the frame's end.
+def looked(+p: Project, +x: Play.Session, +cam: Cam.Cam, +dt: F32, +reduce: Bool) -> Play.Session:
+  match p:
+    case Water{}:
+      Play.looked_with(~WaterP.call, ~WaterP.declared, x, cam, dt, reduce)
+    case Character{}:
+      Play.looked_with(~CharacterP.call, ~CharacterP.declared, x, cam, dt, reduce)
+    case Mannequin{}:
+      Play.looked_with(~MannequinP.call, ~MannequinP.declared, x, cam, dt, reduce)
+    case Animation{}:
+      Play.looked_with(~AnimationP.call, ~AnimationP.declared, x, cam, dt, reduce)
+    case Arena{}:
+      Play.looked_with(~ArenaP.call, ~ArenaP.declared, x, cam, dt, reduce)
+
+# Step (one frame, one tick long, while paused), with the project's scripts.
 def step(+p: Project, +x: Play.Session) -> Play.Session:
   match p:
     case Water{}:
-      Play.step_with(~WaterP.start, ~WaterP.update, ~WaterP.run, x)
+      Play.step_with(~WaterP.start, ~WaterP.update, ~WaterP.call, ~WaterP.declared, x)
     case Character{}:
-      Play.step_with(~CharacterP.start, ~CharacterP.update, ~CharacterP.run, x)
+      Play.step_with(~CharacterP.start, ~CharacterP.update, ~CharacterP.call, ~CharacterP.declared, x)
     case Mannequin{}:
-      Play.step_with(~MannequinP.start, ~MannequinP.update, ~MannequinP.run, x)
+      Play.step_with(~MannequinP.start, ~MannequinP.update, ~MannequinP.call, ~MannequinP.declared, x)
     case Animation{}:
-      Play.step_with(~AnimationP.start, ~AnimationP.update, ~AnimationP.run, x)
+      Play.step_with(~AnimationP.start, ~AnimationP.update, ~AnimationP.call, ~AnimationP.declared, x)
     case Arena{}:
-      Play.step_with(~ArenaP.start, ~ArenaP.update, ~ArenaP.run, x)
+      Play.step_with(~ArenaP.start, ~ArenaP.update, ~ArenaP.call, ~ArenaP.declared, x)
 
 # The project's scripts that do not compile (Engine/Source/Runtime/Scripting/problem.bend): while there is one, Play
 # does not start (to_mode below) and the build stops (Engine/Source/Programs/project/registry.js).
