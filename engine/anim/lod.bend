@@ -2,30 +2,41 @@
 # for motion: engine/terrain/lod.bend is the ground's.
 #
 # A pose is most of what a character costs. The ones that are biggest in the picture take one in every
-# frame. Each of the others takes fewer, and the GPU mixes the last two, so it still moves in every
+# frame: all of them when there are no more than full(), and in a crowd those of them that are also
+# near. Each of the others takes fewer, and the GPU mixes the last two, so it still moves in every
 # frame (engine/render/frame/crowd.bend). Unreal does the same: its Animation Budget Allocator ranks
 # characters and poses the first ones more often, and mixes between two poses for the others.
 #
 #   size(tall, far)        how big a character is in the picture: 1 is as tall as the picture
-#   level(size, quick)     0: a pose in every frame; 1, 2 and 3: often, sometimes, seldom
+#   level(size, quick)     0: a pose in every frame; 1: a quick clip far away; 2 to 5: often,
+#                          sometimes, seldom, rarely
 #   wait(level)            seconds from a pose to the next
 #   quick(clip)            does it move too fast to take few poses?
 #   rank, bar              which ones are the biggest
 #
-# The levers, all here: full(), big(), middle(), the three rates, quick_turn() and margin(). A phone, or a
-# choice of quality, is other values of them.
+# The levers, all here: full(), close(), big(), middle(), small(), the five rates, quick_turn() and
+# margin(). A phone, or a choice of quality, is other values of them.
 #
 # Where the values come from: every bone of 40 mannequins walking, as the picture shows it and as the pose
-# of the moment puts it, compared in every frame (docs/references/characters.md). With 30, 15 and 10
-# poses a second half of them are wrong by 1, 5 and 12 mm or less; the worst, the toes as they meet the
-# ground, by 18, 41 and 62 mm. In a picture 900 points high a point is 20 mm at 16 m and 28 mm at 22 m.
+# of the moment puts it, compared in every frame (docs/references/characters.md). The worst bone, the toes
+# as they meet the ground, is wrong by about two points of a picture 900 points high at the near end of
+# each level, and the rest by much less:
+#
+#   level   from    poses a second   half wrong by at most   the worst   a point there
+#   2       10 m    20               3 mm                    31 mm       13 mm
+#   3       16 m    15               5 mm                    41 mm       20 mm
+#   4       22 m    10               12 mm                   62 mm       28 mm
+#   5       60 m    5                46 mm                   145 mm      77 mm
+#
+# A quick clip is not measured so: see quick_turn().
 #
 # Limits now:
 # - The values are the same on every machine: nothing measures how long a frame takes, as Unreal's
 #   budget does.
 # - Every character has all its bones at any distance: leaving out the fingers and the helper bones was
 #   tried, and saves too little (docs/references/characters.md).
-# - Away from the biggest ones, a person closer than 16 m takes 30 poses a second however close.
+# - In a crowd, a person closer than 10 m that is not one of the biggest full() takes 20 poses a second
+#   however close.
 
 import Base
 import ../core/quat.bend as Q
@@ -34,17 +45,28 @@ import ./clip.bend as C
 
 # ---------- The levers ----------
 
-# How many characters, the biggest in the picture, take a pose in every frame.
+# How many characters, the biggest in the picture, take a pose in every frame. With more than these in
+# the picture, those of them smaller than close() take fewer too.
 def full() -> U32: 20
 
-# The sizes where the level changes: a person of 1.7 m at 16 m, and at 22 m.
+# A person of 1.7 m at 10 m. Farther, a pose in every frame is not seen: at 20 a second the worst bone is
+# two points off, and half of them a fifth of one.
+def close() -> F32: 0.147
+
+# The sizes where the level changes: a person of 1.7 m at 16 m, at 22 m and at 60 m.
 def big() -> F32: 0.092
 def middle() -> F32: 0.067
+def small() -> F32: 0.0245
 
-# Poses a second of levels 1, 2 and 3.
-def often() -> F32: 30.0
+# Poses a second of levels 1 (a quick clip) and 2, 3, 4 and 5.
+def hurried() -> F32: 30.0
+def often() -> F32: 20.0
 def sometimes() -> F32: 15.0
 def seldom() -> F32: 10.0
+def rarely() -> F32: 5.0
+
+# The level of a character nothing is known of: the one with the fewest poses.
+def coarsest() -> U32: 5
 
 # A clip where some bone turns faster than this, in radians a second, is quick. The walk gets to 5 and
 # the library's swim to 9.6; its run, roll and punches are over 30, and 30 poses a second leave them
@@ -68,13 +90,14 @@ def Lod.pick(c: Bool, +a: U32, +b: U32) -> U32:
     case False{}:
       b
 
-# A quick clip is posed in every frame for as long as another would be at level 1 or 2.
+# A quick clip is posed in every frame for as long as another would be at level 2 or 3. Level 2 starts
+# at close(): nearer, a character not posed in every frame is one of a crowd.
 def level(+size: F32, quick: Bool) -> U32:
   match quick:
     case True{}:
       Lod.pick(F32.is_ge(size, middle()), 0, 1)
     case False{}:
-      Lod.pick(F32.is_ge(size, big()), 1, Lod.pick(F32.is_ge(size, middle()), 2, 3))
+      Lod.pick(F32.is_ge(size, big()), 2, Lod.pick(F32.is_ge(size, middle()), 3, Lod.pick(F32.is_ge(size, small()), 4, 5)))
 
 # The level of a character that is at `old` now.
 def next_level(+old: U32, +size: F32, +quick: Bool) -> U32:
@@ -85,11 +108,15 @@ def wait(+level: U32) -> F32:
     case 0:
       0.0
     case 1:
-      (1.0 / often() : F32)
+      (1.0 / hurried() : F32)
     case 2:
+      (1.0 / often() : F32)
+    case 3:
       (1.0 / sometimes() : F32)
-    case _:
+    case 4:
       (1.0 / seldom() : F32)
+    case _:
+      (1.0 / rarely() : F32)
 
 # The part of its first wait that character i waits, so that those that came into the picture at once
 # do not all take their poses in the same frames: multiples of the golden ratio fall evenly.
@@ -99,12 +126,13 @@ def stagger(+i: U32) -> F32:
 
 # ---------- The biggest ----------
 
-# The biggest sizes so far, the smallest of them first, and how many more there is room for.
+# The biggest sizes so far, the smallest of them first, how many more there is room for, and whether one
+# was left out: a crowd.
 type Biggest is Data:
-  Biggest{room: U32, sizes: List<&2, F32>}
+  Biggest{room: U32, sizes: List<&2, F32>, crowd: Bool}
 
 def none() -> Biggest:
-  Biggest{full(), Nil{}}
+  Biggest{full(), Nil{}, False{}}
 
 def Lod.put(xs: List<&2, F32>, +x: F32) -> List<&2, F32>:
   match xs:
@@ -129,12 +157,12 @@ def Lod.in_full(xs: List<&2, F32>, +x: F32) -> List<&2, F32>:
       Bool.pick(List<&2, F32>, F32.is_gt(x, h), Lod.put_if(F32.is_gt(x, h), t, x), h <> t)
 
 def rank(b: Biggest, +x: F32) -> Biggest:
-  Biggest{+room, +xs} = b
+  Biggest{+room, +xs, +crowd} = b
   match room:
     case 0:
-      Biggest{0, Lod.in_full(xs, x)}
+      Biggest{0, Lod.in_full(xs, x), True{}}
     case _:
-      Biggest{(room - 1 : U32), Lod.put(xs, x)}
+      Biggest{(room - 1 : U32), Lod.put(xs, x), crowd}
 
 def Lod.first(xs: List<&2, F32>) -> F32:
   match xs:
@@ -143,10 +171,11 @@ def Lod.first(xs: List<&2, F32>) -> F32:
     case h <> _:
       h
 
-# The size from which a character is one of the biggest. While there is room, all are.
+# The size from which a character takes a pose in every frame. While none was left out, all do; in a
+# crowd, the biggest that are close.
 def bar(b: Biggest) -> F32:
-  Biggest{room, xs} = b
-  Bool.pick(F32, U32.is_eq(room, 0), Lod.first(xs), 0.0)
+  Biggest{_, xs, crowd} = b
+  Bool.pick(F32, crowd, F32.max(close(), Lod.first(xs)), 0.0)
 
 # How big a character counts for its rank: a little more when it is one of the biggest already.
 def weight(+size: F32, was: Bool) -> F32:

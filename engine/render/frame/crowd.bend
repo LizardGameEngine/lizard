@@ -27,7 +27,7 @@
 #
 # Limits now:
 # - A pose ahead guesses that the character goes on as it is: the same speed, on the ground under it
-#   now. One that stops or turns shows it up to one wait late (0.1 s for the farthest).
+#   now. One that stops or turns shows it up to one wait late (0.2 s for the farthest).
 # - One that goes back to the start of a clip, or shows another, takes the pose of the moment at once.
 # - Between two poses a bone goes in a straight line, so a limb that turns gets a little shorter.
 
@@ -261,7 +261,7 @@ def Crowd.posed(stands: Bool, +i: Sight, +m: V.M4, +floor: Feet.Floor, +level: U
 def Crowd.level_of(h: Maybe<&2, Held>, +stood: Bool) -> U32:
   match h:
     case None{}:
-      Bool.pick(U32, stood, 0, 3)
+      Bool.pick(U32, stood, 0, Lod.coarsest())
     case Some{Held{_, _, _, _, l, _, _, _}}:
       l
 

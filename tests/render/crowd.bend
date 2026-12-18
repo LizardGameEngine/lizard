@@ -305,23 +305,27 @@ def shown_off(+hill: Bool, +far: F32, +who: U32) -> F32:
 
 def checks() -> List<&2, Check>:
   +block = R.block_size(state(scene(40, 1.3, True{})))
-  +near = after(60n, 40, 14.0)
+  +near = after(60n, 40, 6.0)
   +few = after(30n, Lod.full(), 40.0)
   +s = scene(40, 1.3, False{})
   +cam = view(False{}, 40.0)
+  +farther = view(False{}, 70.0)
   +gone : Cam.Cam = Cam.Cam{V.V3{(0.0 - 400.0 : F32), 0.0, (0.0 - 400.0 : F32)}, 0.7853982, 0.4636476, 14.0}
   [Check{"as many characters as there is room for: each has the pose of the moment, however far", U32.is_eq(count(~stand, acts(few)), Lod.full())},
-   Check{"more than that: the biggest have it, and each of the others holds or takes one", (U32.is_eq(count(~stand, acts(near)), Lod.full()) && U32.is_eq((count(~take, acts(near)) + count(~hold, acts(near)) : U32), 20))},
-   Check{"the first frame poses them all", U32.is_eq(count(~take, acts(ready(state(s), s, cam))), 20)},
-   Check{"then, far away, no frame of 60 a second takes more than a third of them", U32.is_le(taken(120n, later(2n, ready(state(s), s, cam), s, cam, 0.0166667), moved(2n, s), cam, 0.0166667, 0, 0, False{}), 7)},
-   Check{"and each takes about 10 in a second", U32.is_le(taken(60n, later(2n, ready(state(s), s, cam), s, cam, 0.0166667), moved(2n, s), cam, 0.0166667, 0, 0, True{}), 220)},
+   Check{"more than that, near: the biggest have it, and each of the others holds or takes one", (U32.is_eq(count(~stand, acts(near)), Lod.full()) && U32.is_eq((count(~take, acts(near)) + count(~hold, acts(near)) : U32), 20))},
+   Check{"in a crowd farther than 10 m, none has it", U32.is_eq(count(~stand, acts(after(60n, 40, 14.0))), 0)},
+   Check{"the first frame poses them all", U32.is_eq(count(~take, acts(ready(state(s), s, cam))), 40)},
+   Check{"then, far away, no frame of 60 a second takes more than a fifth of them", U32.is_le(taken(120n, later(2n, ready(state(s), s, cam), s, cam, 0.0166667), moved(2n, s), cam, 0.0166667, 0, 0, False{}), 8)},
+   Check{"and each takes about 10 in a second", U32.is_le(taken(60n, later(2n, ready(state(s), s, cam), s, cam, 0.0166667), moved(2n, s), cam, 0.0166667, 0, 0, True{}), 420)},
+   Check{"past 60 m, about 5", U32.is_le(taken(60n, later(2n, ready(state(s), s, farther), s, farther, 0.0166667), moved(2n, s), farther, 0.0166667, 0, 0, True{}), 210)},
    Check{"one out of the picture does nothing", U32.is_eq((count(~take, acts(ready(state(s), s, gone))) + count(~stand, acts(ready(state(s), s, gone))) : U32), 0)},
    Check{"with the time stopped no pose is taken", U32.is_eq(again(0.0), 0)},
-   Check{"but one that changes is seen at once", U32.is_eq(again((0.0 - 0.5 : F32)), 20)},
+   Check{"but one that changes is seen at once", U32.is_eq(again((0.0 - 0.5 : F32)), 40)},
    Check{"the block of these tests holds the scene's numbers", U32.is_le(block, 524288)},
-   Check{"one of the biggest is shown as it is", F32.is_lt(shown_off(False{}, 14.0, 7), 0.0001)},
-   Check{"30 poses a second: no bone is shown more than 2 cm away", F32.is_lt(shown_off(False{}, 8.0, 32), 0.02)},
+   Check{"one of the biggest, near, is shown as it is", F32.is_lt(shown_off(False{}, 6.0, 7), 0.0001)},
+   Check{"20 poses a second: no bone is shown more than 2 cm away", F32.is_lt(shown_off(False{}, 8.0, 32), 0.02)},
    Check{"15: no more than 5 cm", F32.is_lt(shown_off(False{}, 14.0, 32), 0.05)},
    Check{"10: no more than 7 cm", F32.is_lt(shown_off(False{}, 40.0, 32), 0.07)},
+   Check{"5: no more than 15 cm", F32.is_lt(shown_off(False{}, 70.0, 32), 0.15)},
    Check{"and no more on a hill, with the feet on the slope", F32.is_lt(shown_off(True{}, 14.0, 32), 0.05)},
-   Check{"nor on a hill far away", F32.is_lt(shown_off(True{}, 40.0, 32), 0.07)}]
+   Check{"nor on a hill far away", (F32.is_lt(shown_off(True{}, 40.0, 32), 0.07) && F32.is_lt(shown_off(True{}, 70.0, 32), 0.15))}]

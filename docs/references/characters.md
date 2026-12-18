@@ -102,6 +102,8 @@ never jumps.
 | 16 to 22 m | 15 | 5 mm | 41 mm |
 | Farther | 10 | 12 mm | 62 mm |
 
+These were the first levels; "In a crowd" below says what they are now.
+
 Forty mannequins walking at one speed, against the pose of the moment. What is counted is the worst of the 171
 bones of each character in each frame: the toes, as they meet the ground. In the half second in which a walk
 begins it gets to 10 cm (12 on a hill), because the pose ahead was made for the speed of before. The picture
@@ -109,7 +111,7 @@ does not change pace more sharply than the exact pose does (45 mm in a frame squ
 a bone faster than 10 radians a second takes more poses.
 
 Fewer bones far away (no fingers, no helper bones) was tried and left out: about a fifth of a pose, under 1 ms
-of a frame at 12 m with the processor four times slower.
+of a frame with the camera close behind the character and the processor four times slower.
 
 A pose also costs less now for everyone: the clip, the helper rules and the trunk each read the bones in one
 walk. 459,648 numbers of 168 poses are equal to those of before, and the five test pictures are the same to
@@ -129,20 +131,74 @@ programs running (load 11), one run after the other. In "before" and "now" every
 
 | Characters | Processor | Camera | Before | Now | Now, if only one collides |
 | --- | --- | --- | --- | --- | --- |
-| 100 | 4x slower | 12 m | 7 to 10 | 67 to 70 | 69 to 71 |
-| 300 | 4x slower | 12 m | 2 | 18 to 24 | 29 to 35 |
+| 100 | 4x slower | close | 7 to 10 | 67 to 70 | 69 to 71 |
+| 300 | 4x slower | close | 2 | 18 to 24 | 29 to 35 |
 | 100 | 4x slower | whole crowd | 6 | 14 to 18 | 25 to 37 |
 | 300 | 4x slower | whole crowd | 1 to 2 | 5 to 6 | 6 to 9 |
-| 300 | M5 | 12 m | 41 to 50 | 120 | 120 |
+| 300 | M5 | close | 41 to 50 | 120 | 120 |
 | 300 | M5 | whole crowd | 10 to 16 | 92 to 118 | 57 to 100 |
 
-**From 12 m about 45 of the 100 are in the picture**; the others walk and collide out of it. With all 100 in the
-picture the processor four times slower does not reach 60. With the machine quieter (load 4) that row was 32.
+"Close" was called "12 m" here at first, and it is not: it is the wheel turned by 840 from where Play starts,
+the camera close behind the character, the crowd 1 to 7 m away and about 40 of the 100 in the picture. Those
+rows also come from a busy machine, and from a tool that turned the wheel at a fixed time after the page opened:
+when the game had not started yet the wheel did nothing, so a row may be of a camera closer than its name. "In a
+crowd" below measures again, waiting for the game.
+
+## In a crowd
+
+On 2026-12-17, with the camera placed after the game had started: with the camera close behind (the wheel
+turned by 840 from where Play starts) the crowd is 1 to 7 m away and about 40 of the 100 are in the picture;
+by 2400, 10 to 21 m and about 82; by 2800, all 100 at 15 to 28 m. Out there the time went to poses: the 20
+biggest took one in every frame even 25 m away, where they are small, and those up to 16 m took 30 a second.
+Drawing was a small part of the processor's time, so a simpler mesh was not what was missing.
+
+Read on 2026-12-17:
+
+- Unreal, Animation Sharing plugin
+  (https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-sharing-plugin-in-unreal-engine): for
+  large crowds, a pose worked out once is given to every character in the same state, "a system where the
+  difference between 100 characters and 1000 characters results in a minimum increase in performance cost".
+- Unreal, `FAnimUpdateRateParameters`
+  (https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/FAnimUpdateRateParameters): frames
+  skipped by thresholds of the mesh's size in the picture, the skipped frames mixed or held. Only a search's
+  summary of this page was read.
+- Unity, Animation Instancing (https://github.com/Unity-Technologies/Animation-Instancing, its README): the
+  poses of a clip baked into a texture, so the GPU skins many characters in one draw; with levels of detail.
+  Unity's blog post on it did not open.
+- Bryan Dudash, "Animated Crowd Rendering", *GPU Gems 3*, chapter 2
+  (https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch02.html): every bone of every frame of every clip in
+  a texture, characters drawn by instancing, levels at 20, 60 and 100 character radiuses; "about 34 frames/sec for
+  9,547 characters".
+- Gregory, *Game Engine Architecture* (2009), 11.5: the place in the World kept apart from the bones' matrices
+  is what lets "a single animation [be] applied to multiple characters simultaneously", animation instancing for
+  crowds; 10.1: levels of a mesh by its size in the picture.
+- Bend: its latest changes (`../bend`, to 2026-12-16) are of windows, keys and devices; none is of speed.
+
+Chosen: the same levels, with one more each way, and a pose in every frame only where it is seen. With no
+more than 20 in the picture nothing changes. In a crowd only those of the 20 biggest that are within 10 m take
+one in every frame; from 10 to 16 m a person takes 20 a second, and past 60 m 5. The worst bone at the near end
+of each level is about two points of a picture 900 points high (`engine/anim/lod.bend` has the table); half of
+the bones are wrong by under a third of a point. A quick clip far away keeps its own level at 30 a second.
+Sharing poses between characters, and baking them for the GPU, are for crowds of hundreds and are not done.
+
+Frames a second in the exported game, 1440 x 900 at two pixels a point, processor four times slower, everyone
+walking and colliding, the machine fairly quiet (load 4 to 7), the median of three runs taken in turn:
+
+| Camera | In the picture | The levels of before (`38f70ce`) | Now |
+| --- | --- | --- | --- |
+| close behind | about 40 | 59 | 61 |
+| wheel 2400 | about 82, 10 to 21 m | 32 | 89 |
+| wheel 2800 | all 100, 15 to 28 m | 44 | 110 |
+
+With 300 it does not help: at wheel 2400, 6 and 7 frames a second with the processor four times slower, and 120
+and 118 at the M5's speed. The code of `f7b8911` took 5 seconds a frame there, with the processor four times
+slower: the rows above "Before" were measured another way and are not to be compared with these.
 
 ## Not done
 
 - **Not measured on a phone**, a weak PC, nor in Firefox or Safari. "4x slower" slows the processor only.
-- All in the picture at once, far away, still costs too much: a person 10 pixels high takes 10 poses a second and
-  has all its bones and its whole mesh.
+- 300 in the picture with the processor four times slower: 6 frames a second. Sharing poses (Unreal's Animation
+  Sharing, Unity's Animation Instancing) and a client that walks only its own character are what is left.
+- Every character has all its bones and its whole mesh at any distance.
 - The levers do not follow the machine: nothing measures the frame, as Unreal's budget does.
 - The GPU gets only the poses that are new, but there is still a draw for each part of each skin.
