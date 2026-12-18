@@ -34,8 +34,8 @@ def node(+name: String, +x: F32, +parent: Id.Id, +enabled: Bool) -> S.Actor:
 
 def base() -> S.Scene:
   +sensor = S.with_tags(node("Sensor", 3.0, id(1), False{}), ["trigger"])
-  +follow : At.Attached = At.Attached{"Follow", Val.Value.Rec{["target", "outside", "power"],
-    [Val.Value.Ref{id(2)}, Val.Value.Ref{id(5)}, Val.Value.Num{4.0}]}}
+  +follow : At.Attached = At.of("Follow", Val.Value.Rec{["target", "outside", "power"],
+    [Val.Value.Ref{id(2)}, Val.Value.Ref{id(5)}, Val.Value.Num{4.0}]})
   S.scene([node("Group", 10.0, Id.none(), True{}),
     node("Door", 2.0, id(0), True{}), sensor,
     S.with_scripts(node("Light", 7.0, Id.none(), True{}), [follow]),

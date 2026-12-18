@@ -37,7 +37,7 @@ def at(+x: F32, +z: F32) -> Tr.Transform:
 
 # A script attached with some fields of its own; the rest are its initial()'s.
 def with(+name: String, +ns: List<&2, String>, +vs: List<&2, Val.Value>) -> At.Attached:
-  At.Attached{name, Val.Value.Rec{ns, vs}}
+  At.of(name, Val.Value.Rec{ns, vs})
 
 def start() -> S.Scene:
   S.scene([

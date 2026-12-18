@@ -6,6 +6,10 @@
 # Where a script runs (server, client or both) is the script's, not the attachment's: its runs()
 # (Engine/Source/Runtime/Scripting/me.bend).
 #
+# An attachment also carries its life (Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend): what Play already
+# called on it, and its tick functions. of(script, fields) makes one nothing was called on, which
+# is what a scene holds while it is edited.
+#
 # Limits now:
 # - An attachment names its script by the file's name: a script renamed in the project is not
 #   followed, and its attachments name a script that is gone.
@@ -15,21 +19,34 @@
 
 import Base
 import ./value.bend as Val
+import ../Engine/Lifecycle/lifecycle.bend as Life
 
 type Attached is Data:
-  Attached{script: String, fields: Val.Value}
+  Attached{script: String, fields: Val.Value, life: Life.Status}
+
+# A script attached with these fields; nothing was called on it yet.
+def of(+script: String, +fields: Val.Value) -> Attached:
+  Attached{script, fields, Life.fresh()}
 
 def script(+a: Attached) -> String:
-  Attached{s, _} = a
+  Attached{s, _, _} = a
   s
 
 def fields(+a: Attached) -> Val.Value:
-  Attached{_, f} = a
+  Attached{_, f, _} = a
   f
 
+def life(+a: Attached) -> Life.Status:
+  Attached{_, _, l} = a
+  l
+
 def with_fields(+a: Attached, +f: Val.Value) -> Attached:
-  Attached{s, _} = a
-  Attached{s, f}
+  Attached{s, _, l} = a
+  Attached{s, f, l}
+
+def with_life(+a: Attached, +l: Life.Status) -> Attached:
+  Attached{s, f, _} = a
+  Attached{s, f, l}
 
 # A script a project offers (the Inspector's Add Component > Script): its name, the fields a new
 # attachment gets (its initial()), and where it runs, in words (Engine/Source/Runtime/Scripting/me.bend's runs_name).
@@ -72,7 +89,7 @@ def At.pick_list(c: Bool, +a: List<&2, Attached>, +b: List<&2, Attached>) -> Lis
 def nth(as: List<&2, Attached>, +k: U32) -> Attached:
   match as:
     case Nil{}:
-      Attached{"", Val.Value.Rec{[], []}}
+      of("", Val.Value.Rec{[], []})
     case Con{+h, t}:
       At.pick(U32.is_eq(k, 0), h, nth(t, (k - 1 : U32)))
 

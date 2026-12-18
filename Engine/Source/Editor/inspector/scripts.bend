@@ -157,7 +157,7 @@ def Xs.add_if(allowed: Bool, +st: W.St, +i: U32, +offer: At.Offer) -> W.St:
   match allowed:
     case True{}:
       +target = W.chosen(st, i)
-      +attachment : At.Attached = At.Attached{At.kind_name(offer), At.kind_defaults(offer)}
+      +attachment : At.Attached = At.of(At.kind_name(offer), At.kind_defaults(offer))
       Xs.with_attached(target, List.append(&2, At.Attached, S.scripts(actor_of(target)), [attachment]))
     case False{}:
       st

@@ -21,7 +21,7 @@ import ../../Runtime/Engine/Scene/id.bend as Id
 import ../../../../Projects/arena/project_generated.bend as Arena
 
 def walker() -> S.Actor:
-  S.with_scripts(S.with_tags(S.actor("Walker", Tr.identity(), S.Hidden{}), ["crowd"]), [At.Attached{"Walker", Val.Value.Rec{["speed", "pings"], [Val.Value.Num{1.0}, Val.Value.Int{0}]}}])
+  S.with_scripts(S.with_tags(S.actor("Walker", Tr.identity(), S.Hidden{}), ["crowd"]), [At.of("Walker", Val.Value.Rec{["speed", "pings"], [Val.Value.Num{1.0}, Val.Value.Int{0}]})])
 
 def walkers(n: Nat) -> List<&2, S.Actor>:
   match n:

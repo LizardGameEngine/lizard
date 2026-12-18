@@ -38,10 +38,10 @@ def base(+name: String) -> S.Scene:
   +sensor = under(S.actor("Sensor", Tr.identity(), S.Hidden{}), 1, False{})
   +fields : Val.Value = Val.Value.Rec{["child", "outside", "speed", "other"],
     [Val.Value.Ref{id(2)}, Val.Value.Ref{id(0)}, Val.Value.Num{3.5}, Val.Value.Ref{id(5)}]}
-  +back : At.Attached = At.Attached{"Watcher", Val.Value.Rec{["child"], [Val.Value.Ref{id(2)}]}}
+  +back : At.Attached = At.of("Watcher", Val.Value.Rec{["child"], [Val.Value.Ref{id(2)}]})
   S.with_order(S.scene([
     S.actor("Group", Tr.identity(), S.Hidden{}),
-    S.with_scripts(under(root, 0, True{}), [At.Attached{"Watcher", fields}]),
+    S.with_scripts(under(root, 0, True{}), [At.of("Watcher", fields)]),
     S.with_tags(sensor, ["Trigger"]),
     under(S.actor("Relay", Tr.identity(), S.Hidden{}), 1, True{}),
     under(S.actor("End", Tr.identity(), S.Hidden{}), 2, True{}),

@@ -30,7 +30,7 @@ def child() -> Id.Id:
 
 def base() -> S.Scene:
   +s = S.scene([S.actor("Door", Tr.identity(), S.Hidden{}), S.actor("Sensor", Tr.identity(), S.Hidden{})])
-  +attached = S.with_scripts(S.at(s, 1), [At.Attached{"Watcher", Val.Value.Rec{["target"], [Val.Value.Ref{parent()}]}}])
+  +attached = S.with_scripts(S.at(s, 1), [At.of("Watcher", Val.Value.Rec{["target"], [Val.Value.Ref{parent()}]})])
   H.reparent(S.put(s, 1, attached), child(), parent())
 
 def state_of(update: Web.Update<W.St, W.Ev>) -> W.St:

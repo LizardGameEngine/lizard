@@ -233,7 +233,7 @@ def Save.named_index(xs: List<&2, S.Actor>, +name: String, +n: U32) -> U32:
 def Save.attach_one(+s: S.Scene, +a: Attachment) -> S.Scene:
   Attachment{n, k, f} = a
   +i = Save.named_index(S.actors(s), n, 0)
-  S.put(s, i, S.with_scripts(S.at(s, i), List.append(&2, At.Attached, S.scripts(S.at(s, i)), [At.Attached{k, f}])))
+  S.put(s, i, S.with_scripts(S.at(s, i), List.append(&2, At.Attached, S.scripts(S.at(s, i)), [At.of(k, f)])))
 
 def Save.attach_all(as: List<&2, Attachment>, +s: S.Scene) -> S.Scene:
   match as:
@@ -309,7 +309,7 @@ def Save.settle_attached(~defaults: @+name: String -> Maybe<&2, Val.Value>, as: 
     case Nil{}:
       []
     case Con{+h, t}:
-      At.Attached{At.script(h), resolved(Save.with_defaults(defaults(At.script(h)), At.fields(h)), xs)} <> Save.settle_attached(~defaults, t, xs)
+      At.with_fields(h, resolved(Save.with_defaults(defaults(At.script(h)), At.fields(h)), xs)) <> Save.settle_attached(~defaults, t, xs)
 
 def Save.settle_actors(~defaults: @+name: String -> Maybe<&2, Val.Value>, ts: List<&2, S.Actor>, +xs: List<&2, S.Actor>) -> List<&2, S.Actor>:
   match ts:

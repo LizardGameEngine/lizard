@@ -19,7 +19,7 @@ def TransformDemo.tile(+name: String, +x: F32, +z: F32, +size: F32) -> S.Actor:
   S.actor(name, Tr.at(V.Vector{x, 0.0, z}), S.Shown{Mesh.plane(size, 1), Water.material()})
 
 def start() -> S.Scene:
-  +control = S.with_scripts(TransformDemo.tile("Control", (0.0 - 3.0 : F32), 0.0, 1.5), [At.Attached{"TurnPivot", Val.Value.Rec{["target"], [Val.Value.Named{"Pivot"}]}}])
+  +control = S.with_scripts(TransformDemo.tile("Control", (0.0 - 3.0 : F32), 0.0, 1.5), [At.of("TurnPivot", Val.Value.Rec{["target"], [Val.Value.Named{"Pivot"}]})])
   +s = S.scene([TransformDemo.tile("Pivot", 0.0, 0.0, 1.0), TransformDemo.tile("Arm", 1.5, 0.0, 1.0), control])
   H.reparent(s, S.id(S.at(s, 1)), S.id(S.at(s, 0)))
 

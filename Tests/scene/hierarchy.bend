@@ -58,7 +58,7 @@ def script(+n: String, +first: Bool, +me: Me.Me, +state: Val.Value, +dt: F32) ->
 
 def writes() -> S.Scene:
   +s = base()
-  +client = S.with_scripts(S.at(s, 1), [At.Attached{"Writer", Val.Value.Num{0.0}}])
+  +client = S.with_scripts(S.at(s, 1), [At.of("Writer", Val.Value.Num{0.0})])
   Run.step(~script, S.put(s, 1, client), [], True{}, 0.0)
 
 def readback(+s: S.Scene) -> F32:
