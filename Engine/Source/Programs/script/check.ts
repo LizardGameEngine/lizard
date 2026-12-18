@@ -72,6 +72,7 @@ const SHAPE: Record<string, string> = {
   "scripts.awake": "def awake(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
   "scripts.on_create": "def on_create(+s: State) -> State",
   "scripts.on_enable": "def on_enable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
+  "scripts.on_disable": "def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
   "scripts.start": "def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State",
   "scripts.update": "def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State",
   "scripts.initial": "def initial() -> State",

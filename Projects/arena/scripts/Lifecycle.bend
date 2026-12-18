@@ -2,24 +2,30 @@
 # the tests (Tests/script/lifecycle.bend), and to read: the functions a script may define are in it,
 # in the order the engine calls them.
 #
-#   c on_create   a awake   e on_enable   s start   u update
+#   c on_create   a awake   e on_enable   s start   u update   d on_disable
+#
+# With `quits` on, the script turns itself off in its update.
 
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
 import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
 
 type State is Data:
-  State{log: String}
+  State{log: String, quits: Bool}
 
 def initial() -> State:
-  State{""}
+  State{"", False{}}
 
 def runs() -> Script.Runs:
   Script.both()
 
 def Lifecycle.logged(+s: State, +x: String) -> State:
-  State{log} = s
-  State{log ++ x}
+  State{log, quits} = s
+  State{log ++ x, quits}
+
+def Lifecycle.quits(+s: State) -> Bool:
+  State{_, quits} = s
+  quits
 
 # Only its fields exist: the place to set them right before anything reads them (Unreal's
 # PostInitProperties; Unity has no name for it).
@@ -42,4 +48,8 @@ def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State
 
 # Every frame (Unity's Update, Unreal's Tick).
 def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
-  (game_object, script, Lifecycle.logged(s, "u"))
+  (game_object, Script.set_enabled(script, Bool.not(Lifecycle.quits(s))), Lifecycle.logged(s, "u"))
+
+# It was turned off, by its own switch or its actor's (Unity's OnDisable, Unreal's Deactivate).
+def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
+  (game_object, script, Lifecycle.logged(s, "d"))

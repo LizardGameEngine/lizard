@@ -114,7 +114,7 @@ const CALLS = [
   { pattern: "Awake{}", def: "awake", more: "" },
   { pattern: "Enable{}", def: "on_enable", more: "" },
   { pattern: "Start{}", def: "start", more: "" },
-  { pattern: "Disable{}" },
+  { pattern: "Disable{}", def: "on_disable", more: "" },
   { pattern: "Destroy{why}" },
   { pattern: "Fixed{dt}" },
 ];
