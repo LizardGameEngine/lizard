@@ -100,6 +100,15 @@ test("an on_create is given the fields alone", async () => {
   expect(p!.text).toContain("on_create must be def on_create(+s: State) -> State");
 });
 
+test("an on_destroy is given the reason", async () => {
+  const LIFE = "import ../../../Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend as Life\n";
+  const given = "+game_object: GameObject.GameObject, +script: Script.Script, +s: State";
+  expect(await attached(OBJECT.replace("import Base\n", "import Base\n" + LIFE) + `\ndef on_destroy(${given}, +why: Life.Reason) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n`)).toBeNull();
+  const p = await attached(OBJECT + `\ndef on_destroy(${given}) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n`);
+  expect(p).toMatchObject({ kind: "shape", line: 22 });
+  expect(p!.text).toContain("on_destroy must be def on_destroy(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +why: Life.Reason)");
+});
+
 // A script that declares its tick functions: ticks(), and the functions it names.
 const TICKS = "import ../../../Engine/Source/Runtime/Engine/Lifecycle/tick_function.bend as Tick\n";
 const SCAN = "def scan(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:\n  (game_object, script, s)\n";

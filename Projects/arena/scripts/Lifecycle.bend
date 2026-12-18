@@ -3,30 +3,44 @@
 # in the order the engine calls them.
 #
 #   c on_create   a awake   e on_enable   s start   u update   f fixed_update
-#   l late_update   d on_disable
+#   l late_update   d on_disable   x on_destroy
 #
-# With `quits` on, the script turns itself off in its update.
+# With `quits` on, the script turns itself off in its update. With `dies` on, it destroys its game
+# object there, and its on_destroy leaves an actor named "Ash" where it was.
 
 import Base
 import ../../../Engine/Source/Runtime/Scripting/game_object.bend as GameObject
 import ../../../Engine/Source/Runtime/Scripting/script.bend as Script
+import ../../../Engine/Source/Runtime/Engine/Lifecycle/lifecycle.bend as Life
+import ../../../Engine/Source/Runtime/Engine/Scene/scene.bend as S
 
 type State is Data:
-  State{log: String, quits: Bool}
+  State{log: String, quits: Bool, dies: Bool}
 
 def initial() -> State:
-  State{"", False{}}
+  State{"", False{}, False{}}
 
 def runs() -> Script.Runs:
   Script.both()
 
 def Lifecycle.logged(+s: State, +x: String) -> State:
-  State{log, quits} = s
-  State{log ++ x, quits}
+  State{log, quits, dies} = s
+  State{log ++ x, quits, dies}
 
 def Lifecycle.quits(+s: State) -> Bool:
-  State{_, quits} = s
+  State{_, quits, _} = s
   quits
+
+def Lifecycle.dies(+s: State) -> Bool:
+  State{_, _, dies} = s
+  dies
+
+def Lifecycle.ended(dies: Bool, +game_object: GameObject.GameObject) -> GameObject.GameObject:
+  match dies:
+    case True{}:
+      GameObject.destroy(game_object)
+    case False{}:
+      game_object
 
 # Only its fields exist: the place to set them right before anything reads them (Unreal's
 # PostInitProperties; Unity has no name for it).
@@ -49,7 +63,7 @@ def start(+game_object: GameObject.GameObject, +script: Script.Script, +s: State
 
 # Every frame (Unity's Update, Unreal's Tick).
 def update(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +dt: F32) -> GameObject.GameObject & Script.Script & State:
-  (game_object, Script.set_enabled(script, Bool.not(Lifecycle.quits(s))), Lifecycle.logged(s, "u"))
+  (Lifecycle.ended(Lifecycle.dies(s), game_object), Script.set_enabled(script, Bool.not(Lifecycle.quits(s))), Lifecycle.logged(s, "u"))
 
 # Every fixed step of the frame: none, one or several, each 1/60 s long whatever the frame's
 # length (Unity's FixedUpdate, Unreal's AsyncPhysicsTickActor).
@@ -64,3 +78,12 @@ def late_update(+game_object: GameObject.GameObject, +script: Script.Script, +s:
 # It was turned off, by its own switch or its actor's (Unity's OnDisable, Unreal's Deactivate).
 def on_disable(+game_object: GameObject.GameObject, +script: Script.Script, +s: State) -> GameObject.GameObject & Script.Script & State:
   (game_object, script, Lifecycle.logged(s, "d"))
+
+# Its end, and why: its game object leaves the scene at the end of this frame (Unity's OnDestroy,
+# Unreal's EndPlay and its EEndPlayReason). What it writes here is the last it writes.
+def on_destroy(+game_object: GameObject.GameObject, +script: Script.Script, +s: State, +why: Life.Reason) -> GameObject.GameObject & Script.Script & State:
+  match why:
+    case Life.Destroyed{}:
+      (GameObject.spawn(game_object, S.actor("Ash", GameObject.place(game_object), S.Hidden{})), script, Lifecycle.logged(s, "x"))
+    case _:
+      (game_object, script, Lifecycle.logged(s, "x"))
