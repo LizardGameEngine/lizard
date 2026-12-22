@@ -26,7 +26,7 @@ These constraints make the shape non-obvious:
    - laws only where they reduce structurally;
    - Base reserves constructor names (`Key`, `Move`, `Done`, `Text`, `Empty` …). I checked every name in these sketches against `base.bend`.
 7. **Bend-UI's `Web.bend` has no network command** [R: its own "Limits now"]. So the editor's Publish action cannot talk to anything yet.
-8. **Build requirements are real.** The build needs `bend` 2.0.40 and the `../bend` loader. HLSL needs `dxc` and `spirv-cross`. Today `check` passes silently when they are missing.
+8. **Build requirements are real.** The build needs `bend` 2.0.41 and the `../bend` loader. HLSL needs `dxc` and `spirv-cross`. Today `check` passes silently when they are missing.
 
 ## Usage (caller's view)
 
@@ -175,7 +175,7 @@ On a guarded move, the server also refuses `SeedChanged` (AGENTS.md: the world's
   - The credit is *shown* on `credits.html`, a page written by Bend from a Bend-UI tree (`sketch/ui/credits.bend.txt`) and turned into static text at export time, so no Bend-UI JavaScript ships for it. The game page itself (`index.html`) is also text written by Bend (`Contract.page`), never a hand-written file.
   - The strings live in `mannequin/credit.bend`, and a test keeps `CREDITS.md` in agreement.
   - The IP question is a `Warning` (`NotClearedForSale`), not a refusal, because the owner chose the mannequin.
-- **Toolchain.** `Facts.tools = Toolchain{bend, dxc, spirv_cross}` is measured by TS. Bend refuses `WrongBend` when the version is not the pinned 2.0.40. It refuses `ToolMissing{"dxc", shader}` only for an HLSL shader the game uses, and `ShaderNotBuilt` when the catalog has only diagnostics. A GLSL-only game builds without `dxc` and the CLI says so. Messages name the phase and the remedy, as Godot's missing-template error does [G].
+- **Toolchain.** `Facts.tools = Toolchain{bend, dxc, spirv_cross}` is measured by TS. Bend refuses `WrongBend` when the version is not the pinned 2.0.41. It refuses `ToolMissing{"dxc", shader}` only for an HLSL shader the game uses, and `ShaderNotBuilt` when the catalog has only diagnostics. A GLSL-only game builds without `dxc` and the CLI says so. Messages name the phase and the remedy, as Godot's missing-template error does [G].
 - **Minimal `runGame`** (`sketch/platform/web/run.js.txt`). It does what the review asked for and nothing more: draw the scene, and when `Lo.runs(scene, reduce)` is true, `scene = Lo.frame(scene, input, dt, reduce)`. Isabella replaces the body later, and the signature stays.
 
 ### 6. Layers (`sketch/LAYERS.bend.txt`)
