@@ -85,7 +85,7 @@ type Outcome is Data:
 
 def format() -> U32: 1
 
-def pinned_bend() -> String: "2.0.40"
+def pinned_bend() -> String: "2.0.41"
 
 # 1.6 Mbit/s is 200,000 bytes a second: the code blocks the first frame (1.5 s); the assets do
 # not (the game is playable within 10 s).

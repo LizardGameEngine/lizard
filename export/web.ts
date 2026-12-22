@@ -54,7 +54,7 @@ async function sh(cmd: string[], cwd = ROOT) {
 async function toolchain(F: Bend) {
   const tag = (await sh(["git", "-C", BEND, "describe", "--tags", "--abbrev=0"])).out.trim().replace(/^v/, "");
   const comp = existsSync(join(BEND, "bend2", "comp.ts")) ? await Bun.file(join(BEND, "bend2", "comp.ts")).text() : "";
-  const treeshake = comp.includes('&& !k.includes(":");');
+  const treeshake = comp.includes('&& !k.includes(":")');
   return F.tools(tag || "unknown", treeshake, Bun.which("dxc") !== null, Bun.which("spirv-cross") !== null);
 }
 

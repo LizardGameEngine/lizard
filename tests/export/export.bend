@@ -19,7 +19,7 @@ def body() -> Ex.Entry: Ex.Entry{"a/9b02.png", Ex.Role.Asset{}, 597989, 597989, 
 def face() -> Ex.Entry: Ex.Entry{"a/41c7.png", Ex.Role.Asset{}, 569562, 569562, "f"}
 def big() -> Ex.Entry: Ex.Entry{"_/all-clips.js", Ex.Role.Code{}, 9288354, 1927325, "x"}
 
-def tools() -> Ex.Toolchain: Ex.Toolchain{"2.0.40", True{}, False{}, False{}}
+def tools() -> Ex.Toolchain: Ex.Toolchain{"2.0.41", True{}, False{}, False{}}
 
 def facts(+es: List<&2, Ex.Entry>, +ws: List<&2, Ex.Work>, +credits: Bool, +hlsl: Bool, +t: Ex.Toolchain) -> Ex.Facts:
   Ex.Facts{"character", "Character", es, ws, credits, hlsl, t, []}
@@ -105,9 +105,9 @@ def files_checks() -> List<&2, Check>:
      (String.eq(role_name(F.role_of("index.html")), "page") && String.eq(role_name(F.role_of("credits.html")), "doc")
        && String.eq(role_name(F.role_of("_/chunk-5nmq0pr0.js")), "code") && String.eq(role_name(F.role_of("a/p_ism001_00-ph83475s.png")), "asset"))},
    Check{"a character build with its pages, _/ and a/ ships",
-     F.shipped(F.release(True{}, "character", placed(), True{}, F.tools("2.0.40", True{}, False{}, False{}), F.paths_none(), F.paths_none(), F.paths_none()))},
+     F.shipped(F.release(True{}, "character", placed(), True{}, F.tools("2.0.41", True{}, False{}, False{}), F.paths_none(), F.paths_none(), F.paths_none()))},
    Check{"a file beside the pages that is not a page refuses the build, and says which",
-     has(F.reasons_text(F.release(True{}, "character", F.entry("skin.bin", 10, 5, "s", placed()), True{}, F.tools("2.0.40", True{}, False{}, False{}), F.paths_none(), F.paths_none(), F.paths_none())),
+     has(F.reasons_text(F.release(True{}, "character", F.entry("skin.bin", 10, 5, "s", placed()), True{}, F.tools("2.0.41", True{}, False{}, False{}), F.paths_none(), F.paths_none(), F.paths_none())),
        "skin.bin: only pages may sit outside _/ and a/")},
    Check{"PNGs travel as they are; code and the skin's .bin travel gzipped",
      (Bool.not(F.compresses("a.png")) && F.compresses("chunk.js") && F.compresses("skin-29mnqhsf.bin"))},
@@ -151,11 +151,11 @@ def contract_checks() -> List<&2, Check>:
    Check{"assets over 2 MB are refused",
      refused_for(Ex.release(True{}, facts([page(), code(), body(), face(), body(), face()], [], False{}, False{}, tools())), Ex.Reason.OverAssets{2335102, 2000000})},
    Check{"another Bend is refused",
-     refused_for(Ex.release(True{}, facts([page(), code()], [], False{}, False{}, Ex.Toolchain{"2.0.41", True{}, False{}, False{}})), Ex.Reason.WrongBend{"2.0.41"})},
+     refused_for(Ex.release(True{}, facts([page(), code()], [], False{}, False{}, Ex.Toolchain{"2.0.40", True{}, False{}, False{}})), Ex.Reason.WrongBend{"2.0.40"})},
    Check{"Bend without the module tree shaking is refused",
-     refused_for(Ex.release(True{}, facts([page(), code()], [], False{}, False{}, Ex.Toolchain{"2.0.40", False{}, False{}, False{}})), Ex.Reason.NoTreeshake{})},
+     refused_for(Ex.release(True{}, facts([page(), code()], [], False{}, False{}, Ex.Toolchain{"2.0.41", False{}, False{}, False{}})), Ex.Reason.NoTreeshake{})},
    Check{"an HLSL game without dxc is refused, and says which tool",
-     refused_for(Ex.release(True{}, facts([page(), code()], [], False{}, True{}, Ex.Toolchain{"2.0.40", True{}, False{}, True{}})), Ex.Reason.ToolMissing{"dxc"})},
+     refused_for(Ex.release(True{}, facts([page(), code()], [], False{}, True{}, Ex.Toolchain{"2.0.41", True{}, False{}, True{}})), Ex.Reason.ToolMissing{"dxc"})},
    Check{"a GLSL-only game builds without dxc or spirv-cross",
      ships(Ex.release(True{}, facts([page(), code()], [], False{}, False{}, tools())))}]
 
